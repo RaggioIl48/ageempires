@@ -359,15 +359,22 @@ export class Room {
     if (this.phase !== 'lobby') return 'The game has already started.';
     const players = this.members.filter((m) => !m.kicked);
     if (players.length === 0) return 'There are no players in the room.';
-    // Los jugadores quedan numerados 1..n en orden de llegada.
+    let game: Game;
+    try {
+      game = new Game({
+        slots: players.length,
+        seed: this.seed,
+        mapSize: this.settings.mapSize,
+        players: players.map((m) => ({ name: m.name, color: m.color, faction: m.faction })),
+      });
+    } catch (error) {
+      console.error(`Could not create game for room ${this.code}:`, error);
+      return 'Could not create the map for this many players. Try another map size.';
+    }
+    // Los jugadores quedan numerados 1..n después de generar el mapa.
     players.forEach((m, i) => (m.id = i + 1));
     this.members = players;
-    this.game = new Game({
-      slots: players.length,
-      seed: this.seed,
-      mapSize: this.settings.mapSize,
-      players: players.map((m) => ({ name: m.name, color: m.color, faction: m.faction })),
-    });
+    this.game = game;
     // Los del mismo equipo empiezan aliados; el resto, en guerra.
     this.game.world.maxEra = this.settings.maxEra ?? 2;
     initRelations(this.game.world, (id) => players.find((m) => m.id === id)?.team ?? 0, this.settings.diplomacy === 'locked');

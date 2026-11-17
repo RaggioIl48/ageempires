@@ -1,9 +1,10 @@
 // Phase 3: rooms, teacher, students, reconnection (no network: fake connections).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CODE_ALPHABET, type ClientMessage, type RoomSettings, type ServerMessage } from '../../shared/protocol.ts';
 import type { Conn } from '../src/lobby/conn.ts';
 import { Lobby } from '../src/lobby/lobby.ts';
 import type { Room } from '../src/lobby/room.ts';
+import * as mapgen from '../src/sim/mapgen.ts';
 
 class FakeConn implements Conn {
   role: Conn['role'] = 'none';
@@ -126,6 +127,52 @@ describe('teacher', () => {
     for (const ch of code) expect(CODE_ALPHABET).toContain(ch);
     expect(teacher.last('rooms')?.rooms.map((r) => r.code)).toContain(code);
     expect(teacher.last('teacherOk')?.urls).toEqual(['http://192.168.1.20:8080']);
+  });
+});
+
+describe('starting a room', () => {
+  it('reports a map failure, preserves the lobby and lets the teacher retry while another room keeps playing', () => {
+    const { lobby, teacher, send, code, room, student } = setup();
+    const departed = student('Departed');
+    const ana = student('Ana');
+    const bruno = student('Bruno');
+    send(departed, { t: 'leave' });
+    const waiting = room.view().members;
+    expect(waiting.map((member) => member.id)).toEqual([2, 3]);
+
+    send(teacher, { t: 'createRoom', settings: SETTINGS });
+    const otherCode = [...lobby.rooms.keys()].find((key) => key !== code)!;
+    send(new FakeConn(), { t: 'join', code: otherCode, name: 'Second room student' });
+    send(teacher, { t: 'start', code: otherCode });
+    const otherGame = lobby.rooms.get(otherCode)!.game!;
+    const tickBefore = otherGame.world.tick;
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const generate = vi.spyOn(mapgen, 'generateWorld').mockImplementationOnce(() => {
+      throw new Error('Could not generate a valid map');
+    });
+    try {
+      send(teacher, { t: 'start', code });
+      expect(teacher.last('error')?.message).toMatch(/could not create the map/i);
+      expect(room.view().members).toEqual(waiting);
+      expect(room.phase).toBe('lobby');
+      expect(room.game).toBeNull();
+      expect(ana.last('welcome')).toBeUndefined();
+      expect(bruno.last('welcome')).toBeUndefined();
+      expect(log).toHaveBeenCalledOnce();
+
+      lobby.tickAll();
+      expect(otherGame.world.tick).toBe(tickBefore + 1);
+
+      send(teacher, { t: 'setSettings', code, settings: { ...SETTINGS, mapSize: 'large' } });
+      send(teacher, { t: 'start', code });
+      expect(room.phase).toBe('playing');
+      expect(ana.last('welcome')?.you).toBe(1);
+      expect(bruno.last('welcome')?.you).toBe(2);
+    } finally {
+      generate.mockRestore();
+      log.mockRestore();
+    }
   });
 });
 

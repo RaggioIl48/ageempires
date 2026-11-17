@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NODE_DEFS, STARTING_UNITS, type ResourceType } from '../../shared/data.ts';
-import { generateWorld, mapSizeFor } from '../src/sim/mapgen.ts';
+import { generateWorld, mapSizeFor, walkableRegion } from '../src/sim/mapgen.ts';
 import { pathToRect } from '../src/sim/pathfinding.ts';
 
 describe('generación de mapa', () => {
@@ -56,5 +56,37 @@ describe('generación de mapa', () => {
         expect(pathToRect(w, u, nearest.tx, nearest.ty, 1)).not.toBeNull();
       }
     }
+  });
+});
+
+describe('crowded resource deposits', () => {
+  const cases = [
+    [9, 'small', 42],
+    [10, 'small', 1],
+    [11, 'small', 123],
+    [13, 'normal', 1],
+    [14, 'normal', 123],
+    [15, 'normal', 4567],
+    [16, 'normal', 21],
+  ] as const;
+
+  it.each(cases)('keeps resources reachable for %i players on a %s map (seed %i)', (slots, mapSize, seed) => {
+    const world = generateWorld({ slots, mapSize, seed });
+    expect(world.players.size).toBe(slots);
+
+    const reachable = walkableRegion(world, world.players.get(1)!.start);
+    const counts = { berries: 0, stone: 0, metal: 0 };
+    for (const node of world.nodes.values()) {
+      if (node.type === 'tree') continue;
+      counts[node.type]++;
+      let hasApproach = false;
+      for (let y = node.ty - 1; y <= node.ty + 1; y++) {
+        for (let x = node.tx - 1; x <= node.tx + 1; x++) {
+          if (world.inBounds(x, y) && reachable[y * world.size + x]) hasApproach = true;
+        }
+      }
+      expect(hasApproach, `${node.type} at ${node.tx},${node.ty}`).toBe(true);
+    }
+    expect(counts).toEqual({ berries: 11 * slots, stone: 12 * slots, metal: 14 * slots });
   });
 });

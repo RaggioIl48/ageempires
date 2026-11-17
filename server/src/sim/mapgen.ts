@@ -167,6 +167,8 @@ function tryGenerate(opts: MapOptions, seed: number): World | null {
     spots.forEach((p, k) => world.addNode(k < CENTER_DEPOSIT.metal ? 'metal' : 'stone', p.x, p.y));
   }
 
+  freeBuriedResources(world, inReach);
+
   // 6) Bosques neutrales. No tocan las zonas de inicio, el centro ni los
   //    alrededores de bayas, piedra y metal (para no encerrarlos).
   const keepOut = new Uint8Array(size * size);
@@ -194,6 +196,17 @@ function tryGenerate(opts: MapOptions, seed: number): World | null {
   world.changedNodes.clear();
   world.removedNodes.length = 0;
   return world;
+}
+
+/** Mueve al borde los recursos que quedaron enterrados al juntarse dos depósitos. */
+function freeBuriedResources(world: World, inReach: (x: number, y: number) => boolean): void {
+  for (const node of [...world.nodes.values()]) {
+    if (node.type === 'tree' || world.isExposed(node.tx, node.ty)) continue;
+    const [spot] = freeTilesAround(world, node.tx, node.ty, 1, (x, y) => inReach(x, y) && world.isExposed(x, y));
+    if (!spot) continue; // La comprobación final descarta el mapa si sigue inaccesible.
+    world.removeNode(node.id);
+    world.addNode(node.type, spot.x, spot.y);
+  }
 }
 
 /** Radios de la meseta de cada ciudad: nivel 2 hasta CITY_HILL[0], nivel 1 hasta CITY_HILL[1]. */
