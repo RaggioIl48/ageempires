@@ -4,7 +4,7 @@
 
 import { CODE_ALPHABET, CODE_LENGTH, type ClientMessage, type ServerMessage, type TunnelView } from '../../../shared/protocol.ts';
 import type { Conn } from './conn.ts';
-import { Room } from './room.ts';
+import { INVALID_SESSION, NO_STARTING_POSITION, Room, SESSION_REPLACED } from './room.ts';
 
 /** Intentos de clave de profesor antes de cortar la conexión. */
 const MAX_PIN_FAILS = 5;
@@ -27,8 +27,16 @@ export class Lobby {
   constructor(private readonly opts: LobbyOptions) {}
 
   handle(conn: Conn, msg: ClientMessage): void {
+    if (conn.role === 'superseded') return;
     switch (msg.t) {
       // ---------- Estudiantes ----------
+      case 'roomLookup': {
+        const room = this.rooms.get(msg.code);
+        return conn.send({
+          t: 'roomLookupResult', code: msg.code, phase: room?.phase ?? 'missing',
+          ...(room ? { allowLateJoin: room.allowsLateJoin } : {}),
+        });
+      }
       case 'join': {
         const room = this.rooms.get(msg.code);
         if (!room)
@@ -37,9 +45,12 @@ export class Lobby {
             message: 'No game exists with that code. Check the letters or ask your teacher for the code.',
           });
         if (conn.role === 'teacher') return conn.send({ t: 'error', message: 'This window is the teacher window.' });
-        if (conn.room && conn.room !== room) conn.room.leave(conn);
-        const error = room.join(conn, msg.name, msg.token);
-        if (error) conn.send({ t: 'error', message: error });
+        const error = room.join(conn, msg.name, msg.token, msg.faction);
+        if (error) {
+          const reason = error === INVALID_SESSION ? 'invalidSession' : error === SESSION_REPLACED ? 'sessionReplaced' : undefined;
+          conn.send({ t: 'error', message: error, ...(reason ? { reason } : {}) });
+          if (error === NO_STARTING_POSITION) this.broadcastTeachers({ t: 'lateJoinNotice', code: room.code, message: error });
+        }
         return;
       }
       case 'leave':
@@ -140,6 +151,9 @@ export class Lobby {
     switch (msg.t) {
       case 'setSettings':
         error = room.setSettings(msg.settings);
+        break;
+      case 'setLateJoin':
+        error = room.setLateJoin(msg.on);
         break;
       case 'kick':
         room.kick(msg.memberId);

@@ -2,7 +2,7 @@
 // dice el servidor. Recuerda la partida del estudiante (código + token) para
 // volver a entrar solo si se corta la conexión o se recarga la página.
 
-import { ERAS, FACTIONS, MEDIEVAL_STAGES } from '../../shared/data.ts';
+import { ERAS, FACTIONS, MEDIEVAL_STAGES, type FactionId } from '../../shared/data.ts';
 import type { ChronicleEntry, HistorySample, PlayerSummary, ServerMessage } from '../../shared/protocol.ts';
 import { reportHtml } from './report.ts';
 import { loadArt } from './art.ts';
@@ -63,14 +63,14 @@ let session = isTeacherPage ? null : loadSession();
 const urlCode = new URLSearchParams(location.search).get('c')?.toUpperCase();
 if (session && urlCode && urlCode !== session.code) session = null;
 /** Nombre que se está usando para entrar (hasta recibir el token). */
-let pendingJoin: { code: string; name: string } | null = null;
+let pendingJoin: { code: string; name: string; token?: string } | null = null;
 /** Sala que mira el profesor. */
 let watching: string | null = null;
 let paused = false;
 
 const net = new Net(onMessage, (s) => game.hud.setStatus(s), onOpen);
 const game = new GameView(net);
-const start = new StartScreen((name, code) => join(name, code));
+const start = new StartScreen(join, (code) => net.send({ t: 'roomLookup', code }));
 const lobby = new LobbyScreen(
   (m) => net.send(m),
   () => leaveToStart(''),
@@ -108,10 +108,25 @@ function onOpen(): void {
   }
 }
 
-function join(name: string, code: string): void {
-  pendingJoin = { code, name };
-  const token = session?.code === code ? session.token : savedToken(code, name);
-  net.send(token ? { t: 'join', code, name, token } : { t: 'join', code, name });
+function join(name: string, code: string, faction?: FactionId): void {
+  const token = session && tokenKey(session.code, session.name) === tokenKey(code, name)
+    ? session.token
+    : savedToken(code, name);
+  pendingJoin = { code, name, token };
+  net.send(token ? { t: 'join', code, name, token } : { t: 'join', code, name, ...(faction ? { faction } : {}) });
+}
+
+function forgetInvalidToken(attempt: { code: string; name: string; token?: string }): void {
+  try {
+    const tokens = JSON.parse(localStorage.getItem('rts.tokens') ?? '{}') as Record<string, string>;
+    const key = tokenKey(attempt.code, attempt.name);
+    if (attempt.token && tokens[key] === attempt.token) {
+      delete tokens[key];
+      localStorage.setItem('rts.tokens', JSON.stringify(tokens));
+    }
+  } catch {
+    /* The form works without browser storage. */
+  }
 }
 
 /** Salir de la partida a propósito (se olvida la sesión). */
@@ -164,9 +179,20 @@ function onMessage(msg: ServerMessage): void {
         else teacher.error(text);
         return;
       }
-      if (/another window/.test(text)) {
-        // El juego se abrió en otra pestaña: esta deja de reconectarse (si no, se robarían el puesto).
+      if (msg.reason === 'sessionReplaced' || /another window/.test(text)) {
+        // Drop this tab's automatic resume without deleting the shared valid token.
+        saveSession(null);
         session = null;
+        pendingJoin = null;
+        toStart(text);
+        return;
+      }
+      if (msg.reason === 'invalidSession') {
+        const attempted = pendingJoin ?? session;
+        if (attempted) forgetInvalidToken(attempted);
+        saveSession(null);
+        session = null;
+        pendingJoin = null;
         toStart(text);
         return;
       }
@@ -186,6 +212,19 @@ function onMessage(msg: ServerMessage): void {
       }
       return;
     }
+    case 'roomLookupResult':
+      if (!isTeacherPage) start.roomStatus(msg.code, msg.phase, msg.allowLateJoin);
+      return;
+    case 'lateJoinNotice':
+      if (isTeacherPage) {
+        const notice = `Game ${msg.code} · ${msg.message}`;
+        teacher.error(notice);
+        if (watching === msg.code) {
+          game.state.notices.push(notice);
+          game.hud.update();
+        }
+      }
+      return;
     case 'joined': {
       const name = pendingJoin?.name ?? session?.name ?? '';
       session = { code: msg.code, name, token: msg.token };

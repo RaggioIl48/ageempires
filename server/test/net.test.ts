@@ -26,8 +26,8 @@ interface TestClient {
 }
 
 /** Test client that stores every message it receives. */
-async function connect(port: number): Promise<TestClient> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+async function connect(port: number, headers?: Record<string, string>): Promise<TestClient> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
   sockets.push(ws);
   const client: TestClient = {
     ws,
@@ -139,6 +139,79 @@ describe('server over the network', () => {
     const d = await back.next('d');
     expect(d.u!.some((u) => u[1] === first.you)).toBe(true); // sees their own units
   });
+
+  it('keeps one seat and unmodified assets when two sockets reconnect at once', async () => {
+    const s = await startServer();
+    const { teacher, code } = await teacherWithRoom(s.port, 4);
+    const original = await connect(s.port);
+    original.send({ t: 'join', code, name: 'Ana' });
+    const { token, memberId } = await original.next('joined');
+    const other = await connect(s.port);
+    other.send({ t: 'join', code, name: 'Bruno' });
+    await other.next('joined');
+    teacher.send({ t: 'start', code });
+    await Promise.all([original.next('welcome'), other.next('welcome')]);
+    const room = s.lobby.rooms.get(code)!;
+    const world = room.game!.world;
+    const player = world.players.get(memberId)!;
+    const resources = { ...player.resources };
+    const units = [...world.units.keys()];
+    const buildings = [...world.buildings.keys()];
+    const slots = room.view().slotsAvailable;
+
+    const attempts = await Promise.all([connect(s.port), connect(s.port)]);
+    for (const client of attempts) client.send({ t: 'join', code, name: 'Ana', token });
+    const joins = await Promise.all(attempts.map((client) => client.next('joined')));
+    expect(joins.map((reply) => reply.memberId)).toEqual([memberId, memberId]);
+    expect(joins.every((reply) => reply.token === token)).toBe(true);
+    await expect.poll(() => attempts.filter((client) => client.ws.readyState === WebSocket.CLOSED).length).toBe(1);
+    await expect.poll(() => original.ws.readyState).toBe(WebSocket.CLOSED);
+    const survivor = attempts.find((client) => client.ws.readyState === WebSocket.OPEN)!;
+    const replaced = attempts.find((client) => client !== survivor)!;
+    expect(replaced.inbox.some((msg) => msg.t === 'error' && msg.reason === 'sessionReplaced')).toBe(true);
+    expect((await survivor.next('welcome')).you).toBe(memberId);
+    expect(world.players.get(memberId)).toBe(player);
+    expect(player.connected).toBe(true);
+    expect(player.resources).toEqual(resources);
+    expect([...world.units.keys()]).toEqual(units);
+    expect([...world.buildings.keys()]).toEqual(buildings);
+    expect(room.view().members).toHaveLength(2);
+    expect(room.view().slotsAvailable).toBe(slots);
+  });
+
+  it('admits two late clients over WebSocket, including the legacy join via forwarded proxy', async () => {
+    const s = await startServer();
+    const { teacher, code } = await teacherWithRoom(s.port);
+    const students = await Promise.all(Array.from({ length: 14 }, () => connect(s.port)));
+    students.forEach((c, i) => c.send({ t: 'join', code, name: `Student ${i + 1}` }));
+    await Promise.all(students.map((c) => c.next('joined')));
+    teacher.send({ t: 'start', code });
+    await Promise.all(students.map((c) => c.next('welcome')));
+    const [modern, legacy] = await Promise.all([
+      connect(s.port),
+      connect(s.port, { 'x-forwarded-for': '203.0.113.9', 'cf-ray': 'test' }),
+    ]);
+    modern.send({ t: 'roomLookup', code });
+    expect(await modern.next('roomLookupResult')).toMatchObject({ phase: 'playing', allowLateJoin: true });
+    modern.send({ t: 'join', code, name: 'Modern', faction: 'vikings' });
+    legacy.send({ t: 'join', code, name: 'Legacy' });
+    const [modernJoin, legacyJoin] = await Promise.all([modern.next('joined'), legacy.next('joined')]);
+    const [modernWelcome, legacyWelcome] = await Promise.all([modern.next('welcome'), legacy.next('welcome')]);
+    expect(modernWelcome.you).toBe(modernJoin.memberId);
+    expect(legacyWelcome.you).toBe(legacyJoin.memberId);
+    expect(legacyJoin.host).toBe(false);
+    expect((await modern.next('d')).u?.some((u) => u[1] === modernJoin.memberId)).toBe(true);
+    expect((await legacy.next('d')).u?.some((u) => u[1] === legacyJoin.memberId)).toBe(true);
+    const room = s.lobby.rooms.get(code)!;
+    expect(room.view().members).toHaveLength(16);
+    expect(room.view().slotsAvailable).toBe(0);
+    const before = room.game!.world.players.get(legacyJoin.memberId);
+    legacy.ws.terminate();
+    const returned = await connect(s.port);
+    returned.send({ t: 'join', code, name: 'Legacy', token: legacyJoin.token });
+    expect((await returned.next('welcome')).you).toBe(legacyJoin.memberId);
+    expect(room.game!.world.players.get(legacyJoin.memberId)).toBe(before);
+  }, 15_000);
 
   it('through a tunnel/proxy (even from this computer) the teacher PIN IS required', async () => {
     const s = await startServer();

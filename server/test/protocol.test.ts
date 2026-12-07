@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { MAX_UNITS_PER_COMMAND, parseClientMessage } from '../../shared/protocol.ts';
 
 describe('validación de mensajes del cliente', () => {
+  it('validates late-join messages and keeps the legacy join shape', () => {
+    const parse = (msg: unknown) => parseClientMessage(JSON.stringify(msg));
+    const join = { t: 'join', code: 'ABCD', name: 'Ana' };
+    expect(parse(join)).toEqual(join);
+    expect(parse({ ...join, faction: 'vikings' })).toEqual({ ...join, faction: 'vikings' });
+    expect(parse({ ...join, faction: 'constructor' })).toBeNull();
+    expect(parse({ ...join, token: null })).toBeNull();
+    expect(parse({ t: 'roomLookup', code: 'ABCD' })).toEqual({ t: 'roomLookup', code: 'ABCD' });
+    expect(parse({ t: 'roomLookup', code: '?' })).toBeNull();
+    expect(parse({ t: 'setLateJoin', code: 'ABCD', on: false })).toEqual({ t: 'setLateJoin', code: 'ABCD', on: false });
+    expect(parse({ t: 'setLateJoin', code: 'ABCD', on: 'false' })).toBeNull();
+  });
+
   it('acepta órdenes bien formadas', () => {
     expect(parseClientMessage(JSON.stringify({ t: 'cmd', cmd: { kind: 'move', unitIds: [1, 2], x: 3.5, y: 4 } }))).toEqual({
       t: 'cmd',

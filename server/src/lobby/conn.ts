@@ -7,7 +7,7 @@ import type { Room } from './room.ts';
 export interface Conn {
   /** Viene del mismo computador que el servidor (el del profesor). */
   readonly isLocal: boolean;
-  role: 'none' | 'student' | 'teacher';
+  role: 'none' | 'student' | 'teacher' | 'superseded';
   /** Sala donde juega (estudiante) o que está mirando (profesor). */
   room: Room | null;
   /** Intentos fallidos de clave de profesor. */

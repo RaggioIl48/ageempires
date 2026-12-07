@@ -26,11 +26,18 @@ import { initRelations } from '../sim/diplomacy.ts';
 import { AiPlayer } from '../sim/ai.ts';
 import { snapshot } from '../sim/history.ts';
 import { Game } from '../sim/game.ts';
+import { findLateJoinSite } from '../sim/late-join.ts';
+import { addStartingTown, addStartingUnits } from '../sim/starting-settlement.ts';
+import { updateVision } from '../sim/vision.ts';
+import type { Point } from '../sim/world.ts';
 import { decideByGlory } from '../sim/victory.ts';
 import type { Conn } from './conn.ts';
 
 /** Un paso que tarda más que esto se anota en la consola del servidor (para encontrar tirones). */
 const SLOW_STEP_MS = 150;
+export const INVALID_SESSION = 'Your session is no longer valid for this game.';
+export const SESSION_REPLACED = 'You opened the game in another window.';
+export const NO_STARTING_POSITION = 'No safe starting position is available in this game.';
 
 export interface Member {
   /** En la sala: número de llegada. Al iniciar la partida pasa a ser el id de jugador. */
@@ -100,6 +107,8 @@ export class Room {
   readonly watchers = new Set<Conn>();
   private syncs = new Map<Conn, ClientSync>();
   private nextMemberId = 1;
+  private preferredStart?: Point;
+  private readonly sessions = new WeakMap<Conn, Member>();
   private ended: { reason: string; summary: PlayerSummary[]; winners: number[]; history?: HistorySample[]; chronicle?: ChronicleEntry[] } | null = null;
 
   constructor(
@@ -113,36 +122,85 @@ export class Room {
   // ---------- Estudiantes ----------
 
   /** Entrar (o volver) a la sala. Devuelve un mensaje de error o null. */
-  join(conn: Conn, name: string, token?: string): string | null {
-    const known = token ? this.members.find((m) => m.token === token) : undefined;
+  join(conn: Conn, name: string, token?: string, faction?: FactionId): string | null {
+    if (conn.role === 'superseded') return SESSION_REPLACED;
+    const previous = this.sessions.get(conn);
+    const known = token === undefined ? undefined : this.members.find((m) => m.token === token);
+    if (token !== undefined && !known) return INVALID_SESSION;
+    const current = this.memberOf(conn);
+    if (current && current !== known) return 'You already joined this game. Use your original session to return.';
     if (known?.kicked) return 'The teacher removed you from this game.';
     if (known) {
-      // Vuelve a su puesto. Si tenía otra pestaña abierta, esa se cierra.
+      if (this.phase !== 'lobby' && previous && previous !== known) return INVALID_SESSION;
       const old = known.conn;
       if (old && old !== conn) {
-        old.send({ t: 'error', message: 'You opened the game in another window.' });
+        old.role = 'superseded';
         this.detach(old);
+        old.send({ t: 'error', message: SESSION_REPLACED, reason: 'sessionReplaced' });
         old.close();
       }
       this.attach(conn, known);
       return null;
     }
-    if (this.phase !== 'lobby') return 'The game has already started. Ask your teacher for help.';
-    if (this.members.length >= this.settings.maxPlayers) return 'The game is full.';
+    if (this.phase === 'ended') return 'This game has already ended.';
+    if (!this.slotsAvailable) return 'The game is full.';
+    if (this.phase === 'playing') {
+      if (previous || this.members.some((m) => m.name.toLowerCase() === name.toLowerCase()))
+        return 'That player already has a seat. Use the original session to return.';
+      if (!this.allowsLateJoin) return 'The teacher has disabled late join for this game.';
+    }
     const member: Member = {
-      id: this.nextMemberId++,
+      id: this.nextMemberId,
       name: this.uniqueName(name),
       token: randomBytes(16).toString('hex'),
       color: PLAYER_COLORS.find((c) => !this.members.some((m) => m.color === c)) ?? PLAYER_COLORS[0],
-      faction: FACTION_ORDER[this.members.length % FACTION_ORDER.length],
+      faction: faction ?? FACTION_ORDER[this.members.length % FACTION_ORDER.length],
       conn: null,
       kicked: false,
       team: 0,
       lastChat: 0,
     };
+    if (this.phase === 'playing' && !this.placeLateMember(member)) return NO_STARTING_POSITION;
+    this.nextMemberId++;
     this.members.push(member);
     this.attach(conn, member);
     return null;
+  }
+
+  get slotsAvailable(): number {
+    return Math.max(0, this.settings.maxPlayers - this.members.length);
+  }
+
+  get allowsLateJoin(): boolean {
+    return this.settings.allowLateJoin !== false;
+  }
+
+  setLateJoin(on: boolean): string | null {
+    if (this.phase === 'ended') return 'This game has already ended.';
+    this.settings = { ...this.settings, allowLateJoin: on };
+    this.changed();
+    return null;
+  }
+
+  private placeLateMember(member: Member): boolean {
+    const world = this.game!.world;
+    const site = findLateJoinSite(world, this.preferredStart);
+    if (!site || !addStartingTown(world, member.id, member, site.center)) return false;
+    addStartingUnits(world, member.id, site.units);
+    this.preferredStart = undefined;
+    if (world.diploLocked) {
+      const teams = new Map<number, number>();
+      for (const other of this.members) {
+        if (other.team <= 0) continue;
+        const active = !other.kicked && !world.players.get(other.id)?.defeated;
+        teams.set(other.team, (teams.get(other.team) ?? 0) + Number(active));
+      }
+      member.team = [...teams].sort(([a, first], [b, second]) => first - second || a - b)[0]?.[0] ?? 0;
+    }
+    for (const other of this.members)
+      world.setRelation(member.id, other.id, member.team > 0 && member.team === other.team ? 'ally' : 'war');
+    updateVision(world);
+    return true;
   }
 
   /** Agrega un rival de la computadora (en la sala de espera). */
@@ -174,6 +232,8 @@ export class Room {
   }
 
   private attach(conn: Conn, member: Member): void {
+    if (conn.room && conn.room !== this) conn.room.leave(conn);
+    this.sessions.set(conn, member);
     member.conn = conn;
     conn.role = 'student';
     conn.room = this;
@@ -232,7 +292,7 @@ export class Room {
 
   command(conn: Conn, cmd: Command): void {
     const member = this.memberOf(conn);
-    if (!member || member.kicked || !this.game || this.phase !== 'playing') return;
+    if (!member || member.kicked || !this.game || this.phase !== 'playing' || this.game.world.players.get(member.id)?.defeated) return;
     // En pausa (táctica) se pueden dar órdenes: se aplican todas juntas al reanudar.
     if (this.paused && this.game.queued() >= MAX_PAUSED_ORDERS) return;
     // Avanzar de era: antes hay que contestar una pregunta (si la sala las tiene).
@@ -373,6 +433,7 @@ export class Room {
     }
     // Los jugadores quedan numerados 1..n después de generar el mapa.
     players.forEach((m, i) => (m.id = i + 1));
+    this.nextMemberId = Math.max(this.nextMemberId, players.length + 1);
     this.members = players;
     this.game = game;
     // Los del mismo equipo empiezan aliados; el resto, en guerra.
@@ -382,6 +443,7 @@ export class Room {
     spawnDemoArmies(this.game.world, Number(process.env.DEMO_ARMY) || 0);
     if (process.env.DEMO_WALLS) spawnDemoWalls(this.game.world);
     if (this.settings.fog !== false) this.game.enableFog();
+    if (this.slotsAvailable && this.allowsLateJoin) this.preferredStart = findLateJoinSite(game.world)?.center;
     this.ais = players.filter((m) => m.bot).map((m) => new AiPlayer(m.id, m.bot!));
     for (const m of players) {
       const p = this.game.world.players.get(m.id)!;
@@ -506,6 +568,7 @@ export class Room {
       phase: this.phase,
       paused: this.paused,
       settings: this.settings,
+      slotsAvailable: this.slotsAvailable,
       members: this.members.filter((m) => !m.kicked).map(
         (m): MemberView => ({ id: m.id, name: m.name, color: m.color, faction: m.faction, connected: m.conn !== null || !!m.bot, team: m.team, ...(m.bot ? { bot: m.bot } : {}) }),
       ),

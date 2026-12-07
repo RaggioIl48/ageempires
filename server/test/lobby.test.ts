@@ -1,6 +1,7 @@
 // Phase 3: rooms, teacher, students, reconnection (no network: fake connections).
 import { describe, expect, it, vi } from 'vitest';
-import { CODE_ALPHABET, type ClientMessage, type RoomSettings, type ServerMessage } from '../../shared/protocol.ts';
+import { STARTING_UNITS, TILE_WATER } from '../../shared/data.ts';
+import { CODE_ALPHABET, parseClientMessage, type ClientMessage, type RoomSettings, type ServerMessage } from '../../shared/protocol.ts';
 import type { Conn } from '../src/lobby/conn.ts';
 import { Lobby } from '../src/lobby/lobby.ts';
 import type { Room } from '../src/lobby/room.ts';
@@ -34,12 +35,12 @@ class FakeConn implements Conn {
 
 const SETTINGS: RoomSettings = { maxPlayers: 4, mapSize: 'normal', durationMin: 0, diplomacy: 'free', chat: true, fog: false, battlePause: 0 };
 
-function setup() {
+function setup(settings: RoomSettings = SETTINGS) {
   const lobby = new Lobby({ pin: '4321', urls: () => ['http://192.168.1.20:8080'], seed: () => 77 });
   const teacher = new FakeConn(true);
   const send = (c: Conn, m: ClientMessage) => lobby.handle(c, m);
   send(teacher, { t: 'teacher' });
-  send(teacher, { t: 'createRoom', settings: SETTINGS });
+  send(teacher, { t: 'createRoom', settings });
   const code = [...lobby.rooms.keys()][0];
   const room = lobby.rooms.get(code)!;
   const student = (name: string, token?: string) => {
@@ -259,9 +260,8 @@ describe('game', () => {
     expect(ana.last('d')?.u?.length).toBeGreaterThan(0); // first message: the whole state
   });
 
-  it('after starting, nobody new joins; orders only move your own units', () => {
-    const { student, room, send, ana, lobby } = started();
-    expect(student('Carla').last('error')?.message).toMatch(/already started/);
+  it('after starting, orders only move your own units', () => {
+    const { room, send, ana, lobby } = started();
     const w = room.game!.world;
     const mine = [...w.units.values()].find((u) => u.owner === 1)!;
     const theirs = [...w.units.values()].find((u) => u.owner === 2)!;
@@ -387,6 +387,257 @@ describe('game', () => {
     lobby.handle(teacher, { t: 'closeRoom', code });
     expect(ana.last('kicked')?.message).toMatch(/closed/);
     expect(lobby.rooms.has(code)).toBe(false);
+  });
+});
+
+describe('joining an active game', () => {
+  function active(settings: Partial<RoomSettings> = {}) {
+    const s = setup({ ...SETTINGS, ...settings });
+    const ana = s.student('Ana');
+    const bruno = s.student('Bruno');
+    s.send(s.teacher, { t: 'start', code: s.code });
+    expect(s.room.phase).toBe('playing');
+    return { ...s, ana, bruno, world: s.room.game!.world };
+  }
+
+  it('reports the current room phase without admitting a visitor', () => {
+    const s = setup();
+    const visitor = new FakeConn();
+    s.send(visitor, { t: 'roomLookup', code: s.code });
+    expect(visitor.last('roomLookupResult')).toMatchObject({ code: s.code, phase: 'lobby' });
+    expect(s.room.view().members).toHaveLength(0);
+    s.student('Ana');
+    s.send(s.teacher, { t: 'start', code: s.code });
+    s.send(visitor, { t: 'roomLookup', code: s.code });
+    expect(visitor.last('roomLookupResult')).toMatchObject({ phase: 'playing', allowLateJoin: true });
+    expect(visitor.room).toBeNull();
+  });
+
+  it('creates a standard Tribal settlement during battle and filters the first frame', () => {
+    const s = active({ fog: true, maxEra: 4 });
+    const { world } = s;
+    const first = world.players.get(1)!;
+    const enemy = [...world.units.values()].find((u) => u.owner === 1)!;
+    world.battles.push({
+      id: 999, attacker: 2, defender: 1, x: first.start.x, y: first.start.y, r: 10,
+      startTick: 0, endTick: 100, as: 0, ds: 0, a0: 0, d0: 0,
+      aIds: new Set(), dIds: new Set(), siege: false, buildings: new Set(),
+    });
+    const before = { tick: world.tick, map: world.tiles, units: world.units.size, stock: { ...first.resources } };
+    const carla = new FakeConn();
+    s.send(carla, { t: 'join', code: s.code, name: 'Carla', faction: 'vikings' });
+    const joined = carla.last('joined')!;
+    const player = world.players.get(joined.memberId)!;
+    expect(joined.token).toMatch(/^[0-9a-f]{32}$/);
+    expect(player).toMatchObject({ name: 'Carla', faction: 'vikings', era: 1, techs: first.techs, resources: before.stock, connected: true });
+    expect(world.maxEra).toBe(4);
+    expect([...world.units.values()].filter((u) => u.owner === player.id).map((u) => u.type)).toEqual(STARTING_UNITS);
+    expect([...world.buildings.values()].filter((b) => b.owner === player.id).map((b) => b.type)).toEqual(['town_center']);
+    expect(world.units.size).toBe(before.units + STARTING_UNITS.length);
+    expect(world.tick).toBe(before.tick);
+    expect(world.tiles).toBe(before.map);
+    expect(s.room.view().paused).toBe(false);
+    expect(world.battles.map((b) => b.id)).toEqual([999]);
+    expect(carla.last('welcome')?.you).toBe(player.id);
+    expect(carla.last('d')?.u?.some((u) => u[1] === player.id)).toBe(true);
+    expect(carla.last('d')?.u?.some((u) => u[0] === enemy.id)).toBe(false);
+  });
+
+  it('rejects a full room without creating a player', () => {
+    const s = active({ maxPlayers: 2 });
+    expect(s.student('Carla').last('error')?.message).toMatch(/full/i);
+    expect(s.room.view().members).toHaveLength(2);
+    expect(s.world.players.size).toBe(2);
+    expect(s.room.view().slotsAvailable).toBe(0);
+  });
+
+  it('informs the student and teacher if no site is safe and changes no assets', () => {
+    const s = active();
+    s.world.tiles.fill(TILE_WATER);
+    const before = [s.world.players.size, s.world.units.size, s.world.buildings.size, s.world.nodes.size];
+    const visitor = s.student('Carla');
+    expect(visitor.last('error')?.message).toMatch(/position/i);
+    expect(s.teacher.last('lateJoinNotice')).toMatchObject({ code: s.code, message: expect.stringMatching(/position/i) });
+    expect(s.room.view().members).toHaveLength(2);
+    expect([s.world.players.size, s.world.units.size, s.world.buildings.size, s.world.nodes.size]).toEqual(before);
+    expect(visitor.room).toBeNull();
+  });
+
+  it.each(['unit', 'building'] as const)('avoids a preferred site occupied by a %s without moving it', (occupant) => {
+    const first = active();
+    const joined = first.student('Carla').last('joined')!;
+    const { start } = first.world.players.get(joined.memberId)!;
+    const s = active();
+    const unit = occupant === 'unit' ? s.world.addUnit('worker', 1, start.x + 0.5, start.y + 0.5) : null;
+    const building = occupant === 'building' ? s.world.addBuilding('house', 1, start.x, start.y) : null;
+    if (occupant === 'building') expect(building).not.toBeNull();
+    const visitor = s.student('Carla').last('joined')!;
+    expect(s.world.players.get(visitor.memberId)!.start).not.toEqual(start);
+    if (unit) expect({ x: unit.x, y: unit.y }).toEqual({ x: start.x + 0.5, y: start.y + 0.5 });
+    if (building) expect(s.world.buildings.get(building.id)).toBe(building);
+  });
+
+  it('gives back-to-back joins distinct sites and binds one member per connection', () => {
+    const s = active();
+    const carla = s.student('Carla');
+    const diego = s.student('Diego');
+    s.send(carla, { t: 'join', code: s.code, name: 'Another player' });
+    expect(carla.last('error')).toBeDefined();
+    const c = s.world.players.get(carla.last('joined')!.memberId)!;
+    const d = s.world.players.get(diego.last('joined')!.memberId)!;
+    expect(c.id).not.toBe(d.id);
+    expect(Math.hypot(c.start.x - d.start.x, c.start.y - d.start.y)).toBeGreaterThanOrEqual(20);
+    expect(s.room.view().slotsAvailable).toBe(0);
+  });
+
+  it('never treats an invalid token or a reserved name as a new seat', () => {
+    const s = active();
+    const token = s.ana.last('joined')!.token;
+    s.lobby.disconnect(s.ana);
+    expect(s.student('Ana').last('error')?.message).toMatch(/session/i);
+    expect(s.student('Carla', '0'.repeat(32)).last('error')?.reason).toBe('invalidSession');
+    expect(parseClientMessage(JSON.stringify({ t: 'join', code: s.code, name: 'Carla', token: 'broken' }))).toBeNull();
+    expect(s.room.view().members).toHaveLength(2);
+    expect(s.student('Ana', token).last('welcome')?.you).toBe(1);
+  });
+
+  it('uses one controlling socket and preserves the same state while late join is off', () => {
+    const s = active();
+    const token = s.ana.last('joined')!.token;
+    const player = s.world.players.get(1)!;
+    player.resources.wood += 17;
+    const wood = player.resources.wood;
+    s.world.setRelation(1, 2, 'peace');
+    const assets = [...s.world.units.values(), ...s.world.buildings.values()].filter((a) => a.owner === 1);
+    s.send(s.ana, { t: 'setLateJoin', code: s.code, on: false });
+    expect(s.room.view().settings.allowLateJoin).not.toBe(false);
+    s.send(s.teacher, { t: 'setLateJoin', code: s.code, on: false });
+    expect(s.room.view().settings.allowLateJoin).toBe(false);
+    expect(s.student('Carla').last('error')?.message).toMatch(/disabled/i);
+    const replacement = s.student('Ana', token);
+    expect(s.ana.closed).toBe(true);
+    expect(s.ana.last('error')?.reason).toBe('sessionReplaced');
+    expect(s.ana.room).toBeNull();
+    s.send(s.ana, { t: 'join', code: s.code, name: 'Ana', token });
+    expect(replacement.closed).toBe(false);
+    const asset = [...s.world.units.values()].find((u) => u.owner === 1)!;
+    s.send(s.ana, { t: 'cmd', cmd: { kind: 'stop', unitIds: [asset.id] } });
+    expect(s.room.game!.queued()).toBe(0);
+    s.lobby.disconnect(s.ana);
+    expect(replacement.last('welcome')?.you).toBe(1);
+    expect(s.world.players.get(1)).toBe(player);
+    expect(player.resources.wood).toBe(wood);
+    expect(s.world.relation(1, 2)).toBe('peace');
+    expect([...s.world.units.values(), ...s.world.buildings.values()].filter((a) => a.owner === 1)).toEqual(assets);
+    s.send(s.teacher, { t: 'setLateJoin', code: s.code, on: true });
+    expect(s.student('Carla').last('welcome')).toBeDefined();
+  });
+
+  it('reserves a voluntary leaver or defeated player’s original identity without granting more assets', () => {
+    const s = active();
+    const token = s.ana.last('joined')!.token;
+    s.send(s.ana, { t: 'leave' });
+    s.send(s.ana, { t: 'join', code: s.code, name: 'Another name' });
+    expect(s.ana.last('error')).toBeDefined();
+    const player = s.world.players.get(1)!;
+    player.defeated = true;
+    const before = [s.world.players.size, s.world.units.size, s.world.buildings.size];
+    expect(s.student('Ana').last('error')).toBeDefined();
+    const spectator = s.student('Ana', token);
+    expect(spectator.last('welcome')?.you).toBe(1);
+    const unit = [...s.world.units.values()].find((u) => u.owner === 1)!;
+    s.send(spectator, { t: 'cmd', cmd: { kind: 'stop', unitIds: [unit.id] } });
+    expect(s.room.game!.queued()).toBe(0);
+    expect(s.world.players.get(1)).toBe(player);
+    expect([s.world.players.size, s.world.units.size, s.world.buildings.size]).toEqual(before);
+    s.send(s.teacher, { t: 'end', code: s.code });
+    expect(s.student('Carla').last('error')?.message).toMatch(/ended|finished/i);
+  });
+
+  it('ignores messages already queued on a replaced connection, regardless of room', () => {
+    const s = active();
+    const token = s.ana.last('joined')!.token;
+    const replacement = s.student('Ana', token);
+    expect(s.ana.closed).toBe(true);
+    s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });
+    const destination = [...s.lobby.rooms.values()].find((room) => room !== s.room)!;
+    const originalInboxLength = s.ana.inbox.length;
+    s.send(s.ana, { t: 'join', code: destination.code, name: 'Ana' });
+    s.lobby.disconnect(s.ana);
+    expect(s.ana.inbox).toHaveLength(originalInboxLength);
+    expect(destination.view().members).toHaveLength(0);
+    expect(replacement.room).toBe(s.room);
+    expect(s.world.players.get(1)?.connected).toBe(true);
+  });
+
+  it('accepts a seat token only in the room that issued it', () => {
+    const s = active();
+    s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });
+    const destination = [...s.lobby.rooms.values()].find((room) => room !== s.room)!;
+    const token = s.ana.last('joined')!.token;
+    const visitor = new FakeConn();
+    s.send(visitor, { t: 'join', code: destination.code, name: 'Ana', token });
+    expect(visitor.last('error')?.reason).toBe('invalidSession');
+    expect(visitor.last('joined')).toBeUndefined();
+    expect(destination.view().members).toHaveLength(0);
+    expect(s.ana.closed).toBe(false);
+    expect(s.ana.room).toBe(s.room);
+    expect(s.world.players.size).toBe(2);
+  });
+
+  it('keeps an existing attachment when a join into a different room is rejected', () => {
+    const s = active();
+    s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });
+    const destination = [...s.lobby.rooms.values()].find((room) => room !== s.room)!;
+    s.send(s.ana, { t: 'join', code: destination.code, name: 'Ana', token: '0'.repeat(32) });
+    expect(s.ana.last('error')?.reason).toBe('invalidSession');
+    expect(s.ana.room).toBe(s.room);
+    expect(s.world.players.get(1)?.connected).toBe(true);
+    expect(destination.view().members).toHaveLength(0);
+  });
+
+  it('continues a worker’s assigned movement after the socket disconnects', () => {
+    const s = active();
+    const worker = [...s.world.units.values()].find((u) => u.owner === 1 && u.type === 'worker')!;
+    const before = { x: worker.x, y: worker.y };
+    s.send(s.ana, { t: 'cmd', cmd: { kind: 'move', unitIds: [worker.id], x: s.world.size / 2, y: s.world.size / 2 } });
+    s.lobby.disconnect(s.ana);
+    for (let i = 0; i < 20; i++) s.lobby.tickAll();
+    expect(s.world.players.get(1)?.connected).toBe(false);
+    expect(Math.hypot(worker.x - before.x, worker.y - before.y)).toBeGreaterThan(1);
+  });
+
+  it('continues an assigned harvest and deposits resources for a disconnected player', () => {
+    const s = active();
+    const player = s.world.players.get(1)!;
+    const worker = [...s.world.units.values()].find((u) => u.owner === 1 && u.type === 'worker')!;
+    const berries = [...s.world.nodes.values()].filter((n) => n.type === 'berries')
+      .sort((a, b) => Math.hypot(a.tx - worker.x, a.ty - worker.y) - Math.hypot(b.tx - worker.x, b.ty - worker.y))[0];
+    const food = player.resources.food;
+    s.send(s.ana, { t: 'cmd', cmd: { kind: 'gather', unitIds: [worker.id], targetId: berries.id } });
+    s.lobby.disconnect(s.ana);
+    for (let i = 0; i < 350 && player.resources.food === food; i++) s.lobby.tickAll();
+    expect(player.connected).toBe(false);
+    expect(player.resources.food).toBeGreaterThan(food);
+    const resumed = s.student('Ana', s.ana.last('joined')!.token);
+    expect(resumed.last('welcome')?.you).toBe(1);
+    expect(s.world.players.get(1)).toBe(player);
+  });
+
+  it('joins the smallest fixed team without changing existing relationships', () => {
+    const s = setup({ ...SETTINGS, diplomacy: 'locked', maxPlayers: 6 });
+    for (const name of ['Ana', 'Bruno', 'Carla']) s.student(name);
+    for (const [memberId, team] of [[1, 1], [2, 1], [3, 2]]) {
+      s.send(s.teacher, { t: 'setTeam', code: s.code, memberId, team });
+    }
+    s.send(s.teacher, { t: 'start', code: s.code });
+    const diego = s.student('Diego').last('joined')!;
+    const world = s.room.game!.world;
+    expect(s.room.view().members.map((m) => m.team)).toEqual([1, 1, 2, 2]);
+    expect(world.relation(diego.memberId, 3)).toBe('ally');
+    expect(world.relation(diego.memberId, 1)).toBe('war');
+    expect(world.relation(1, 2)).toBe('ally');
+    expect(world.diploLocked).toBe(true);
   });
 });
 

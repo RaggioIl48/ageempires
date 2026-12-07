@@ -10,19 +10,16 @@ import {
   STARTING_UNITS,
   TILE_MOUNTAIN,
   TILE_WATER,
-  type FactionId,
   type NodeType,
 } from '../../../shared/data.ts';
 import type { MapSize } from '../../../shared/protocol.ts';
 import { createRng } from '../../../shared/rng.ts';
 import { World, freeTilesAround, type Point } from './world.ts';
 
+import { addStartingTown, addStartingUnits, type StartingIdentity } from './starting-settlement.ts';
+
 /** Datos de cada jugador (nombre, color y facción elegidos en la sala). */
-export interface PlayerSetup {
-  name: string;
-  color: string;
-  faction: FactionId;
-}
+export type PlayerSetup = Required<StartingIdentity>;
 
 export interface MapOptions {
   slots: number; // cantidad de jugadores (zonas de inicio)
@@ -134,8 +131,12 @@ function tryGenerate(opts: MapOptions, seed: number): World | null {
     const s = starts[i];
     const playerId = i + 1;
     const setup = opts.players?.[i];
-    world.addPlayer(playerId, setup?.name ?? `Player ${playerId}`, setup?.color ?? PLAYER_COLORS[i % PLAYER_COLORS.length], s.pos, setup?.faction);
-    if (!world.addBuilding('town_center', playerId, s.pos.x - 1, s.pos.y - 1)) return null;
+    const identity = {
+      name: setup?.name ?? `Player ${playerId}`,
+      color: setup?.color ?? PLAYER_COLORS[i % PLAYER_COLORS.length],
+      faction: setup?.faction,
+    };
+    if (!addStartingTown(world, playerId, identity, s.pos)) return null;
 
     const fx = Math.cos(s.angle), fy = Math.sin(s.angle); // hacia afuera
     const sx = -fy, sy = fx; // perpendicular
@@ -149,9 +150,7 @@ function tryGenerate(opts: MapOptions, seed: number): World | null {
 
     // Unidades iniciales junto al Centro Urbano.
     const spots = freeTilesAround(world, s.pos.x, s.pos.y, STARTING_UNITS.length);
-    STARTING_UNITS.forEach((type, k) => {
-      if (spots[k]) world.addUnit(type, playerId, spots[k].x + 0.5, spots[k].y + 0.5);
-    });
+    addStartingUnits(world, playerId, spots);
   }
 
   // 5) Tierras ricas en el centro, disputadas: vetas de metal y canteras entre
