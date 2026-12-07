@@ -4,6 +4,8 @@ The local release candidate is on `integration/classroom-empires-upgrade`. Sourc
 
 ## Run the candidate
 
+The later online recovery added the physical desktop launcher and verified the same-origin Cloudflare route. Use the launcher for online play and see [the recovery report](ONLINE_RECOVERY_REPORT.md) for the live test evidence and the confirmed Pages deployment failure. The PowerShell steps below remain available for a local-only start.
+
 The independent Windows worktree already contains the build in `client/dist` and dependencies matching the lockfile. Run from PowerShell.
 
 ```powershell
@@ -105,11 +107,11 @@ The diff against `backup/pre-upgrade` was empty for `.github`, `scripts`, the HT
 
 The 33-field unit tuple preserves its first 30 fields. An independent executable probe verified that the old decoder reads the new tuple as the same legacy unit view and the new decoder reads both formats. The client inputs match between the backup and the local `origin/soldados-3d-0ad` Pages source snapshot at `e9eed81`. Chrome ran its local production build against the candidate server and completed legacy join, snapshots, teacher pause and reconnection with no uncaught error. The live Pages artifact remains unverified after HTTP 404.
 
-## External tunnel test for the owner
+## External tunnel verification
 
-The external test remains pending. When conducting it, start the candidate with the command above and open the existing teacher panel. Create a four-seat room, fill two seats, and start a live match. In the teacher panel select **Turn on online play** and copy the student link as displayed, including its `server` parameter. Send it to a student on an external connection, such as a phone with Wi-Fi off. A Pages 404 blocks verification of that published client.
+The integration phase left this check pending. The subsequent online recovery verified the integrated client and WebSocket through a real Cloudflare Quick Tunnel from the host, as well as teacher PIN enforcement, late entry and session replacement. The [online recovery report](ONLINE_RECOVERY_REPORT.md) records the results and the cause of the Pages 404.
 
-Have the external student join, confirm the correct seat and fog, disconnect and return using the same browser profile, and test replacement of that session from a second tab. Verify teacher pause and resume, and compare the client revision and observed connection behavior. For new-client controls, verify against the coordinated candidate client when available. Turn online play off in the teacher panel when finished and stop the candidate process when it is no longer needed.
+For a check from a separate network, start the desktop launcher, create a room, and have a student on mobile data or another connection open the generated student URL. Verify entry, disconnect and rejoin with the same browser profile, and check teacher pause. Use the current Quick Tunnel URL shown by the launcher.
 
 ## Return to the stable version
 
@@ -136,4 +138,4 @@ Rooms live in the server process. A restart requires creating a new room and sha
 
 ## Risks and limits
 
-Session authority and the shared wire format are sensitive integration points. Local session, socket, snapshot and legacy-decoder checks passed. The native immutable review preflight returned `immutable_review_transport_unsupported` before starting a review. No receipt was issued. The independent committed-object and codec checks were available and passed. The external tunnel, live Pages client, internet latency, and machine-to-machine LAN play remain unverified. Benchmark timings are local observations, and the tactical balance limitations in the source battle report still apply.
+Session authority and the shared wire format are sensitive integration points. Local session, socket, snapshot and legacy-decoder checks passed. The native immutable review preflight returned `immutable_review_transport_unsupported` before starting a review. No receipt was issued. The independent committed-object and codec checks were available and passed. The later online recovery verified the public tunnel from the host. The live Pages client, access from a separate external network, internet latency, and machine-to-machine LAN play remain unverified. Benchmark timings are local observations, and the tactical balance limitations in the source battle report still apply.
