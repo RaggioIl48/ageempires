@@ -33,7 +33,8 @@ import {
 import { isEnemy } from './diplomacy.ts';
 import { hitMorale } from './morale.ts';
 import { logCombat } from './combatlog.ts';
-import { formationOf, wallCovers } from './tactics.ts';
+import { COHESION } from '../../../shared/tactics.ts';
+import { formationOf, shake, wallCovers } from './tactics.ts';
 import type { Unit, World } from './world.ts';
 
 /** ¿Lleva escudo? (ver shieldBearer en data.ts). */
@@ -179,6 +180,7 @@ export function chargeImpact(world: World, attacker: Unit, target: Unit, damage:
     const d = Math.max(1, Math.round(damage * CHARGE_TRAMPLE_DAMAGE));
     o.hp -= d;
     logCombat(world, `dmg.${attacker.owner}.trample`, d);
+    shake(o, COHESION.trampled);
     hitMorale(world, o, d, 0, attacker.owner, true);
     knockDown(world, o, ux, uy);
     world.events.push({ k: 'hit', x: o.x, y: o.y, c: 1 });

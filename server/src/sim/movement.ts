@@ -8,7 +8,8 @@ import { formationLayout, rankOf } from '../../../shared/formation.ts';
 import { clearLine, pathToPoint } from './pathfinding.ts';
 import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
-import { formationOf } from './tactics.ts';
+import { COHESION } from '../../../shared/tactics.ts';
+import { formationOf, inDanger, shake } from './tactics.ts';
 
 /** Avanza cada unidad por su camino. `dt` en segundos. */
 export function moveUnits(world: World, dt: number): void {
@@ -228,6 +229,8 @@ export function moveGroup(
     u.arriveFace = plan ? [plan.face.x, plan.face.y] : null;
     const soldier = UNIT_DEFS[u.type].category !== 'worker';
     if (soldier) u.formation = formation; // Battle Engine 2.0: the formation has consequences (tactics.ts)
+    // Re-forming with the enemy close costs order (Battle Engine 2.0).
+    if (soldier && plan && inDanger(world, u)) shake(u, COHESION.reformUnderPressure);
     u.walking = soldier && !run;
     u.hold = plan !== null && soldier;
     if (u.guard || u.hold) u.post = { ...spot };

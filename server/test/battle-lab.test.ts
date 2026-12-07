@@ -29,12 +29,14 @@ function consistent(r: LabResult): void {
 }
 
 describe('battle laboratory', { timeout: 60_000 }, () => {
-  it('1 equal armies on flat ground: a real fight with losses on both sides', () => {
+  it('1 equal armies on flat ground: both sides lose strength and morale, not extermination, ends it', () => {
     const r = record(lab.equalFlat());
     consistent(r);
-    expect(r.sides[1].dead + r.sides[2].dead).toBeGreaterThan(4);
     expect(r.sides[1].dmg.melee).toBeGreaterThan(0);
     expect(r.sides[2].dmg.melee).toBeGreaterThan(0);
+    // Battle Engine 2.0: a regiment breaks before it is wiped out (the baseline engine fought to the last man).
+    expect(r.sides[1].routs + r.sides[2].routs).toBeGreaterThan(0);
+    expect(r.sides[1].alive + r.sides[2].alive).toBeGreaterThan(0);
   });
 
   it('the same scenario gives the same result every time (deterministic engine)', () => {

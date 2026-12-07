@@ -37,6 +37,7 @@ import { fatigueOf } from './fatigue.ts';
 import { pathToPoint } from './pathfinding.ts';
 import type { Unit, World } from './world.ts';
 import { logCombat } from './combatlog.ts';
+import { cohesionMoraleLoss } from './tactics.ts';
 
 /** Distancia (casillas) a la que un enemigo cuenta como "peligro cerca". */
 const DANGER_RADIUS = 6;
@@ -75,6 +76,7 @@ export function hitMorale(world: World, victim: Unit, dmg: number, side: 0 | 1 |
   loss *= buffMoraleLoss(victim);
   loss /= 1 + RANK_RESOLVE * rankOf(victim.kills); // los veteranos aguantan más
   loss *= fatigueOf(victim.stamina).morale; // los cansados, menos
+  loss *= cohesionMoraleLoss(victim); // los desordenados, también (Battle Engine 2.0)
   if (nearGeneral(world, victim)) loss /= GENERAL_AURA_RESOLVE;
   victim.morale -= loss;
   if (victim.morale <= 0) startRout(world, victim);
@@ -143,6 +145,7 @@ function surrounded(world: World, u: Unit, grid: UnitGrid): boolean {
 /** La tropa se quiebra y huye hacia su ciudad. */
 export function startRout(world: World, u: Unit): void {
   u.morale = 0;
+  u.cohesion = 0;
   u.routs++;
   logCombat(world, `rout.${u.owner}`);
   u.wall = false;

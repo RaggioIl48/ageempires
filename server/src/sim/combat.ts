@@ -19,7 +19,8 @@ import { distanceToRect, type Building, type Point, type Unit, type World } from
 import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
 import { contactSlots, type ContactSlots } from './contact.ts';
-import { formationOf, isBraced, wallCovers } from './tactics.ts';
+import { COHESION } from '../../../shared/tactics.ts';
+import { cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
 
@@ -185,7 +186,9 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
     if (attack.type === 'melee' && side) logCombat(world, `hit.${owner}.${side === 2 ? 'rear' : 'flank'}`);
     if (isRouting(t.unit)) dmg = Math.round(dmg * ROUTING_DAMAGE);
     // Formación: cuánto recibe cuerpo a cuerpo (Battle Engine 2.0, shared/tactics.ts).
-    if (attack.type === 'melee') dmg = Math.max(1, Math.round(dmg * formationOf(t.unit).meleeTaken));
+    if (attack.type === 'melee') dmg = Math.max(1, Math.round(dmg * formationOf(t.unit).meleeTaken * cohesionMeleeTaken(t.unit)));
+    // Cohesión: atacado desde varios ángulos pierde el orden.
+    if (attack.type === 'melee' && side) shake(t.unit, side === 2 ? COHESION.rearHit : COHESION.flankHit);
   }
   if (attacker) {
     // Quien golpea mira a su objetivo.
@@ -207,6 +210,7 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
       dmg = Math.round(dmg * chargeOf(world.factionOf(owner)));
       charge = true;
       logCombat(world, `charge.${owner}.hit`);
+      if (t.kind === 'unit') shake(t.unit, COHESION.chargeHit);
     }
   }
   if (attacker) attacker.lastStrike = world.tick;

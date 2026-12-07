@@ -90,7 +90,7 @@ export const SITUATION = {
   /** Morale per second lost when no ally is within the radius and enemies are (isolated). */
   isolated: 3,
   /** Regiment casualties: per second, `casualties × lost share` while in danger… */
-  casualties: 8,
+  casualties: 14,
   /** …and the highest morale it can recover to is 100 − `casualtyCeiling × lost share`. */
   casualtyCeiling: 50,
 } as const;
