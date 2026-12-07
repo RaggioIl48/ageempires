@@ -7,10 +7,10 @@ import { WebSocketServer } from 'ws';
 const entry = '<script type="module" src="/assets/main.js"></script>';
 const asset = Buffer.from('export const build = "candidate";');
 
-async function fixture(response, run) {
+async function fixture(response, run, identity = {}) {
   const http = createServer((req, res) => {
-    const [type, body] = req.url === '/' ? ['text/html', entry] : response;
-    res.writeHead(200, { 'Content-Type': type });
+    const [type, body] = req.url === '/' ? ['text/html', entry + (identity.meta ?? '')] : response;
+    res.writeHead(200, { 'Content-Type': type, ...(identity.headers ?? {}) });
     res.end(body);
   });
   const sockets = new WebSocketServer({ server: http, path: '/ws' });
@@ -41,4 +41,19 @@ test('HTML fallback and stale JavaScript do not count as a working public client
     await fixture(wrong, (url) =>
       assert.rejects(verifyStudentUrl(url, '/assets/main.js', asset), /compiled JavaScript/));
   }
+});
+
+test('the launcher rejects a correct bundle paired with the wrong server revision', async () => {
+  const { verifyStudentUrl } = await import('./desktop-online.mjs');
+  const revision = 'integrated';
+  const meta = '<meta name="classroom-empires-build" content="integrated">';
+  const success = { meta, headers: { 'X-Classroom-Empires-Build': revision } };
+  const check = (url) => verifyStudentUrl(url, '/assets/main.js', asset, revision);
+  await fixture(['text/javascript', asset], check, success);
+  await fixture(['text/javascript', asset], (url) =>
+    assert.rejects(check(url), /expected release revision/),
+  { ...success, headers: { 'X-Classroom-Empires-Build': 'old' } });
+  await fixture(['text/javascript', asset], (url) =>
+    assert.rejects(check(url), /expected release revision/),
+  { ...success, meta: '' });
 });

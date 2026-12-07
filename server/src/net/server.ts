@@ -23,6 +23,8 @@ export interface GameServerOptions {
   pin: string;
   /** Carpeta del cliente compilado (client/dist). */
   staticDir?: string;
+  /** Revision of the server process launched together with the embedded client. */
+  buildRevision?: string;
   /** false = no avanzar el tiempo solo (las pruebas llaman a tick()). */
   autoTick?: boolean;
   /** Direcciones que se muestran al profesor para compartir. */
@@ -137,7 +139,10 @@ export function startGameServer(opts: GameServerOptions): Promise<RunningServer>
     ...(tunnel ? { tunnel } : {}),
   });
 
-  const http = createServer((req, res) => serveStatic(opts.staticDir, req, res));
+  const http = createServer((req, res) => {
+    if (opts.buildRevision) res.setHeader('X-Classroom-Empires-Build', opts.buildRevision);
+    serveStatic(opts.staticDir, req, res);
+  });
   const wss = new WebSocketServer({
     server: http,
     path: '/ws',

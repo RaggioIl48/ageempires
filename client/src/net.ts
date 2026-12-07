@@ -13,6 +13,10 @@ export type NetStatus = 'connecting' | 'online' | 'offline';
  */
 const TUNNEL_HOST = /^[a-z0-9-]+\.(trycloudflare\.com|ts\.net)$/i;
 export function gameServerUrl(): string {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const originSocket = `${proto}://${location.host}/ws`;
+  // The desktop launcher serves the compiled client and its matching socket on the same origin.
+  if (typeof document !== 'undefined' && document.querySelector('meta[name="classroom-empires-build"]')) return originSocket;
   let host: string | null = null;
   try {
     const q = new URLSearchParams(location.search).get('server')?.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
@@ -22,8 +26,7 @@ export function gameServerUrl(): string {
     host = null; // sin sessionStorage (modo privado estricto): el servidor de la página
   }
   if (host && TUNNEL_HOST.test(host)) return `wss://${host}/ws`;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
+  return originSocket;
 }
 
 export class Net {

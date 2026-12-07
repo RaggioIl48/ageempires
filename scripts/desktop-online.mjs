@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -9,11 +10,29 @@ import WebSocket from 'ws';
 import { openBrowser, ROOT } from './prepare.mjs';
 import { startGameServer } from '../server/src/net/server.ts';
 
+const FOUNDATIONS = 'e7e0a2edcf5e4980188265aedc889776ce5466ff';
 const PORT = 8080;
 const LOCAL = 'http://127.0.0.1:' + PORT;
 const TIMEOUT = 8000;
 const MODULE_ENTRY = /<script\b[^>]*\btype="module"[^>]*\bsrc="(\/assets\/[^"]+\.js)"/;
 const VIRTUAL = /vethernet|virtual|vmware|vbox|wsl|hyper-v|docker|tailscale|zerotier|hamachi|bluetooth/i;
+
+function currentRevision() {
+  const run = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  const head = run(['rev-parse', 'HEAD']);
+  const commit = head.stdout?.trim();
+  if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(commit ?? '') ||
+      run(['merge-base', '--is-ancestor', FOUNDATIONS, commit]).status !== 0) {
+    throw new Error('Esta carpeta no contiene Foundations Release. Abre el iniciador del escritorio que apunta al worktree integrado.');
+  }
+  const changes = run(['status', '--porcelain', '--', 'client', 'server', 'shared', 'vite.config.ts', 'package-lock.json', 'scripts/desktop-online.mjs']);
+  if (changes.status !== 0) throw new Error('No se pudo identificar el estado local de la compilación.');
+  return changes.stdout.trim() ? commit + '-local' : commit;
+}
+
+function buildMeta(revision) {
+  return '<meta name="classroom-empires-build" content="' + revision + '">';
+}
 
 function verifySocket(origin) {
   const url = new URL('/ws', origin);
@@ -45,10 +64,14 @@ function verifySocket(origin) {
   });
 }
 
-export async function verifyStudentUrl(origin, entry, expected) {
+export async function verifyStudentUrl(origin, entry, expected, revision) {
   const request = (path) => fetch(new URL(path, origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
   const page = await request('/');
-  if (!page.ok || (await page.text()).match(MODULE_ENTRY)?.[1] !== entry) {
+  const html = await page.text();
+  if (revision && (page.headers.get('x-classroom-empires-build') !== revision || !html.includes(buildMeta(revision)))) {
+    throw new Error('The client and server did not report the expected release revision.');
+  }
+  if (!page.ok || html.match(MODULE_ENTRY)?.[1] !== entry) {
     throw new Error('The student page does not refer to the current build.');
   }
   const chunk = await request(entry);
@@ -83,6 +106,9 @@ function duplicateError() {
 async function main() {
   process.chdir(ROOT);
   if (await portBusy()) throw duplicateError();
+  const revision = currentRevision();
+  const lanOnly = process.argv.includes('--lan');
+  console.log('Classroom Empires Foundations · compilación ' + revision);
 
   const tempRoot = resolve(tmpdir());
   const dist = await mkdtemp(join(tempRoot, 'classroom-empires-'));
@@ -104,24 +130,29 @@ async function main() {
     const { build } = await import('vite');
     await build({ build: { outDir: dist, emptyOutDir: false } });
     if (stopped) return;
-    const entry = (await readFile(join(dist, 'index.html'), 'utf8')).match(MODULE_ENTRY)?.[1];
+    const indexPath = join(dist, 'index.html');
+    const index = await readFile(indexPath, 'utf8');
+    const entry = index.match(MODULE_ENTRY)?.[1];
     if (!entry) throw new Error('La compilación no contiene el archivo inicial de JavaScript.');
+    if (!index.includes('</head>')) throw new Error('La página del juego no contiene la cabecera de compilación.');
+    await writeFile(indexPath, index.replace('</head>', buildMeta(revision) + '</head>'));
     const bundle = await readFile(join(dist, entry.slice(1)));
     const lanUrls = studentLanUrls(PORT);
-    console.log('Iniciando el servidor y Cloudflare…');
+    console.log(lanOnly ? 'Iniciando el servidor de aula…' : 'Iniciando el servidor y Cloudflare…');
     server = await startGameServer({
       port: PORT,
       pin: String(randomInt(1000, 10000)),
       staticDir: dist,
       tunnel: true,
-      autoTunnel: true,
+      autoTunnel: !lanOnly,
+      buildRevision: revision,
       urls: () => lanUrls,
       onTunnel(view) {
         publicUrl = view.state === 'on' ? view.url : undefined;
         if (stopped) return;
         if (view.state === 'on') {
           const url = view.url;
-          void verifyStudentUrl(url, entry, bundle).then(() => {
+          void verifyStudentUrl(url, entry, bundle, revision).then(() => {
             if (!stopped && publicUrl === url) console.log('\nESTUDIANTES POR INTERNET: ' + url + '\n');
           }, () => {
             if (!stopped && publicUrl === url) {
@@ -140,7 +171,7 @@ async function main() {
       },
     });
     if (stopped) return;
-    await verifyStudentUrl(LOCAL, entry, bundle);
+    await verifyStudentUrl(LOCAL, entry, bundle, revision);
     if (stopped) return;
     console.log('PROFESOR: ' + LOCAL + '/teacher');
     for (const url of lanUrls) console.log('ESTUDIANTES EN LA RED LOCAL: ' + url);
