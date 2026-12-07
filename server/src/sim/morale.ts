@@ -31,7 +31,7 @@ import {
   UNIT_DEFS,
 } from '../../../shared/data.ts';
 import { closedSides, UnitGrid } from './combat.ts';
-import { contactSector } from './contact.ts';
+import { contactSector, type Sector } from './contact.ts';
 import { isEnemy } from './diplomacy.ts';
 import { buffMoraleLoss, isHero, nearGeneral } from './general.ts';
 import { fatigueOf } from './fatigue.ts';
@@ -135,17 +135,30 @@ function nearHome(world: World, u: Unit): boolean {
  * del lado que cubren sus compañeros o el terreno no cuentan: no lo pueden atacar (Battle Engine 2.0).
  */
 function surrounded(world: World, u: Unit, grid: UnitGrid): boolean {
-  let quads = 0;
+  const near = grid
+    .near(u.x, u.y, 1.6)
+    .filter((o) => o.hp > 0 && isEnemy(world, u.owner, o.owner) && UNIT_DEFS[o.type].category !== 'worker');
+  if (quadrants(u, near) < 3) return false; // not even by position: no need to look at its sides
   const closed = closedSides(world, grid);
-  for (const o of grid.near(u.x, u.y, 1.6)) {
-    if (o.hp <= 0 || !isEnemy(world, u.owner, o.owner) || UNIT_DEFS[o.type].category === 'worker') continue;
-    if (closed(u, contactSector(u, o.x, o.y))) continue;
-    const q = (o.x >= u.x ? 1 : 0) + (o.y >= u.y ? 2 : 0);
-    quads |= 1 << q;
-  }
-  let n = 0;
-  for (let q = 0; q < 4; q++) if (quads & (1 << q)) n++;
-  return n >= 3;
+  const shut = new Map<Sector, boolean>();
+  return (
+    quadrants(
+      u,
+      near.filter((o) => {
+        const sector = contactSector(u, o.x, o.y);
+        let c = shut.get(sector);
+        if (c === undefined) shut.set(sector, (c = closed(u, sector)));
+        return !c;
+      }),
+    ) >= 3
+  );
+}
+
+/** In how many of the four quadrants around the soldier is there someone? */
+function quadrants(u: Unit, others: Unit[]): number {
+  let quads = 0;
+  for (const o of others) quads |= 1 << ((o.x >= u.x ? 1 : 0) + (o.y >= u.y ? 2 : 0));
+  return (quads & 1) + ((quads >> 1) & 1) + ((quads >> 2) & 1) + ((quads >> 3) & 1);
 }
 
 /** La tropa se quiebra y huye hacia su ciudad. */
