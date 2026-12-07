@@ -343,9 +343,14 @@ function along(p: P, q: P, k: number): P {
 }
 
 function flag(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, h = 18): void {
-  ctx.fillStyle = '#3a3a3a';
+  ctx.fillStyle = '#3b2c1d';
   ctx.fillRect(x - 1, y - h, 2, h);
   poly(ctx, [x + 1, y - h, x + 14, y - h + 4, x + 1, y - h + 8], color);
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  ctx.fillStyle = '#d4af50';
+  ctx.fillRect(x - 1.2, y - h - 1.5, 2.4, 2);
 }
 
 /** Altura total aproximada del dibujo de cada edificio (para "levantarlo" al construir). */
@@ -517,14 +522,19 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, b: BuildingView, col
   const art = artOf(b, faction, color);
   if (art && b.type === 'woodlot' && drawWoodlot(ctx, b, color, art)) return;
   if (art) {
+    if (b.type !== 'farm') {
+      const c = worldToPx(b.tx + s / 2, b.ty + s / 2);
+      ellipse(ctx, c.px + 6, c.py + 4, s * 21, s * 10.5, 'rgba(0,0,0,0.18)');
+    }
     if (art.yard) {
-      fillFootprint(ctx, b.tx + 0.08, b.ty + 0.08, s - 0.16, '#a38d66');
-      outlineFootprint(ctx, b.tx + 0.08, b.ty + 0.08, s - 0.16, '#7f6b4b', 1);
+      fillFootprint(ctx, b.tx + 0.04, b.ty + 0.04, s - 0.08, 'rgba(116,96,64,0.48)');
+      fillFootprint(ctx, b.tx + 0.14, b.ty + 0.14, s - 0.28, 'rgba(154,132,94,0.78)');
+      outlineFootprint(ctx, b.tx + 0.12, b.ty + 0.12, s - 0.24, 'rgba(92,76,52,0.72)', 1);
     }
     drawArt(ctx, art);
     if (b.type === 'archery_range') archeryTargets(ctx, b);
     const R = worldToPx(b.tx + s, b.ty);
-    flag(ctx, R.px - 10, R.py + 5, color, b.type === 'farm' ? 16 : 28);
+    flag(ctx, R.px - 10, R.py + 5, color, b.type === 'farm' ? 14 : 26);
     return;
   }
   const look = lookOf(faction);
