@@ -13,6 +13,11 @@ export const CONTACT = {
   slotsPerSector: 1,
   /** Half-angle (degrees) of the front sector; the rear sector is the same size, the flanks share the rest. */
   frontHalfAngle: 60,
+  /**
+   * A soldier with no free slot looks for another enemy only this close (tiles): like a second
+   * rank, it waits by the line instead of going around it after someone behind.
+   */
+  retargetRadius: 2,
 } as const;
 
 /** What each formation trades (multipliers on the soldier that is in it). */

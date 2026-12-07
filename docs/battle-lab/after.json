@@ -52,8 +52,8 @@
     },
     "blocked": 0,
     "contactDenied": 0,
-    "simMs": 152.7,
-    "msPerStep": 0.878
+    "simMs": 60.4,
+    "msPerStep": 0.347
   },
   {
     "name": "2 12 vs 36, open plain",
@@ -108,8 +108,8 @@
     },
     "blocked": 0,
     "contactDenied": 597,
-    "simMs": 97.5,
-    "msPerStep": 0.584
+    "simMs": 52.1,
+    "msPerStep": 0.312
   },
   {
     "name": "3 12 vs 36, narrow pass",
@@ -118,10 +118,10 @@
     "sides": {
       "1": {
         "start": 12,
-        "alive": 7,
-        "dead": 5,
+        "alive": 6,
+        "dead": 6,
         "steady": 0,
-        "routing": 7,
+        "routing": 6,
         "routs": 10,
         "rallies": 0,
         "dmg": {
@@ -145,7 +145,7 @@
         "routs": 4,
         "rallies": 0,
         "dmg": {
-          "melee": 775,
+          "melee": 797,
           "ranged": 0,
           "charge": 0,
           "trample": 0,
@@ -153,7 +153,7 @@
         },
         "charges": 0,
         "braced": 0,
-        "flankHits": 25,
+        "flankHits": 28,
         "rearHits": 5
       }
     },
@@ -163,9 +163,9 @@
       "elevDown": 0
     },
     "blocked": 0,
-    "contactDenied": 557,
-    "simMs": 155.5,
-    "msPerStep": 0.755
+    "contactDenied": 565,
+    "simMs": 73.4,
+    "msPerStep": 0.356
   },
   {
     "name": "4 braced spears vs cavalry",
@@ -220,8 +220,8 @@
     },
     "blocked": 0,
     "contactDenied": 3,
-    "simMs": 71.3,
-    "msPerStep": 0.516
+    "simMs": 37.3,
+    "msPerStep": 0.271
   },
   {
     "name": "5 spears on the march vs cavalry",
@@ -276,8 +276,8 @@
     },
     "blocked": 0,
     "contactDenied": 0,
-    "simMs": 119.1,
-    "msPerStep": 0.607
+    "simMs": 71.5,
+    "msPerStep": 0.365
   },
   {
     "name": "6 cavalry vs unscreened archers",
@@ -332,8 +332,8 @@
     },
     "blocked": 0,
     "contactDenied": 0,
-    "simMs": 94.2,
-    "msPerStep": 0.582
+    "simMs": 52.1,
+    "msPerStep": 0.322
   },
   {
     "name": "7a infantry hit from the front",
@@ -388,8 +388,8 @@
     },
     "blocked": 0,
     "contactDenied": 135,
-    "simMs": 65.7,
-    "msPerStep": 0.377
+    "simMs": 31.5,
+    "msPerStep": 0.181
   },
   {
     "name": "7b infantry hit from the rear",
@@ -444,8 +444,8 @@
     },
     "blocked": 0,
     "contactDenied": 136,
-    "simMs": 47.6,
-    "msPerStep": 0.273
+    "simMs": 23,
+    "msPerStep": 0.132
   },
   {
     "name": "8 rested (Blue) vs exhausted (Red)",
@@ -500,8 +500,8 @@
     },
     "blocked": 0,
     "contactDenied": 8,
-    "simMs": 49,
-    "msPerStep": 0.294
+    "simMs": 26,
+    "msPerStep": 0.155
   },
   {
     "name": "9a archers on high ground (Blue)",
@@ -556,8 +556,8 @@
     },
     "blocked": 0,
     "contactDenied": 0,
-    "simMs": 40.8,
-    "msPerStep": 0.374
+    "simMs": 13.7,
+    "msPerStep": 0.126
   },
   {
     "name": "9b archers on flat ground",
@@ -612,8 +612,8 @@
     },
     "blocked": 0,
     "contactDenied": 0,
-    "simMs": 42.6,
-    "msPerStep": 0.243
+    "simMs": 15.1,
+    "msPerStep": 0.086
   },
   {
     "name": "10a General alive",
@@ -622,14 +622,14 @@
     "sides": {
       "1": {
         "start": 12,
-        "alive": 9,
-        "dead": 3,
+        "alive": 10,
+        "dead": 2,
         "steady": 0,
-        "routing": 9,
+        "routing": 10,
         "routs": 11,
         "rallies": 0,
         "dmg": {
-          "melee": 576,
+          "melee": 570,
           "ranged": 0,
           "charge": 0,
           "trample": 0,
@@ -649,7 +649,7 @@
         "routs": 0,
         "rallies": 0,
         "dmg": {
-          "melee": 779,
+          "melee": 766,
           "ranged": 0,
           "charge": 0,
           "trample": 0,
@@ -657,8 +657,8 @@
         },
         "charges": 0,
         "braced": 0,
-        "flankHits": 15,
-        "rearHits": 2
+        "flankHits": 14,
+        "rearHits": 1
       }
     },
     "terrain": {
@@ -667,9 +667,9 @@
       "elevDown": 0
     },
     "blocked": 0,
-    "contactDenied": 128,
-    "simMs": 72.3,
-    "msPerStep": 0.423
+    "contactDenied": 126,
+    "simMs": 47,
+    "msPerStep": 0.275
   },
   {
     "name": "10b General falls at 6 s",
@@ -685,7 +685,7 @@
         "routs": 12,
         "rallies": 0,
         "dmg": {
-          "melee": 510,
+          "melee": 504,
           "ranged": 0,
           "charge": 0,
           "trample": 0,
@@ -705,7 +705,7 @@
         "routs": 0,
         "rallies": 0,
         "dmg": {
-          "melee": 600,
+          "melee": 613,
           "ranged": 0,
           "charge": 0,
           "trample": 0,
@@ -713,7 +713,7 @@
         },
         "charges": 0,
         "braced": 0,
-        "flankHits": 7,
+        "flankHits": 8,
         "rearHits": 1
       }
     },
@@ -723,9 +723,9 @@
       "elevDown": 0
     },
     "blocked": 0,
-    "contactDenied": 119,
-    "simMs": 58,
-    "msPerStep": 0.384
+    "contactDenied": 128,
+    "simMs": 28.2,
+    "msPerStep": 0.187
   },
   {
     "name": "11 rout and rally (Blue shaken)",
@@ -780,8 +780,8 @@
     },
     "blocked": 0,
     "contactDenied": 290,
-    "simMs": 263.4,
-    "msPerStep": 0.219
+    "simMs": 150.3,
+    "msPerStep": 0.125
   },
   {
     "name": "12 4 simultaneous battles",
@@ -790,42 +790,42 @@
     "sides": {
       "1": {
         "start": 72,
-        "alive": 40,
-        "dead": 32,
-        "steady": 40,
+        "alive": 37,
+        "dead": 35,
+        "steady": 37,
         "routing": 0,
-        "routs": 40,
-        "rallies": 18,
+        "routs": 38,
+        "rallies": 14,
         "dmg": {
-          "melee": 2901,
-          "ranged": 1108,
+          "melee": 2850,
+          "ranged": 1170,
           "charge": 0,
           "trample": 0,
           "splash": 0
         },
         "charges": 0,
         "braced": 0,
-        "flankHits": 33,
-        "rearHits": 14
+        "flankHits": 32,
+        "rearHits": 9
       },
       "2": {
         "start": 64,
-        "alive": 21,
-        "dead": 43,
-        "steady": 21,
+        "alive": 22,
+        "dead": 42,
+        "steady": 22,
         "routing": 0,
-        "routs": 75,
+        "routs": 74,
         "rallies": 49,
         "dmg": {
-          "melee": 2498,
-          "ranged": 67,
-          "charge": 523,
-          "trample": 301,
+          "melee": 2443,
+          "ranged": 56,
+          "charge": 565,
+          "trample": 293,
           "splash": 0
         },
-        "charges": 31,
+        "charges": 32,
         "braced": 0,
-        "flankHits": 42,
+        "flankHits": 44,
         "rearHits": 67
       }
     },
@@ -835,8 +835,8 @@
       "elevDown": 0
     },
     "blocked": 87,
-    "contactDenied": 125,
-    "simMs": 716.5,
-    "msPerStep": 0.597
+    "contactDenied": 128,
+    "simMs": 364.7,
+    "msPerStep": 0.304
   }
 ]

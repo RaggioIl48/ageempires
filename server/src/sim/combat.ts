@@ -19,7 +19,7 @@ import { distanceToRect, type Building, type Point, type Unit, type World } from
 import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
 import { contactSlots, type ContactSlots } from './contact.ts';
-import { COHESION } from '../../../shared/tactics.ts';
+import { COHESION, CONTACT } from '../../../shared/tactics.ts';
 import { chargeSlope, cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
@@ -610,7 +610,7 @@ function noSlot(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World['
     return;
   }
   if (u.task?.kind === 'attack' && u.task.auto && (world.tick + u.id) % SCAN_EVERY === 0) {
-    const next = findTarget(world, grid, u.owner, u.x, u.y, stats.sight, false, hitsAir, onlyBuildings, crowd);
+    const next = findTarget(world, grid, u.owner, u.x, u.y, CONTACT.retargetRadius, false, hitsAir, onlyBuildings, crowd);
     if (next && next.kind === 'unit' && next.unit.id !== u.task.targetId) {
       assignAttack(u, next.unit.id, true);
       crowd.set(next.unit.id, (crowd.get(next.unit.id) ?? 0) + 1);

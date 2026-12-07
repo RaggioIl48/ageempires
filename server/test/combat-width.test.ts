@@ -5,7 +5,7 @@ import { contactSector } from '../src/sim/contact.ts';
 import { arena } from './lab/battle-lab.ts';
 
 /** A tough victim at (32, 32) facing north, with `n` attackers in a ring at `r` tiles. */
-function ring(n: number, r = 0.7) {
+function ring(n: number, r = 0.7, order = true) {
   const a = arena();
   const w = a.world;
   const victim = w.addUnit('swordsman', 1, 32, 32);
@@ -20,7 +20,7 @@ function ring(n: number, r = 0.7) {
     const u = w.addUnit('swordsman', 2, 32 + Math.cos(ang) * r, 32 + Math.sin(ang) * r);
     attackers.push(u);
   }
-  a.game.enqueue(2, { kind: 'attack', unitIds: attackers.map((u) => u.id), targetId: victim.id });
+  if (order) a.game.enqueue(2, { kind: 'attack', unitIds: attackers.map((u) => u.id), targetId: victim.id });
   return { a, w, victim, attackers };
 }
 
@@ -50,6 +50,20 @@ describe('combat width (contact slots)', () => {
     for (let i = 0; i < 40; i++) a.game.step();
     const later = new Set(attackers.filter((u) => u.lastStrike > 0).map((u) => u.id));
     expect(later).toEqual(first);
+  });
+
+  it('an attacker with no room to fight waits by its victim: it does not leave for a free enemy further away', () => {
+    const { a, w, attackers } = ring(8, 0.7, false); // no order: they pick their targets themselves
+    for (let i = 0; i < 5; i++) a.game.step(); // everyone engages the soldier in the middle
+    const lone = w.addUnit('swordsman', 1, 32, 37); // then a free enemy shows up 5 tiles away
+    [lone.hold, lone.post, lone.cooldown] = [true, { x: 32, y: 37 }, 1e9];
+    let wentAway = 0;
+    for (let i = 0; i < 40; i++) {
+      a.game.step();
+      wentAway += attackers.filter((u) => u.task?.kind === 'attack' && u.task.targetId === lone.id).length;
+    }
+    expect(w.lab!.get('contact.denied') ?? 0).toBeGreaterThan(0);
+    expect(wentAway).toBe(0);
   });
 
   it('two soldiers alone still fight normally (one front slot each)', () => {
