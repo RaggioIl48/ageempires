@@ -77,10 +77,8 @@ const MAX_PAUSED_ORDERS = 3000;
 
 export class Room {
   phase: RoomPhase = 'lobby';
+  /** Teacher's administrative pause (the automatic battle pause no longer exists: battles run in real time). */
   paused = false;
-  /** Fin de una pausa táctica automática (ms; 0 = la reanuda el profesor). */
-  private pauseUntil = 0;
-  private lastBattles = 0;
   members: Member[] = [];
   game: Game | null = null;
   /** Rivales de la computadora de la partida en curso. */
@@ -233,7 +231,7 @@ export class Room {
   command(conn: Conn, cmd: Command): void {
     const member = this.memberOf(conn);
     if (!member || member.kicked || !this.game || this.phase !== 'playing') return;
-    // En pausa (táctica) se pueden dar órdenes: se aplican todas juntas al reanudar.
+    // En la pausa del profesor se pueden dar órdenes: se aplican todas juntas al reanudar.
     if (this.paused && this.game.queued() >= MAX_PAUSED_ORDERS) return;
     // Avanzar de era: antes hay que contestar una pregunta (si la sala las tiene).
     // Lo mismo para las etapas de la Edad Media (Plena y Baja), con preguntas de esa época.
@@ -387,11 +385,11 @@ export class Room {
     return null;
   }
 
-  setPaused(paused: boolean, secs = 0, battle = false): void {
+  /** Teacher pause/resume (administrative; never triggered by battles). */
+  setPaused(paused: boolean): void {
     if (this.phase !== 'playing' || this.paused === paused) return;
     this.paused = paused;
-    this.pauseUntil = paused && secs > 0 ? Date.now() + secs * 1000 : 0;
-    this.broadcast(paused && secs > 0 ? { t: 'paused', paused, secs, ...(battle ? { battle: 1 as const } : {}) } : { t: 'paused', paused });
+    this.broadcast({ t: 'paused', paused });
     this.changed();
   }
 
@@ -445,18 +443,12 @@ export class Room {
   // ---------- Paso de simulación ----------
 
   tick(): void {
-    // La pausa táctica de una batalla se levanta sola.
-    if (this.paused && this.pauseUntil && Date.now() >= this.pauseUntil) this.setPaused(false);
     if (this.phase !== 'playing' || this.paused || !this.game) return;
     const game = this.game;
     const t0 = performance.now();
     for (const ai of this.ais) ai.update(game);
     game.step();
-    // Empezó una batalla: pausa táctica para que todos den sus órdenes.
-    if (game.world.battlesOpened > this.lastBattles) {
-      this.lastBattles = game.world.battlesOpened;
-      if (this.settings.battlePause > 0) this.setPaused(true, this.settings.battlePause, true);
-    }
+    // Battles start and play out in real time: no automatic tactical pause (Battle Engine 2.0).
     const limit = this.settings.durationMin * 60;
     const frame = buildFrame(game, limit);
     for (const [conn, sync] of this.syncs) {

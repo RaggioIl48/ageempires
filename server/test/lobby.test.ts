@@ -277,16 +277,16 @@ describe('game', () => {
     expect(unit.x).toBeGreaterThan(x0); // la orden dada en pausa se cumplió
   });
 
-  it('with the battle pause on, a battle that starts pauses the game for a few seconds', () => {
+  it('a battle that starts never pauses the game, even if old settings still ask for a battle pause', () => {
     const { lobby, room, ana } = started();
-    room.settings.battlePause = 10;
+    (room.settings as RoomSettings & { battlePause?: number }).battlePause = 10; // legacy field from an old config
     const w = room.game!.world;
-    w.battlesOpened++; // como si acabara de empezar una batalla
-    lobby.tickAll();
-    expect(room.paused).toBe(true);
-    const msg = ana.last('paused')!;
-    expect(msg.secs).toBe(10);
-    expect(msg.battle).toBe(1);
+    const tick = w.tick;
+    w.battlesOpened++; // as if a battle had just started
+    for (let i = 0; i < 3; i++) lobby.tickAll();
+    expect(room.paused).toBe(false);
+    expect(ana.last('paused')).toBeUndefined();
+    expect(w.tick).toBe(tick + 3); // the simulation keeps running in real time
   });
 
   it('the teacher ends the game: everyone receives the summary', () => {
