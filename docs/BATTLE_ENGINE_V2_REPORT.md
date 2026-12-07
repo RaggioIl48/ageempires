@@ -3,6 +3,8 @@
 Branch `feature/battle-engine` (based on `soldados-3d-0ad` @ `e9eed81`). Nothing was pushed, merged or deployed.
 Online play (tunnel, WebSocket server, sessions, joining, GitHub Pages client, publishing scripts, LAN, portable build) was not touched.
 
+> A second round of pre-integration adjustments is in section 10; current limitations are in section 11.
+
 ## 1. Commits
 
 | Commit | What |
@@ -156,11 +158,148 @@ Formation tooltips in the HUD now describe the trade-offs. No card was rebuilt.
 4. Fight two equal regiments: one side breaks and runs well before it is wiped out.
 5. Move a regiment in **Loose** under archer fire: it takes visibly less arrow damage than in **Line**; hover the formation buttons to read the trade-offs.
 
-## 10. Limitations and pending work
+## 10. Pre-integration adjustments (second round)
 
-- Rear attacks: soldiers still turn instantly to face a striker; a turn rate would make rear charges decisive.
-- Local-numbers morale counts enemies that cannot reach (narrow pass); counting only enemies in the front sector or with a free contact slot would make passes holdable.
-- Organised vs disorderly retreat is not distinguished (a rout is a rout; a move order away is a normal march).
-- No water/mud rules (no such tiles on the map).
-- Optional cavalry wedge not implemented.
-- Soldiers per regiment unchanged, as required.
+Starting point `931246a` (sections 1–9 describe that state; where they disagree with this section, this one is current). Requested: longer battles that leave room to react, no instant turning, pressure only from enemies that can fight, a small well-organised army able to resist 3–4 times its number, and reserves and withdrawals worth using.
+
+### 10.1 Commits
+
+| Commit | What |
+|---|---|
+| `a5212aa` | Turning takes time; soldiers only strike what they face |
+| `9ec354c` | Only enemies that can fight put pressure on morale |
+| `c7a04d6` | Formed lines hold their ground; comrades cover flanks |
+| `8ca07cb` | Longer melees, flanks closed by terrain, steady shield walls |
+| `29f948d` | Ordered withdrawals keep regiments under control |
+| `12c052b` | Performance: closed sides checked only when a soldier could be surrounded |
+| `ca36073` | Fix: losses still cap morale recovery after a withdrawal |
+| next two | Relief regression test and `R3` scenario; this report and lab results |
+
+### 10.2 Rules (parameters in `shared/tactics.ts`)
+
+| Rule | Behaviour |
+|---|---|
+| Turning (`TURN`) | 120°/s free, 55°/s while engaged; strikes only within ±75° of facing. Workers, siege and flyers turn instantly. A regiment needs time to re-face |
+| Pressure (`SITUATION.fightingMemory`) | An enemy counts for local numbers only if adjacent or if it struck in the last 5 s. Men queuing behind their own line or behind terrain do not count |
+| Firm line (`LINE`) | Standing infantry holding or on guard, with cohesion ≥ 60, cannot be walked through; the mover is pushed back |
+| Covered sides (`CONTACT.coverRadius`, `terrainProbe`) | A flank or rear sector is closed by a comrade there or by impassable ground: no contact slot, no "surrounded". The front is never closed |
+| Tempo (`TEMPO.soldierInterval`) | Melee strikes against soldiers take twice as long. Ranged fire and attacks on buildings are unchanged. Health was not raised |
+| Casualties (`SITUATION.casualties`) | Morale drain from losses 14 → 11 |
+| Shield wall (`SHIELD_WALL_RESOLVE`) | While holding: morale losses ÷ 1.5 (hits only from the front), keeps its front, does not chase |
+| Withdrawal (`WITHDRAWAL`) | A move order away from the nearest threat: morale losses ÷ 1.5, no casualty drain (the recovery ceiling still applies), running 20 % faster, walking keeps the front to the enemy. A loose move away disengages instead of turning back |
+
+The teacher's administrative pause is unchanged. No file under `client/`, `server/src/lobby/`, `server/src/net/`, `scripts/`, `.github/`, and neither `shared/protocol.ts` nor `shared/codec.ts`, changed in this round. `Unit.withdrawing` is server-only (not sent to clients).
+
+### 10.3 Results, same laboratory code on both engines
+
+Raw data: `docs/battle-lab/tuning-before.json` (engine `931246a`) and `tuning-after.json`. Cell format: time · winner · Blue alive/start, still fighting, routs/rallies · Red likewise.
+
+| Scenario | Before | After |
+|---|---|---|
+| S1 skirmish 6 v 6 | 16.4 s · Blue · B 6/6, 6, 0/0 · R 6/6, 0, 6/0 | 25.8 s · none · B 6/6, 0, 6/0 · R 6/6, 0, 6/0 |
+| S2 medium 28 v 28 | 53.9 s · Blue · B 13/28, 8, 25/6 · R 9/28, 5, 28/6 | 61.2 s · Blue · B 12/28, 7, 23/4 · R 10/28, 5, 22/3 |
+| S3 large 68 v 68 | 52.5 s · Blue · B 32/68, 24, 39/1 · R 27/68, 13, 50/1 | 64.2 s · Red · B 29/68, 13, 51/2 · R 35/68, 16, 50/4 |
+| H1 second regiment in the rear | 11.2 s · Red · B 6/6, 0, 6/0 · R 12/12, 12, 0/0 | 14.2 s · Red · B 6/6, 0, 6/0 · R 12/12, 12, 0/0 |
+| H2 second regiment in the front | 14.3 s · Red · B 5/6, 0, 6/0 · R 12/12, 12, 0/0 | 23.2 s · Red · B 6/6, 0, 6/0 · R 12/12, 12, 0/0 |
+| D3 shield wall in a pass vs 3x | 20.4 s · Red · B 8/18, 0, 18/0 · R 52/54, 46, 7/0 | 40.2 s · Red · B 9/18, 0, 18/0 · R 47/54, 16, 37/0 |
+| D4 shield wall in a pass vs 4x | 20.2 s · Red · B 8/18, 0, 18/0 · R 70/72, 65, 6/0 | 37.7 s · Red · B 8/18, 0, 18/0 · R 67/72, 53, 18/0 |
+| D3 spears in a pass vs 3x | 16.2 s · Red · B 6/18, 0, 16/0 · R 54/54, 53, 1/0 | 22.5 s · Red · B 5/18, 0, 15/0 · R 54/54, 53, 1/0 |
+| D3 shield wall in the open vs 3x | 18.3 s · Red · B 6/18, 0, 18/0 · R 52/54, 52, 1/0 | 26.6 s · Red · B 8/18, 0, 18/0 · R 52/54, 51, 1/0 |
+| R1 tired regiment relieved | 185.4 s · Red · B 0/12, 0, 7/1 · R 7/12, 7, 6/3 | 130.4 s · Red · B 0/12, 0, 8/2 · R 11/12, 11, 6/6 |
+| R2 tired regiment stays | 200 s · none · B 4/12, 4, 8/2 · R 3/12, 3, 10/2 | 49.8 s · Red · B 6/12, 0, 12/0 · R 8/12, 6, 8/2 |
+| R3 relieved, then back in rested | 55.5 s · Red · B 11/12, 0, 13/1 · R 9/12, 9, 6/3 | 96.9 s · Blue · B 6/12, 6, 8/2 · R 6/12, 0, 19/7 |
+
+**Durations against the guide targets**
+
+| Size | Target | Before | After |
+|---|---|---|---|
+| Skirmish (6 v 6) | 15–30 s | 16.4 s | 25.8 s |
+| Medium (28 v 28) | 30–90 s | 53.9 s | 61.2 s |
+| Large (68 v 68) | 60–180 s | 52.5 s | 64.2 s |
+
+All three are inside the range. The large battle sits near its floor, and durations are sensitive: across the settings tried while tuning it moved between about 55 and 130 s.
+
+**Rear and flank.** A second regiment in the rear now breaks the defender in 14.2 s against 23.2 s from the front. In the classic scenarios, 7a (front) ends in a mutual rout while 7b (rear) is won by the attacker; before this round they were identical.
+
+**Small army against a larger one.** The shield wall in a pass against 3× lasts 40.2 s instead of 20.4 s and routs 37 enemy soldiers instead of 7; against 4×, 37.7 s and 18 routs instead of 20.2 s and 6. The same troops in the open last 26.6 s and rout 1. **It resists, it does not win**: the defender still loses in both cases. Spears against swords remain a bad matchup on purpose (22.5 s).
+
+**Reserves.**
+
+| Tired regiment of 6 | Winner | Time | Veterans alive at 40 s | Red dead (of 12) |
+|---|---|---|---|---|
+| Stays in the fight | Red | 49.8 s | 1 | 4 |
+| Relieved, never returns | Red | 130.4 s | 6 | 1 |
+| Relieved, returns rested at 30 s | Blue | 96.9 s | 6 | 6 |
+
+Relieving alone saves the veterans and buys time, but does not improve the fight: those men are simply not on the field. It pays when they go back in. Return times of 20, 25, 27.5, 30, 32.5, 35, 40, 45 and 60 s all cost Red 6–7 dead, but Blue won only at 30 s and drew at 32.5 s. Timing matters a lot and the outcome is fragile. On the previous engine, returning them at 30 s lost the battle in 55.5 s.
+
+**Withdrawal** (shaken, tired regiment with friends 11 tiles behind; state 25 s after the order)
+
+| Order | Before: alive · fighting · morale · stamina | After: alive · fighting · morale · stamina |
+|---|---|---|
+| Stay | 1 · 0 · 18 · 8 | 6 · 0 · 12 · 20 |
+| Walk back | 0 · 0 · 0 · 0 | 6 · 6 · 46 · 53 |
+| Run back | 1 · 0 · 22 · 5 | 6 · 6 · 43 · 69 |
+
+Walking keeps the front (0 hits on flank or back); running recovers more stamina but takes 7. Without friends to fall back on, a pursuer of equal speed still catches the regiment.
+
+### 10.4 Classic lab scenarios (`after.json`, end of first round → now)
+
+| Scenario | Before | After |
+|---|---|---|
+| 1 equal armies, flat | 17.4 s · Blue · B 12/12, 8, 4/0 · R 12/12, 0, 12/0 | 26.5 s · none · B 12/12, 0, 12/0 · R 12/12, 0, 12/0 |
+| 2 12 vs 36, open plain | 16.7 s · Red · B 8/12, 0, 12/0 · R 36/36, 36, 0/0 | 21.6 s · Red · B 8/12, 0, 12/0 · R 36/36, 36, 0/0 |
+| 3 12 vs 36, narrow pass | 20.6 s · Red · B 6/12, 0, 10/0 · R 35/36, 32, 4/0 | 32.2 s · Red · B 4/12, 0, 10/0 · R 36/36, 35, 1/0 |
+| 4 braced spears vs cavalry | 13.8 s · Blue · B 12/12, 12, 0/0 · R 8/8, 0, 8/0 | 18.5 s · Blue · B 12/12, 12, 0/0 · R 8/8, 0, 8/0 |
+| 5 spears on the march vs cavalry | 19.6 s · Red · B 7/12, 0, 12/0 · R 8/8, 8, 0/0 | 25.1 s · Red · B 9/12, 0, 10/0 · R 8/8, 7, 1/0 |
+| 6 cavalry vs unscreened archers | 16.2 s · Red · B 1/12, 0, 8/0 · R 8/8, 8, 0/0 | 18.9 s · Red · B 2/12, 0, 2/0 · R 8/8, 8, 0/0 |
+| 7a infantry hit from the front | 17.4 s · Blue · B 12/12, 6, 6/0 · R 12/12, 0, 12/0 | 26.8 s · none · B 12/12, 0, 12/0 · R 12/12, 0, 12/0 |
+| 7b infantry hit from the rear | 17.4 s · Blue · B 12/12, 6, 6/0 · R 12/12, 0, 12/0 | 25.1 s · Red · B 12/12, 0, 12/0 · R 12/12, 12, 0/0 |
+| 8 rested (Blue) vs exhausted (Red) | 16.7 s · Blue · B 12/12, 12, 0/0 · R 12/12, 0, 12/0 | 25.7 s · Blue · B 12/12, 12, 0/0 · R 12/12, 0, 12/0 |
+| 9a archers on high ground (Blue) | 10.9 s · Blue · B 12/12, 12, 0/0 · R 0/12, 0, 0/0 | 10.9 s · Blue · B 12/12, 12, 0/0 · R 0/12, 0, 0/0 |
+| 9b archers on flat ground | 17.5 s · none · B 0/12, 0, 0/0 · R 0/12, 0, 0/0 | 17.5 s · none · B 0/12, 0, 0/0 · R 0/12, 0, 0/0 |
+| 10a General alive | 17.1 s · Red · B 10/12, 0, 11/0 · R 12/12, 12, 0/0 | 29.9 s · Blue · B 12/12, 1, 11/0 · R 12/12, 0, 12/0 |
+| 10b General falls at 6 s | 15.1 s · Red · B 11/12, 0, 12/0 · R 12/12, 12, 0/0 | 26.1 s · Red · B 12/12, 0, 12/0 · R 12/12, 12, 0/0 |
+| 11 rout and rally (Blue shaken) | 120 s · Red · B 0/12, 0, 13/1 · R 24/24, 24, 0/0 | 120 s · Red · B 0/12, 0, 16/5 · R 24/24, 24, 0/0 |
+| 12 4 simultaneous battles | 120 s · none · B 37/72, 37, 38/14 · R 22/64, 22, 74/49 | 120 s · none · B 39/72, 39, 29/2 · R 9/64, 8, 50/16 |
+
+Deaths across the 15 scenarios: 155 → 161, so battles are longer without being bloodier.
+
+### 10.5 Laboratory changes in this round
+
+The 12 classic scenarios are unchanged. `server/test/lab/strategy.ts` is new, and these choices shape its results:
+
+- The favourable defence uses swordsmen in shield wall. The first version used spearmen, which is the wrong troop against blades; it is kept as a separate scenario, with an open-field control.
+- Army battles end when only 20 % of a side still fights, and idle soldiers are re-ordered every 10 s after the reserves go in.
+- Relief counts veterans at 40 s, because later numbers depend on the whole fight.
+- All three withdrawal modes have the same friendly regiment holding behind.
+- The arena puts Blue's town centre to the north-west, so routed Blue soldiers flee through the enemy. Survivor counts after a rout are pessimistic for Blue.
+
+### 10.6 Performance
+
+800 units in one melee (the `perf.test.ts` scenario), `931246a` and the final code run alternately, 4 pairs of 5 runs each: median of medians **5.28 → 5.83 ms per step (about +10 %)**, against a 100 ms budget. The cumulative cost against the original engine was not measured directly; combined with section 5 it is roughly a third.
+
+### 10.7 Tests
+
+- `npx vitest run --maxWorkers=2`: **529/529 passed**, 62 files.
+- `npx tsc --noEmit`: clean. `npm run build`: succeeded.
+- New files: `turning`, `holding-line`, `battle-duration`, `battle-defence`, `battle-reserves`; new cases in `combat-width` and `cohesion-morale`.
+- Existing tests changed on purpose: outnumbering cases now require the enemies to be fighting; "two soldiers alone" runs longer (slower strikes); one `phase2` building attack starts already facing its target.
+- Not run: a match in the browser, and an independent review.
+
+### 10.8 Manual verification
+
+1. Attack a regiment from behind: it takes visible time to turn round, and an engaged one keeps its front.
+2. Put a swordsman regiment in shield wall in a mountain pass with archers behind and send three regiments: the line holds noticeably longer than in the open.
+3. With a tired regiment fighting, move it back and send a fresh one in; send the first back after about half a minute.
+4. Move a shaken regiment away from the enemy toward friends: it stays under control instead of routing.
+
+## 11. Limitations and pending work
+
+- A favourable defence resists 3–4× but does not reliably win.
+- Mirror skirmishes can end with both regiments routing; playtest whether that reads well.
+- The benefit of a relief depends heavily on when the veterans return.
+- Ranged fire and buildings kept their pace, so archers contribute more in long melees (limited by ammunition) and healing is relatively stronger.
+- The casualty ceiling only binds firmly when more than about 36 % of a regiment is lost: below that, safe recovery (4 per second) outpaces the sink back to the ceiling.
+- Balance with the computer opponent and with real students has not been playtested.
+- No water or mud rules (no such tiles on the map). Optional cavalry wedge not implemented. Soldiers per regiment unchanged.
