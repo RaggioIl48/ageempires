@@ -439,7 +439,7 @@ export class TerrainCache {
   draw(ctx: CanvasRenderingContext2D, vis: { x0: number; y0: number; x1: number; y1: number }, smooth: boolean): void {
     if (!this.grid) return;
     const scale = this.grid.bakeScale;
-    const chunks = this.grid.chunks;
+    const { cols, rows, chunks } = this.grid;
     let drawn = 0;
     ctx.save();
     ctx.imageSmoothingEnabled = smooth;
@@ -448,7 +448,10 @@ export class TerrainCache {
       if (c.wx1 < vis.x0 || c.wx0 > vis.x1 || c.wy1 < vis.y0 || c.wy0 > vis.y1) continue;
       if (c.dirty || !c.canvas) this.bakeChunk(c);
       if (c.canvas) {
-        ctx.drawImage(c.canvas, c.wx0, c.wy0, c.bw / scale, c.bh / scale);
+        // Overlap interior chunk edges by 1.5px to prevent Skia fractional-zoom seam bleeding
+        const w = c.bw / scale + (c.cx + 1 < cols ? 1.5 : 0);
+        const h = c.bh / scale + (c.cy + 1 < rows ? 1.5 : 0);
+        ctx.drawImage(c.canvas, c.wx0, c.wy0, w, h);
         drawn++;
       }
     }
