@@ -36,6 +36,7 @@ import { buffMoraleLoss, isHero, nearGeneral } from './general.ts';
 import { fatigueOf } from './fatigue.ts';
 import { pathToPoint } from './pathfinding.ts';
 import type { Unit, World } from './world.ts';
+import { logCombat } from './combatlog.ts';
 
 /** Distancia (casillas) a la que un enemigo cuenta como "peligro cerca". */
 const DANGER_RADIUS = 6;
@@ -84,6 +85,7 @@ export function deathMorale(world: World, dead: Unit): void {
   if (isHero(dead)) {
     // ¡Cayó el General! Los suyos que lo ven se desmoralizan.
     world.notify(dead.owner, 'Your General has fallen! Train a new one at the Town Center');
+    logCombat(world, `general.fallen.${dead.owner}`);
     for (const u of world.units.values()) {
       if (u.owner !== dead.owner || !hasMorale(u) || u.routing > 0 || u.hp <= 0) continue;
       if ((u.x - dead.x) ** 2 + (u.y - dead.y) ** 2 > GENERAL_DEATH_RADIUS ** 2) continue;
@@ -142,6 +144,7 @@ function surrounded(world: World, u: Unit, grid: UnitGrid): boolean {
 export function startRout(world: World, u: Unit): void {
   u.morale = 0;
   u.routs++;
+  logCombat(world, `rout.${u.owner}`);
   u.wall = false;
   if (u.routs === SHATTER_AFTER) notifyShattered(world, u);
   u.routing = ROUT_MIN_SECONDS * TICK_RATE;
@@ -210,6 +213,7 @@ export function updateMorale(world: World, dt: number): void {
       else if (u.morale >= ROUT_RALLY && !danger && (!isShattered(u) || nearHome(world, u))) {
         // A salvo y con ánimo: se reagrupa donde está.
         u.routing = 0;
+        logCombat(world, `rally.${u.owner}`);
         u.path = [];
         u.state = 'idle';
         continue;

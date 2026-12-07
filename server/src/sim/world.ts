@@ -279,6 +279,8 @@ export class World {
   projectiles: Projectile[] = [];
   /** Azar del combate (desvío de los tiros), con semilla: las pruebas se repiten igual. */
   rand: () => number = createRng(0x5eed);
+  /** Battle laboratory counters (tests only; null in real games). See combatlog.ts. */
+  lab: Map<string, number> | null = null;
   readonly nodes = new Map<number, ResourceNode>();
   readonly buildings = new Map<number, Building>();
   readonly players = new Map<number, Player>();

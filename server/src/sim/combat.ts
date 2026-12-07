@@ -17,6 +17,7 @@ import { fatigueOf, spend } from './fatigue.ts';
 import { clearLine, pathBudgetLeft, pathToPoint, pathToRect } from './pathfinding.ts';
 import { distanceToRect, type Building, type Point, type Unit, type World } from './world.ts';
 import { chargeImpact, inForest, launch } from './projectiles.ts';
+import { logCombat } from './combatlog.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
 
@@ -167,7 +168,9 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
     const c = centerOf(t);
     const hFrom = attacker ? world.unitHeight(attacker) : world.heightAt(from.x, from.y);
     const hTo = t.kind === 'unit' ? world.unitHeight(t.unit) : world.heightAt(c.x, c.y);
-    dmg = Math.max(1, Math.round(dmg * elevationDamage(hFrom, hTo)));
+    const elev = elevationDamage(hFrom, hTo);
+    if (elev !== 1 && t.kind === 'unit') logCombat(world, elev > 1 ? 'terrain.elevUp' : 'terrain.elevDown');
+    dmg = Math.max(1, Math.round(dmg * elev));
   }
   // Asedio: el que trepa por la escala pega poco y queda expuesto.
   if (attacker && world.onWall(attacker) === 2) dmg = Math.max(1, Math.round(dmg * CLIMB_DAMAGE_DEALT));
@@ -191,10 +194,12 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
     if (tw === 'spear' && side === 0) {
       // De frente contra las lanzas: la carga se clava. Sin bonificación, y el jinete sale herido.
       attacker.hp -= SPEAR_BRACE_DAMAGE;
+      logCombat(world, `charge.${owner}.braced`);
       world.events.push({ k: 'hit', x: attacker.x, y: attacker.y });
     } else {
       dmg = Math.round(dmg * chargeOf(world.factionOf(owner)));
       charge = true;
+      logCombat(world, `charge.${owner}.hit`);
     }
   }
   if (attacker) attacker.lastStrike = world.tick;
@@ -218,6 +223,7 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
   const before = t.kind === 'unit' ? t.unit.hp : t.building.hp;
   if (t.kind === 'unit') {
     t.unit.hp -= dmg;
+    logCombat(world, `dmg.${owner}.${charge ? 'charge' : attack.type}`, dmg);
     hitMorale(world, t.unit, dmg, side, owner, attack.type === 'melee');
     if (attacker) splash(world, owner, attacker, t.unit, dmg);
   } else {
@@ -268,6 +274,7 @@ function splash(world: World, owner: number, attacker: Unit, target: Unit, dmg: 
     if ((o.x - target.x) ** 2 + (o.y - target.y) ** 2 > sp.radius * sp.radius) continue;
     const before = o.hp;
     o.hp -= hit;
+    logCombat(world, `dmg.${owner}.splash`, hit);
     hitMorale(world, o, hit, 0, owner, false);
     if (before > 0 && o.hp <= 0) {
       const p = world.players.get(owner);

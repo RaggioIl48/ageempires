@@ -32,6 +32,7 @@ import {
 } from '../../../shared/data.ts';
 import { isEnemy } from './diplomacy.ts';
 import { hitMorale } from './morale.ts';
+import { logCombat } from './combatlog.ts';
 import type { Unit, World } from './world.ts';
 
 /** ¿Lleva escudo? (ver shieldBearer en data.ts). */
@@ -95,7 +96,10 @@ export function updateProjectiles(world: World): void {
     // Fuego amigo: los propios reciben menos (el tirador no les apuntaba).
     if (!isEnemy(world, p.owner, victim.owner)) dmg = Math.max(1, Math.round(dmg * 0.5));
     // Bosque: los árboles cubren. Muro de escudos: casi inmune a los proyectiles.
-    if (inForest(world, victim.x, victim.y)) dmg = Math.max(1, Math.round(dmg * FOREST_COVER));
+    if (inForest(world, victim.x, victim.y)) {
+      dmg = Math.max(1, Math.round(dmg * FOREST_COVER));
+      logCombat(world, 'terrain.forestCover');
+    }
     if (victim.wall) dmg = Math.max(1, Math.round(dmg * SHIELD_WALL_RANGED));
     // Escudo: si mira hacia de donde viene el tiro, para buena parte.
     let blocked = false;
@@ -104,10 +108,12 @@ export function updateProjectiles(world: World): void {
       if ((victim.fx * dx + victim.fy * dy) / len > 0.5) {
         dmg = Math.max(1, Math.round(dmg * SHIELD_BLOCK));
         blocked = true;
+        logCombat(world, 'ranged.blocked');
       }
     }
     const before = victim.hp;
     victim.hp -= dmg;
+    logCombat(world, `dmg.${p.owner}.ranged`, dmg);
     hitMorale(world, victim, dmg, 0, p.owner, false);
     world.events.push({ k: 'hit', x: victim.x, y: victim.y, ...(blocked ? { b: 1 as const } : {}) });
     if (before > 0 && victim.hp <= 0 && victim.owner !== p.owner) {
@@ -169,6 +175,7 @@ export function chargeImpact(world: World, attacker: Unit, target: Unit, damage:
     if (ox * ox + oy * oy > 1.2 * 1.2 || ox * ux + oy * uy < -0.2) continue; // solo los de adelante
     const d = Math.max(1, Math.round(damage * CHARGE_TRAMPLE_DAMAGE));
     o.hp -= d;
+    logCombat(world, `dmg.${attacker.owner}.trample`, d);
     hitMorale(world, o, d, 0, attacker.owner, true);
     knockDown(world, o, ux, uy);
     world.events.push({ k: 'hit', x: o.x, y: o.y, c: 1 });
