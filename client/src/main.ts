@@ -145,6 +145,8 @@ function backToPanel(): void {
 }
 
 function hideOverlays(): void {
+  window.clearInterval(pauseTimer);
+  pauseTimer = 0;
   el('paused').classList.add('hidden');
   el('ended').classList.add('hidden');
 }

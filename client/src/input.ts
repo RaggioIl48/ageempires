@@ -152,6 +152,28 @@ export class Input {
     window.addEventListener('blur', () => this.keys.clear());
   }
 
+  /** Limpia selección, grupos y previsualizaciones al empezar una nueva partida. */
+  reset(): void {
+    this.sel.units.clear();
+    this.sel.building = null;
+    this.sel.node = null;
+    this.markers.length = 0;
+    this.groups.clear();
+    this.dragBox = null;
+    this.ghost = null;
+    this.leftDown = null;
+    this.rightDown = null;
+    this.panFrom = null;
+    this.frontDrag = null;
+    this.wallStart = null;
+    this.wallDragging = false;
+    this.attackMove = false;
+    this.lastClick = { time: 0, id: 0 };
+    this.lastGroupKey = { n: 0, time: 0 };
+    this.idleCursor = 0;
+    this.onSelectionChange();
+  }
+
   /** Llamar cada fotograma: cámara con teclado y posición de la previsualización. */
   update(dt: number): void {
     let dx = 0, dy = 0;

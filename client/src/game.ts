@@ -2,6 +2,7 @@
 
 import { BUILDING_DEFS } from '../../shared/data.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
+import { resetMatchArtState } from './art.ts';
 import { ChatBox, DiploPanel } from './diplomacy.ts';
 import { WarPanel } from './war.ts';
 import { GuidePanel } from './guide.ts';
@@ -52,7 +53,10 @@ export class GameView {
     this.chat = new ChatBox(this.state, net);
     this.war = new WarPanel(this.state, this.input, this.cam, net);
     this.hud.onMarch = () => this.war.toggleMenu();
-    this.input.onSelectionChange = () => this.hud.update();
+    this.input.onSelectionChange = () => {
+      this.hud.bumpSelection();
+      this.hud.update();
+    };
     window.addEventListener('resize', () => this.resize());
     // F3 o clic en el indicador: mostrar u ocultar los detalles.
     this.perfBox.addEventListener('click', () => (this.perfOpen = !this.perfOpen));
@@ -87,11 +91,15 @@ export class GameView {
       this.sound.onEvents(this.state.lastEvents, { cx: this.cam.cx, cy: this.cam.cy, w, h }, this.state.battles.length > battlesBefore);
     }
     if (msg.t === 'welcome') {
+      resetMatchArtState();
+      this.input.reset();
+      this.war.reset();
+      this.hud.reset();
+      this.diplo.reset();
       this.showLoading();
       this.renderer.setMap(this.state);
       this.minimap.reset();
       this.cam.mapSize = this.state.size;
-      this.input.selectOnly(null);
       this.needCenter = true;
     } else if (msg.t === 'd') {
       if (this.needCenter) this.centerOnStart();

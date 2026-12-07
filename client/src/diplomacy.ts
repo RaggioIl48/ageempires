@@ -11,6 +11,14 @@ const REL_ICON: Record<Relation, string> = { war: '⚔', peace: '🕊', ally: '�
 export class DiploPanel {
   private open = false;
   private lastKey = '';
+  private lastIncoming = -1;
+
+  reset(): void {
+    this.open = false;
+    this.lastKey = '';
+    this.lastIncoming = -1;
+    el('diplo-panel').classList.add('hidden');
+  }
 
   constructor(
     private state: ClientState,
@@ -42,11 +50,14 @@ export class DiploPanel {
   update(): void {
     const s = this.state;
     const incoming = s.proposals.filter((p) => p.to === s.you).length;
-    const btn = el('btn-diplo');
-    btn.removeAttribute('disabled');
-    btn.title = 'Alliances, peace and war';
-    btn.innerHTML = `🤝 Diplomacy${incoming ? ` <span class="badge">${incoming}</span>` : ''}`;
-    btn.classList.toggle('alert', incoming > 0);
+    if (incoming !== this.lastIncoming) {
+      this.lastIncoming = incoming;
+      const btn = el('btn-diplo');
+      btn.removeAttribute('disabled');
+      btn.title = 'Alliances, peace and war';
+      btn.innerHTML = `🤝 Diplomacy${incoming ? ` <span class="badge">${incoming}</span>` : ''}`;
+      btn.classList.toggle('alert', incoming > 0);
+    }
     if (!this.open) return;
     const key = `${s.diploVersion}|${[...s.players.values()].map((p) => `${p.id}${p.connected}`).join()}`;
     if (key === this.lastKey) return;
