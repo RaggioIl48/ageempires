@@ -88,7 +88,7 @@ export interface UnitView {
   sh?: 1;
   /** Battle Engine 2.0 — cohesion 0–100 in steps of 10 (absent = 100: in perfect order). */
   co?: number;
-  /** Battle Engine 2.0 — tactical flags (TACTICAL_FLAGS in shared/tactics.ts: braced, disrupted, exhausted). */
+  /** Battle Engine 2.0 — tactical flags (TACTICAL_FLAGS in shared/tactics.ts: braced, disrupted, exhausted, charging). */
   tf?: number;
   /** Battle Engine 2.0 — formation the regiment keeps (absent = 'line'). */
   fm?: Formation;

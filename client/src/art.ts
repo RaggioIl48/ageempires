@@ -10,6 +10,7 @@ import { BUILDING_DEFS, UNIT_DEFS, type FactionId, type UnitType } from '../../s
 import type { BuildingView, UnitView } from '../../shared/protocol.ts';
 import { stickyRow } from './motion.ts';
 import { attackFrame, chargeFrame, defaultHit, firingOnTheMove } from './attackSync.ts';
+import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 
 interface AnimMeta {
   /** Esquina del bloque (x: columna, si la hoja tiene las animaciones lado a lado; y: fila);
@@ -96,9 +97,29 @@ export interface WallPieces {
   gateV: string;
 }
 
-const BASE = import.meta.env.BASE_URL ?? '/';
+const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
 /** Dirección de un archivo de arte, con la versión del arte (ver vite.config.ts). */
 export const artUrl = (file: string): string => `${BASE}art/${file}${typeof __ART_VERSION__ === 'string' && __ART_VERSION__ ? `?v=${__ART_VERSION__}` : ''}`;
+
+let frameScreenScale = 0;
+let frameZoom = 1;
+let frameConfig: QualityConfig = QUALITY_CONFIGS.medium;
+let frameVisibleUnits = 0;
+export const artFrameStats = { spritesDrawn: 0, tintDraws: 0, buildingDraws: 0 };
+
+export function beginArtFrame(screenScale: number, zoom: number, config: QualityConfig, visibleUnits: number): void {
+  frameScreenScale = screenScale;
+  frameZoom = zoom;
+  frameConfig = config;
+  frameVisibleUnits = visibleUnits;
+  artFrameStats.spritesDrawn = 0;
+  artFrameStats.tintDraws = 0;
+  artFrameStats.buildingDraws = 0;
+}
+
+export function endArtFrame(): void {
+  frameScreenScale = 0;
+}
 let manifest: Manifest | null = null;
 /**
  * Arte experimental (de prueba, no publicado): si existe art/experimental/units.json, sus hojas
@@ -219,8 +240,38 @@ function wake(file: string): void {
 function dropImage(file: string): void {
   const img = images.get(file);
   if (img instanceof ImageBitmap) img.close();
+  else if (img instanceof HTMLImageElement) {
+    img.onload = null;
+    img.onerror = null;
+  }
   images.delete(file);
   ready.delete(file);
+}
+
+const MAX_TINTS = 512;
+function storeTint(key: string, c: HTMLCanvasElement): void {
+  if (tints.size >= MAX_TINTS) {
+    const oldest = tints.keys().next().value;
+    if (oldest !== undefined) {
+      const oldCanvas = tints.get(oldest);
+      if (oldCanvas) oldCanvas.width = oldCanvas.height = 0;
+      tints.delete(oldest);
+    }
+  }
+  tints.set(key, c);
+}
+
+/** Limpia caches por partida al iniciar o reiniciar una partida nueva. */
+export function resetMatchArtState(): void {
+  lastRow.clear();
+  galloping.clear();
+  lastAnim.clear();
+  for (const url of portraits.values()) {
+    if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(url);
+    }
+  }
+  portraits.clear();
 }
 
 export interface BuildingSprite {
@@ -286,7 +337,7 @@ function tintImage(key: string, img: ArtImage, color: string): HTMLCanvasElement
     g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(img, 0, 0);
-    tints.set(k, c);
+    storeTint(k, c);
   }
   return c;
 }
@@ -368,7 +419,7 @@ function tintOf(id: string, img: ArtImage, sheet: SheetMeta, color: string, q = 
     g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(img, 0, top, w, h, 0, 0, c.width, c.height);
-    tints.set(key, c);
+    storeTint(key, c);
     tintSpent += performance.now() - t0;
   }
   return c;
@@ -468,6 +519,7 @@ export function drawSpriteUnit(
   faction: FactionId,
   face: number,
   shadow: number,
+  selected = false,
 ): SpriteInfo | null {
   const id = sheetId(faction, u.type);
   if (!id) return null;
@@ -476,7 +528,12 @@ export function drawSpriteUnit(
   if (!img) return null;
   const name = animName(u, now, sheet);
   const a = sheet.anims[name] ?? sheet.anims.idle;
-  const t = now / 1000 + u.id * 0.37;
+  const lowLod =
+    !selected &&
+    frameScreenScale > 0 &&
+    (frameConfig.level === 'low' || frameZoom < frameConfig.animLodZoom || frameVisibleUnits > frameConfig.animLodUnits);
+  const animNow = lowLod && name !== 'attack' && name !== 'charge' ? Math.floor(now / 66) * 66 : now;
+  const t = animNow / 1000 + u.id * 0.37;
   // Caminar: las piernas al ritmo de la velocidad real (al paso, más lentas; al galope, más rápidas).
   // El trote de un caballo se calcula para ~1,5 casillas/s y el galope para ~2,5.
   const rider = !!sheet.anims.charge;
@@ -496,12 +553,18 @@ export function drawSpriteUnit(
       : name === 'charge'
         ? chargeFrame(now, u.ha, a.n, a.hit ?? defaultHit(a.n), fps, t)
         : Math.floor(t * fps) % a.n;
-  if (sheet.anims.run) drawLongShadow(ctx, x, y, face, shadow);
-  else drawShadow(ctx, x, y, shadow);
+  if (shadow > 0) {
+    if (frameConfig.shadowMode === 'simple') drawShadow(ctx, x, y, shadow);
+    else if (frameConfig.shadowMode === 'soft') {
+      if (rider) drawLongShadow(ctx, x, y, face, shadow);
+      else drawShadow(ctx, x, y, shadow);
+    } else if (rider || sheet.anims.run) drawLongShadow(ctx, x, y, face, shadow);
+    else drawShadow(ctx, x, y, shadow);
+  }
   const row = rowOf(u, sheet, a.d, face);
   // Transición: al cambiar de animación (caminar → quieto → atacar), el cuadro anterior se
-  // desvanece en unos 120 ms en vez de cortar de golpe.
-  const tr = blendOf(u.id, name, row, f, now);
+  // desvanece en unos 120 ms en vez de cortar de golpe. Desactivado en LOD bajo para ahorrar drawCalls.
+  const tr = frameConfig.animBlend && !lowLod ? blendOf(u.id, name, row, f, now) : null;
   if (tr && sheet.anims[tr.name]) {
     const pa = sheet.anims[tr.name];
     ctx.globalAlpha = tr.alpha;
@@ -525,15 +588,21 @@ export function drawSpriteUnit(
 const BLEND_MS = 120;
 /** Última animación dibujada de cada unidad (para la transición). */
 const lastAnim = new Map<number, { name: string; row: number; frame: number; since: number; prev?: { name: string; row: number; frame: number } }>();
+const blendOut = { name: '', row: 0, frame: 0, alpha: 0 };
 function blendOf(id: number, name: string, row: number, frame: number, now: number): { name: string; row: number; frame: number; alpha: number } | null {
   if (lastAnim.size > 5000) lastAnim.clear();
-  const s = lastAnim.get(id);
+  let s = lastAnim.get(id);
   if (!s) {
     lastAnim.set(id, { name, row, frame, since: -Infinity });
     return null;
   }
   if (s.name !== name) {
-    s.prev = { name: s.name, row: s.row, frame: s.frame };
+    if (!s.prev) s.prev = { name: s.name, row: s.row, frame: s.frame };
+    else {
+      s.prev.name = s.name;
+      s.prev.row = s.row;
+      s.prev.frame = s.frame;
+    }
     s.since = now;
     s.name = name;
   }
@@ -541,7 +610,11 @@ function blendOf(id: number, name: string, row: number, frame: number, now: numb
   s.frame = frame;
   const k = (now - s.since) / BLEND_MS;
   if (!s.prev || k >= 1) return null;
-  return { ...s.prev, alpha: 1 - k };
+  blendOut.name = s.prev.name;
+  blendOut.row = s.prev.row;
+  blendOut.frame = s.prev.frame;
+  blendOut.alpha = 1 - k;
+  return blendOut;
 }
 
 /** Sombra difusa de una figura (degradado ya pintado: barato y suave). */
@@ -607,6 +680,8 @@ export function drawDyingUnit(
   return true;
 }
 
+const frameInfoOut: SpriteInfo = { top: 0, team: false };
+
 function drawFrame(
   ctx: CanvasRenderingContext2D,
   id: string,
@@ -622,6 +697,7 @@ function drawFrame(
   const s = sheet.scale;
   const dx = x - a.ax * s, dy = y - a.ay * s;
   const { img, q } = pk;
+  artFrameStats.spritesDrawn++;
   if (a.r) {
     // Atlas recortado: cada cuadro guarda su rectángulo y dónde va dentro de la celda.
     const k = (d * a.n + f) * 6;
@@ -635,10 +711,15 @@ function drawFrame(
       const tint = tintOf(id, img, sheet, color, q);
       const top = Math.floor(sheet.maskY * q);
       const t = TINT_SCALE;
-      if (tint) ctx.drawImage(tint, a.m[k] * q * t, (a.m[k + 1] * q - top) * t, mw * q * t, mh * q * t, dx + a.m[k + 4] * s, dy + a.m[k + 5] * s, mw * s, mh * s);
+      if (tint) {
+        artFrameStats.tintDraws++;
+        ctx.drawImage(tint, a.m[k] * q * t, (a.m[k + 1] * q - top) * t, mw * q * t, mh * q * t, dx + a.m[k + 4] * s, dy + a.m[k + 5] * s, mw * s, mh * s);
+      }
     }
   }
-  return { top: (sheet.anims.idle ?? a).ay * s, team: a.m.length > 0 };
+  frameInfoOut.top = (sheet.anims.idle ?? a).ay * s;
+  frameInfoOut.team = a.m.length > 0;
+  return frameInfoOut;
 }
 
 /** Imagen elegida para dibujar una hoja y su escala respecto de la original (0,5 = la liviana). */
@@ -646,6 +727,8 @@ interface Picked {
   img: ArtImage;
   q: number;
 }
+const pickedLo: Picked = { img: null as unknown as ArtImage, q: 0.5 };
+const pickedFull: Picked = { img: null as unknown as ArtImage, q: 1 };
 
 /** Escala de pantalla del lienzo (zoom × densidad de píxeles). */
 const zoomOf = (ctx: CanvasRenderingContext2D) => {
@@ -653,8 +736,6 @@ const zoomOf = (ctx: CanvasRenderingContext2D) => {
   return Math.hypot(t.a, t.b);
 };
 
-/** Hasta qué escala (px de pantalla por px de la hoja original) alcanza la copia liviana. */
-const LO_UNTIL = 1.0;
 /** Copias livianas activas (el visor de animaciones las apaga para comparar). */
 let lodEnabled = true;
 export function setLod(on: boolean): void {
@@ -684,10 +765,18 @@ function pick(ctx: CanvasRenderingContext2D, sheet: SheetMeta, now: number): Pic
   const full = (): ArtImage | null => (ready.has(sheet.file) ? images.get(sheet.file)! : null);
   if (sheet.lo && lodEnabled) {
     const lo = artImage(sheet.lo);
-    if (sheet.scale * zoomOf(ctx) <= LO_UNTIL) {
-      if (lo) return { img: lo, q: 0.5 };
+    const scale = frameScreenScale > 0 ? frameScreenScale : zoomOf(ctx);
+    if (frameConfig.forceLowResSprites || sheet.scale * scale <= frameConfig.loUntilScale) {
+      if (lo) {
+        pickedLo.img = lo;
+        return pickedLo;
+      }
       const f = full();
-      return f ? { img: f, q: 1 } : null;
+      if (f) {
+        pickedFull.img = f;
+        return pickedFull;
+      }
+      return null;
     }
     fullNeeded.set(sheet.file, now);
     const f = artImage(sheet.file);
@@ -695,23 +784,46 @@ function pick(ctx: CanvasRenderingContext2D, sheet: SheetMeta, now: number): Pic
       promoted.add(sheet.file);
       lastPromote = now;
     }
-    if (f && promoted.has(sheet.file)) return { img: f, q: 1 };
-    return lo ? { img: lo, q: 0.5 } : f ? { img: f, q: 1 } : null;
+    if (f && promoted.has(sheet.file)) {
+      pickedFull.img = f;
+      return pickedFull;
+    }
+    if (lo) {
+      pickedLo.img = lo;
+      return pickedLo;
+    }
+    if (f) {
+      pickedFull.img = f;
+      return pickedFull;
+    }
+    return null;
   }
   const f = artImage(sheet.file);
-  return f ? { img: f, q: 1 } : null;
+  if (!f) return null;
+  pickedFull.img = f;
+  return pickedFull;
 }
 
 /** Libera las originales que hace rato no hacen falta (para eso está la liviana) y sus máscaras. */
 function evictIdle(now: number): void {
   lastEvict = now;
-  const sheets = { ...(manifest?.sheets ?? {}), ...(experimental?.sheets ?? {}) };
-  for (const [id, sh] of Object.entries(sheets)) {
-    if (!sh.lo || !ready.has(sh.file) || now - (fullNeeded.get(sh.file) ?? 0) < EVICT_AFTER_MS) continue;
-    dropImage(sh.file);
-    promoted.delete(sh.file);
-    for (const key of [...tints.keys()]) if (key.startsWith(`${id}|`) && key.endsWith('|1')) tints.delete(key);
-  }
+  const evictMap = (sheets?: Record<string, SheetMeta>) => {
+    if (!sheets) return;
+    for (const [id, sh] of Object.entries(sheets)) {
+      if (!sh.lo || !ready.has(sh.file) || now - (fullNeeded.get(sh.file) ?? 0) < EVICT_AFTER_MS) continue;
+      dropImage(sh.file);
+      promoted.delete(sh.file);
+      for (const key of [...tints.keys()]) {
+        if (key.startsWith(`${id}|`) && key.endsWith('|1')) {
+          const c = tints.get(key);
+          if (c) c.width = c.height = 0;
+          tints.delete(key);
+        }
+      }
+    }
+  };
+  evictMap(manifest?.sheets);
+  evictMap(experimental?.sheets);
 }
 
 /** Cantidad de especies de árboles con imagen. */
@@ -778,6 +890,14 @@ export function unitPortrait(faction: FactionId, type: UnitType, color: string, 
   o.imageSmoothingEnabled = !wide;
   o.drawImage(frame, sx, sy, side, side, 0, 0, size, size);
   out.toBlob((blob) => {
+    if (portraits.size >= 256) {
+      const oldest = portraits.keys().next().value;
+      if (oldest !== undefined) {
+        const oldUrl = portraits.get(oldest);
+        if (oldUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(oldUrl);
+        portraits.delete(oldest);
+      }
+    }
     portraits.set(key, blob ? URL.createObjectURL(blob) : null);
     artVersion++;
   });

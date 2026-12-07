@@ -31,8 +31,18 @@ import type { BuildingView, UnitView } from '../../shared/protocol.ts';
 import { buildingCost, canAfford, carryCapacity, chargeOf, isUpgraded, techsOf, unitCost, trainCost, trainTime } from '../../shared/stats.ts';
 import { goodAgainst, weakAgainst } from '../../shared/counters.ts';
 import { unitPortrait } from './art.ts';
+import {
+  buildCategoryTabsHtml,
+  buildCivilizationInfoCardHtml,
+  buildDefenseInfoCardHtml,
+  buildTownCenterHeaderHtml,
+  categorizeBuildBuilding,
+  categorizeBuildingAction,
+  type CommandCategory,
+} from './commandCenter.ts';
 import { ACTION_KEYS, ARMY_GROUPS, type ArmyGroup, type Input } from './input.ts';
 import type { NetStatus } from './net.ts';
+import { buildRegimentCardData, renderRegimentCardHtml } from './regimentCards.ts';
 import type { ClientState } from './state.ts';
 import { heightAt } from './view.ts';
 
@@ -133,10 +143,11 @@ function el(id: string): HTMLElement {
   return document.getElementById(id)!;
 }
 
-/** Asigna innerHTML solo si cambió (evita redibujar el DOM 10 veces por segundo). */
+const htmlCache = new WeakMap<HTMLElement, string>();
+/** Asigna innerHTML solo si cambió (sin guardar copias grandes en data-html del DOM). */
 function setHtml(node: HTMLElement, html: string): void {
-  if (node.dataset.html !== html) {
-    node.dataset.html = html;
+  if (htmlCache.get(node) !== html) {
+    htmlCache.set(node, html);
     node.innerHTML = html;
   }
 }
@@ -167,6 +178,38 @@ export class Hud {
   onTeacherAction: (a: TeacherAction) => void = () => {};
   /** Abre el menú para marchar sobre una ciudad (lo conecta GameView). */
   onMarch: () => void = () => {};
+  /** Tiempo suavizado (ms) de actualización del HUD. */
+  lastUpdateMs = 0;
+  private lastClockKey = '';
+  private lastTopKey = '';
+  private lastIdleArmyKey = '';
+  private lastPlayersKey = '';
+  private lastArmyKey = '';
+  private lastNoticesKey = '';
+  private selVersion = 0;
+  private lastInfoKey = '';
+  private ccTab: CommandCategory = 'all';
+  private buildTab: CommandCategory = 'all';
+  private lastBuildingId: number | null = null;
+
+  reset(): void {
+    this.notices.length = 0;
+    this.lastClockKey = '';
+    this.lastTopKey = '';
+    this.lastIdleArmyKey = '';
+    this.lastPlayersKey = '';
+    this.lastArmyKey = '';
+    this.lastNoticesKey = '';
+    this.lastInfoKey = '';
+    this.ccTab = 'all';
+    this.buildTab = 'all';
+    this.lastBuildingId = null;
+    this.selVersion++;
+  }
+
+  bumpSelection(): void {
+    this.selVersion++;
+  }
 
   constructor(
     private state: ClientState,
@@ -175,9 +218,17 @@ export class Hud {
     el('selection-grid').addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const card = target.closest<HTMLElement>('[data-id]');
-      if (card) return this.input.selectOnly({ kind: 'unit', id: Number(card.dataset.id) });
+      if (card) {
+        const id = Number(card.dataset.id);
+        if (e.shiftKey) return this.input.toggleUnitSelection(id);
+        return this.input.selectOnly({ kind: 'unit', id });
+      }
       const queued = target.closest<HTMLElement>('[data-action="cancel"]');
       if (queued) this.input.cancelTrain(Number(queued.dataset.arg));
+    });
+    el('selection-grid').addEventListener('dblclick', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-id]');
+      if (card) this.input.centerOnUnit(Number(card.dataset.id));
     });
     el('actions').addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -213,6 +264,12 @@ export class Hud {
           return this.update();
         case 'shieldwall':
           return this.input.toggleShieldWall();
+        case 'cc-tab':
+          this.ccTab = arg as CommandCategory;
+          return this.update();
+        case 'build-tab':
+          this.buildTab = arg as CommandCategory;
+          return this.update();
       }
     });
     el('army-bar').addEventListener('click', (e) => {
@@ -220,13 +277,14 @@ export class Hud {
       const army = t.closest<HTMLElement>('[data-army]');
       if (army) return this.input.selectArmy(army.dataset.army as ArmyGroup | 'all', e.shiftKey);
       const group = t.closest<HTMLElement>('[data-group]');
-      if (group) this.input.recallGroup(Number(group.dataset.group));
+      if (group) this.input.recallGroup(Number(group.dataset.group), performance.now(), e.shiftKey);
     });
     el('info').addEventListener('click', (e) => {
       const keep = (e.target as HTMLElement).closest<HTMLElement>('[data-keep]');
       if (keep) this.input.keepOnly(keep.dataset.keep as UnitType);
     });
     el('btn-idle').addEventListener('click', () => this.input.nextIdleWorker());
+    el('btn-idle-army').addEventListener('click', (e) => this.input.nextIdleMilitary(e.shiftKey));
     el('btn-home').addEventListener('click', () => this.input.goHome());
     // La era se avanza en el Centro Urbano: pulsar la facción/era lleva allí.
     el('faction').addEventListener('click', () => this.input.goHome());
@@ -244,12 +302,17 @@ export class Hud {
   }
 
   update(): void {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     this.renderClock();
     this.renderTop();
     this.renderInfo();
     this.renderBottom();
     this.renderArmyBar();
     this.renderNotices();
+    if (typeof performance !== 'undefined') {
+      const dt = performance.now() - t0;
+      this.lastUpdateMs = this.lastUpdateMs ? this.lastUpdateMs * 0.85 + dt * 0.15 : dt;
+    }
   }
 
   // ---------- Barra del ejército ----------
@@ -258,8 +321,11 @@ export class Hud {
   private renderArmyBar(): void {
     const bar = el('army-bar');
     if (this.state.spectator) {
-      setHtml(bar, '');
-      bar.classList.add('hidden');
+      if (this.lastArmyKey !== 'spec') {
+        this.lastArmyKey = 'spec';
+        setHtml(bar, '');
+        bar.classList.add('hidden');
+      }
       return;
     }
     const count = { infantry: 0, ranged: 0, cavalry: 0, siege: 0 } as Record<ArmyGroup, number>;
@@ -268,6 +334,14 @@ export class Hud {
       const cat = UNIT_DEFS[cu.v.type].category;
       for (const g of Object.keys(ARMY_GROUPS) as ArmyGroup[]) if ((ARMY_GROUPS[g] as readonly string[]).includes(cat)) count[g]++;
     }
+    let key = `${count.infantry},${count.ranged},${count.cavalry},${count.siege}`;
+    for (const [n, ids] of this.input.groups) {
+      let alive = 0;
+      for (let i = 0; i < ids.length; i++) if (this.state.units.has(ids[i])) alive++;
+      if (alive) key += `|${n}:${alive}`;
+    }
+    if (key === this.lastArmyKey) return;
+    this.lastArmyKey = key;
     const LABEL: Record<ArmyGroup, string> = { infantry: '⚔ Infantry', ranged: '🏹 Ranged', cavalry: '🐎 Cavalry', siege: '💣 Siege' };
     const chips = (Object.keys(count) as ArmyGroup[])
       .filter((g) => count[g] > 0)
@@ -278,7 +352,7 @@ export class Hud {
       .sort((a, b) => a[0] - b[0])
       .map(([n, ids]) => {
         const alive = ids.filter((id) => this.state.units.has(id)).length;
-        return alive ? `<button class="chip group" data-group="${n}" title="Group ${n}: press ${n} (twice: go there). Shift+${n} saves the selection.">${n}<small>·${alive}</small></button>` : '';
+        return alive ? `<button class="chip group" data-group="${n}" title="Group ${n}: press ${n} (twice: go there). Ctrl+${n} saves · Shift+${n} adds.">${n}<small>·${alive}</small></button>` : '';
       })
       .join('');
     const html = total || groups
@@ -292,6 +366,9 @@ export class Hud {
 
   private renderClock(): void {
     const [elapsed, limit] = this.state.clock;
+    const key = `${elapsed}|${limit}`;
+    if (key === this.lastClockKey) return;
+    this.lastClockKey = key;
     const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     const box = el('clock');
     if (limit > 0) {
@@ -307,53 +384,61 @@ export class Hud {
 
   private renderTop(): void {
     const spectating = this.state.spectator;
-    for (const id of ['btn-home', 'btn-idle', 'faction']) el(id).classList.toggle('hidden', spectating);
+    for (const id of ['btn-home', 'btn-idle', 'btn-idle-army', 'faction']) el(id).classList.toggle('hidden', spectating);
+    if (!spectating) this.renderIdleArmy();
     if (spectating) {
-      setHtml(
-        el('resources'),
-        `<div class="spectating">👁 Watching game <b>${esc(this.spectator?.code ?? '')}</b>
-          <span class="muted">(you see the whole map; you give no orders)</span></div>`,
-      );
+      const skey = `spec|${this.spectator?.code ?? ''}`;
+      if (skey !== this.lastTopKey) {
+        this.lastTopKey = skey;
+        setHtml(
+          el('resources'),
+          `<div class="spectating">👁 Watching game <b>${esc(this.spectator?.code ?? '')}</b>
+            <span class="muted">(you see the whole map; you give no orders)</span></div>`,
+        );
+      }
       this.renderPlayerDots();
       return;
     }
     const e = this.state.economy;
     if (!e) return;
-    const res = RESOURCE_TYPES.map(
-      (r) => `<div class="res" title="${RESOURCE_LABELS[r]}">
-        <span class="icon">${ICONS[r]}</span>
-        <div><div class="amount">${Math.floor(e.resources[r])}</div>
-        <div class="sub"><span class="icon mini">${ICONS.worker}</span>${e.workers[r]} · +${e.perMinute[r]}/min</div></div>
-      </div>`,
-    ).join('');
-    // Un regimiento entero ocupa un lugar. Abajo, las unidades de verdad y el tope de la partida.
-    const army = e.unitCap ? e.units ?? 0 : 0;
-    const full = e.pop >= e.popCap || (!!e.unitCap && army >= e.unitCap);
-    const tip = `Population: a whole regiment takes 1 place, like a worker. Build houses to raise it (maximum ${POP_CAP_MAX}).` +
-      (e.unitCap ? `\nUnits: ${army} of ${e.unitCap} allowed per player in this game (so the server stays fast).` : '');
-    const pop = `<div class="res ${full ? 'warn' : ''}" title="${esc(tip)}"><span class="icon">${ICONS.pop}</span>
-      <div><div class="amount">${e.pop}/${e.popCap}</div><div class="sub">${e.unitCap ? `${army}/${e.unitCap} units` : 'Population'}</div></div></div>`;
-    setHtml(el('resources'), res + pop);
-
-    const idle = el('btn-idle');
-    setHtml(idle, `<span class="icon mini">${ICONS.worker}</span> Idle: ${e.workers.idle}`);
-    idle.classList.toggle('alert', e.workers.idle > 0);
-
     const me = this.state.players.get(this.state.you);
-    if (me) {
-      const f = FACTIONS[me.faction];
-      const era = this.state.eraOf(me.id);
-      const techs = techsOf(this.state.techsOf(me.id)).filter((t) => !isAdvanceTech(t));
-      // En la Edad Media se muestra también la etapa (Alta, Plena, Baja).
-      const stage = era === MEDIEVAL_ERA ? MEDIEVAL_STAGES[this.state.stageOf(me.id) - 1] : undefined;
-      const tip =
-        `${f.name}: «${f.motto}»\n\nStrong in:\n• ${f.strengths.join('\n• ')}\n\nWeak in:\n• ${f.weaknesses.join('\n• ')}` +
-        `\n\nAbilities:\n✦ ${f.abilities.join('\n✦ ')}` +
-        `\n\n${eraLabel(era)}${stage ? ` · ${stage.label} (${stage.years})` : ''}\nTechnologies: ${techs.length ? techs.map((t) => TECH_DEFS[t].label).join(', ') : 'none yet'}` +
-        '\n\nClick: go to your Town Center (you advance the age there)';
-      const box = el('faction');
-      setHtml(box, `<i style="background:${me.color}"></i>${esc(f.name)} <span class="era-tag"><span class="icon mini">${ICONS.era}</span>${ERAS[era - 1].short}${stage ? ` · ${stage.short}` : ''}</span>`);
-      box.title = tip;
+    const era = me ? this.state.eraOf(me.id) : 1;
+    const stage = me && era === MEDIEVAL_ERA ? this.state.stageOf(me.id) : 0;
+    const topKey = `${Math.floor(e.resources.food)}|${Math.floor(e.resources.wood)}|${Math.floor(e.resources.stone)}|${Math.floor(e.resources.metal)}|${e.workers.food},${e.workers.wood},${e.workers.stone},${e.workers.metal},${e.workers.idle}|${e.perMinute.food},${e.perMinute.wood},${e.perMinute.stone},${e.perMinute.metal}|${e.pop}/${e.popCap}|${e.units ?? 0}/${e.unitCap ?? 0}|${era}|${stage}|${this.state.techVersion}|${me?.color ?? ''}`;
+    if (topKey !== this.lastTopKey) {
+      this.lastTopKey = topKey;
+      const res = RESOURCE_TYPES.map(
+        (r) => `<div class="res" title="${RESOURCE_LABELS[r]}">
+          <span class="icon">${ICONS[r]}</span>
+          <div><div class="amount">${Math.floor(e.resources[r])}</div>
+          <div class="sub"><span class="icon mini">${ICONS.worker}</span>${e.workers[r]} · +${e.perMinute[r]}/min</div></div>
+        </div>`,
+      ).join('');
+      const army = e.unitCap ? e.units ?? 0 : 0;
+      const full = e.pop >= e.popCap || (!!e.unitCap && army >= e.unitCap);
+      const tip = `Population: a whole regiment takes 1 place, like a worker. Build houses to raise it (maximum ${POP_CAP_MAX}).` +
+        (e.unitCap ? `\nUnits: ${army} of ${e.unitCap} allowed per player in this game (so the server stays fast).` : '');
+      const pop = `<div class="res ${full ? 'warn' : ''}" title="${esc(tip)}"><span class="icon">${ICONS.pop}</span>
+        <div><div class="amount">${e.pop}/${e.popCap}</div><div class="sub">${e.unitCap ? `${army}/${e.unitCap} units` : 'Population'}</div></div></div>`;
+      setHtml(el('resources'), res + pop);
+
+      const idle = el('btn-idle');
+      setHtml(idle, `<span class="icon mini">${ICONS.worker}</span> Idle: ${e.workers.idle}`);
+      idle.classList.toggle('alert', e.workers.idle > 0);
+
+      if (me) {
+        const f = FACTIONS[me.faction];
+        const techs = techsOf(this.state.techsOf(me.id)).filter((t) => !isAdvanceTech(t));
+        const stg = stage ? MEDIEVAL_STAGES[stage - 1] : undefined;
+        const mTip =
+          `${f.name}: «${f.motto}»\n\nStrong in:\n• ${f.strengths.join('\n• ')}\n\nWeak in:\n• ${f.weaknesses.join('\n• ')}` +
+          `\n\nAbilities:\n✦ ${f.abilities.join('\n✦ ')}` +
+          `\n\n${eraLabel(era)}${stg ? ` · ${stg.label} (${stg.years})` : ''}\nTechnologies: ${techs.length ? techs.map((t) => TECH_DEFS[t].label).join(', ') : 'none yet'}` +
+          '\n\nClick: go to your Town Center (you advance the age there)';
+        const box = el('faction');
+        setHtml(box, `<i style="background:${me.color}"></i>${esc(f.name)} <span class="era-tag"><span class="icon mini">${ICONS.era}</span>${ERAS[era - 1].short}${stg ? ` · ${stg.short}` : ''}</span>`);
+        box.title = mTip;
+      }
     }
     this.renderPlayerDots();
   }
@@ -361,6 +446,9 @@ export class Hud {
   /** Un cuadrito por jugador (cabe con 16); el nombre aparece al pasar el ratón. */
   private renderPlayerDots(): void {
     const all = [...this.state.players.values()];
+    const pKey = `${this.state.you}|${this.state.techVersion}|${all.map((p) => `${p.id}:${p.connected ? 1 : 0}:${this.state.eraOf(p.id)}:${p.color}`).join(',')}`;
+    if (pKey === this.lastPlayersKey) return;
+    this.lastPlayersKey = pKey;
     const online = all.filter((p) => p.connected).length;
     const players =
       `<span class="count">${online}/${all.length}</span>` +
@@ -379,6 +467,19 @@ export class Hud {
   private renderInfo(): void {
     const sel = this.input.sel;
     const box = el('info');
+    if (sel.units.size > 1) {
+      const mKey = `multi|${this.selVersion}|${sel.units.size}|${this.state.techVersion}`;
+      if (mKey === this.lastInfoKey) return;
+      this.lastInfoKey = mKey;
+    } else if (sel.units.size === 0 && sel.building === null && sel.node === null) {
+      if (this.lastInfoKey === 'empty') return;
+      this.lastInfoKey = 'empty';
+      setHtml(box, '');
+      box.classList.add('hidden');
+      return;
+    } else {
+      this.lastInfoKey = '';
+    }
     let html = '';
     if (sel.units.size === 1) {
       const u = this.state.units.get([...sel.units][0])?.v;
@@ -503,21 +604,10 @@ export class Hud {
         regs.set(u.rg, list);
       } else singles.push(u);
     }
-    const bar = (cls: string, frac: number) => `<div class="${cls}"><div style="width:${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%"></div></div>`;
     const regCards = [...regs.values()].map((list) => {
-      const u = list[0];
-      const maxHp = this.state.statsOf(u.owner, u.type).hp;
-      const hp = list.reduce((s, m) => s + m.hp / maxHp, 0) / list.length;
-      const morale = list.reduce((s, m) => s + (m.morale ?? 100), 0) / list.length / 100;
-      const routing = list.filter((m) => m.rout).length;
-      const ammo = list.some((m) => m.am !== undefined) ? list.reduce((s, m) => s + (m.am ?? 100), 0) / list.length / 100 : null;
-      const size = regimentSize(u.type);
-      const shattered = list.some((m) => m.sh);
-      const state = routing * 2 >= list.length ? (shattered ? '💔 Shattered' : '🏳 Routing') : morale < 0.45 ? '⚠ Wavering' : list.some((m) => m.sw) ? '🛡 Shield wall' : '';
-      const tip = `${this.state.labelOf(u.owner, u.type)} regiment: ${list.length}/${size} men · health ${Math.round(hp * 100)}% · morale ${Math.round(morale * 100)}%${ammo !== null ? ` · ammo ${Math.round(ammo * 100)}%` : ''}${state ? ` · ${state}` : ''}`;
-      return `<div class="card reg ${state ? 'warn' : ''}" data-id="${u.id}" title="${esc(tip)}" style="color:${this.state.color(u.owner)}">
-        ${iconOf(u.type, this.state.faction(u.owner), this.state.color(u.owner))}<span class="count">${list.length}</span>
-        ${bar('hp', hp)}${bar('mo', morale)}${ammo !== null ? bar('am', ammo) : ''}</div>`;
+      const card = buildRegimentCardData(list, this.state, this.input.groupOfUnit(list[0].id));
+      const iconHtml = iconOf(card.unitType, this.state.faction(card.owner), card.color);
+      return renderRegimentCardHtml(card, iconHtml);
     });
     const singleCards = singles.map((u) => {
       const frac = u.hp / this.state.statsOf(u.owner, u.type).hp;
@@ -573,26 +663,31 @@ export class Hud {
     }
     if (workers.length > 0) {
       const menu = this.input.buildMenu();
-      const buttons = menu.map((type, i) => {
-        const def = BUILDING_DEFS[type];
-        const cost = buildingCost(type, this.state.techsOf(this.state.you));
-        const ok = !have || canAfford(have, cost);
-        return `<button class="act" data-action="build" data-arg="${type}" ${ok ? '' : 'disabled'} title="${esc(def.description)}">
-          <span class="key">${ACTION_KEYS[i]}</span><b>${def.label}</b><span class="costs">${costHtml(cost, have)}</span></button>`;
-      }).join('');
+      const tabs = buildCategoryTabsHtml(this.buildTab, ['all', 'economy', 'military', 'defense', 'technology', 'civilization'], 'build-tab');
+      const buttons = menu
+        .map((type, i) => ({ type, i }))
+        .filter(({ type }) => this.buildTab === 'all' || categorizeBuildBuilding(type) === this.buildTab)
+        .map(({ type, i }) => {
+          const def = BUILDING_DEFS[type];
+          const cost = buildingCost(type, this.state.techsOf(this.state.you));
+          const ok = !have || canAfford(have, cost);
+          const tipHtml = `<div class="tip-title">${esc(def.label)}</div><div class="tip-body">${esc(def.description)}</div>`;
+          return `<button class="act" data-action="build" data-arg="${type}" ${ok ? '' : 'disabled'} data-tip-html="${esc(tipHtml)}" aria-label="${esc(def.description)}">
+            <span class="key">${ACTION_KEYS[i] ?? ''}</span><b>${def.label}</b><span class="costs">${costHtml(cost, have)}</span></button>`;
+        })
+        .join('');
       const era = this.state.eraOf(this.state.you), stage = this.state.stageOf(this.state.you);
       const faction = this.state.faction(this.state.you);
       const next = BUILD_MENU.filter((t) => !menu.includes(t) && (!BUILDING_DEFS[t].faction || BUILDING_DEFS[t].faction === faction)).map((t) => BUILDING_DEFS[t]);
-      // Lo que abre la siguiente etapa de la Edad Media (Plena: fortalezas) o la siguiente era.
       const byStage = next.filter((d) => d.era <= era && !stageReached(d.stage, era, stage));
       const locked = byStage.length
-        ? `<p class="hint">In the ${stageLabel(byStage[0].stage!)}: ${byStage.map((d) => d.label).join(', ')}.</p>`
+        ? `<p class="hint">Unlocks in ${stageLabel(byStage[0].stage!)}: ${byStage.map((d) => d.label).join(', ')}.</p>`
         : next.length
-          ? `<p class="hint">In the ${eraLabel(next[0].era)}: ${next.filter((d) => d.era === next[0].era).map((d) => d.label).join(', ')}.</p>`
+          ? `<p class="hint">Unlocks in ${eraLabel(next[0].era)}: ${next.filter((d) => d.era === next[0].era).map((d) => d.label).join(', ')}.</p>`
           : '';
-      return `${buttons}<button class="act small" data-action="stop" title="Stop">■ Stop</button>${locked}
-        <button class="act small" data-action="delete" title="Delete (Del)">✖ Delete</button>
-        <p class="hint">Right click: resource = gather · enemy = attack · foundation or damaged building = build/repair.</p>`;
+      return `${tabs}${buttons || '<p class="hint">No buildings in this category yet.</p>'}<button class="act small" data-action="stop" data-tip="Stop current action">■ Stop</button>${locked}
+        <button class="act small" data-action="delete" data-tip="Delete selected unit (Del)">✖ Delete</button>
+        <p class="hint">Right click: resource = gather · foundation/damaged = build/repair · enemy = attack.</p>`;
     }
     if (own.length > 0) {
       const soldiers = own.length - workers.length;
@@ -638,23 +733,80 @@ export class Hud {
         Idle troops attack the enemies they see on their own.</p>`;
     }
     if (b) {
-      const def = BUILDING_DEFS[b.type];
+      if (b.id !== this.lastBuildingId) {
+        this.ccTab = 'all';
+        this.lastBuildingId = b.id;
+      }
       if (b.progress < 1)
-        return `<button class="act small" data-action="delete" title="Cancel and get back what was not built yet">✖ Cancel construction</button>
+        return `<button class="act small" data-action="delete" data-tip="Cancel construction and refund remaining cost">✖ Cancel construction</button>
           <p class="hint">Select workers and right click the foundation to help.</p>`;
       const actions = this.input.buildingActions(b);
-      const buttons = actions
-        .map((a, i) =>
-          a.kind === 'train' ? this.trainButton(a.unit, i) : a.kind === 'research' ? this.researchButton(a.tech, i) : this.tradeButton(a.resource, a.buy, i),
-        )
-        .join('');
-      const rally = actions.some((a) => a.kind === 'train') ? '<p class="hint">Right click on the map: rally point (on a resource, new workers go gather it).</p>' : '';
+      const renderAct = (a: (typeof actions)[number], i: number) =>
+        a.kind === 'train' ? this.trainButton(a.unit, i) : a.kind === 'research' ? this.researchButton(a.tech, i) : this.tradeButton(a.resource, a.buy, i);
+      const rally = actions.some((a) => a.kind === 'train') ? '<p class="hint">Right click map: set rally point (on resource: workers gather).</p>' : '';
       const warn = b.needsHouses ? '<p class="warn-text">⚠ Population limit reached: build more houses.</p>' : '';
-      return `${buttons}${b.type !== 'town_center' ? '<button class="act small" data-action="delete">✖ Delete</button>' : ''}${warn}${rally}`;
+
+      if (b.type === 'town_center') {
+        const eco = this.state.economy;
+        const header = buildTownCenterHeaderHtml({
+          faction: this.state.faction(this.state.you),
+          era: this.state.eraOf(this.state.you),
+          stage: this.state.stageOf(this.state.you),
+          pop: eco?.pop ?? 0,
+          popCap: eco?.popCap ?? 0,
+          idleWorkers: eco?.workers.idle ?? 0,
+          ageQueuePct: b.queue?.find((q) => q.tech && isAdvanceTech(q.tech))?.progress ?? null,
+        });
+        const tabs = buildCategoryTabsHtml(this.ccTab, ['all', 'economy', 'technology', 'defense', 'civilization'], 'cc-tab');
+        if (this.ccTab === 'defense') {
+          let ownedTowers = 0;
+          let ownedWalls = 0;
+          let ownedCastles = 0;
+          for (const ob of this.state.buildings.values()) {
+            if (ob.owner !== this.state.you || ob.progress < 1) continue;
+            if (ob.type === 'tower') ownedTowers++;
+            else if (ob.type === 'wall' || ob.type === 'gate') ownedWalls++;
+            else if (ob.type === 'fortress' || ob.type === 'castrum') ownedCastles++;
+          }
+          return `${header}${tabs}${buildDefenseInfoCardHtml({
+            ownedTowers,
+            ownedWalls,
+            ownedCastles,
+            pop: eco?.pop ?? 0,
+            popCap: eco?.popCap ?? 0,
+          })}${warn}`;
+        }
+        if (this.ccTab === 'civilization') {
+          return `${header}${tabs}${buildCivilizationInfoCardHtml({
+            faction: this.state.faction(this.state.you),
+            era: this.state.eraOf(this.state.you),
+            stage: this.state.stageOf(this.state.you),
+          })}${warn}`;
+        }
+        const buttons = actions
+          .map((a, i) => ({ a, i }))
+          .filter(({ a }) => this.ccTab === 'all' || categorizeBuildingAction(a) === this.ccTab)
+          .map(({ a, i }) => renderAct(a, i))
+          .join('');
+        return `${header}${tabs}${buttons || '<p class="hint">All technologies in this category are completed or require advancing further.</p>'}${warn}${rally}`;
+      }
+
+      const buttons = actions.map((a, i) => renderAct(a, i)).join('');
+      return `${buttons}<button class="act small" data-action="delete" data-tip="Delete building (Del)">✖ Delete</button>${warn}${rally}`;
     }
-    return `<p class="hint">Drag to select. <b>H</b>: Town Center (advance age there) · <b>.</b>: idle worker ·
-      <b>WASD</b>/arrows: camera · wheel: zoom · <b>Q E R T</b>…: build / train / research ·
-      <b>Shift+1…9</b>: save a group, <b>1…9</b>: select it (twice: go there) · double click: all of that type.</p>`;
+    this.lastBuildingId = null;
+    return `<p class="hint">Drag to select (soldiers first; Alt includes workers). <b>H</b>: Town Center · <b>.</b>: idle worker · <b>,</b>: idle regiment · <b>Space</b>: jump to alert ·
+      <b>Ctrl+1…9</b>: save group, <b>Shift+1…9</b>: add, <b>1…9</b>: select (×2: center) · <b>Right-drag</b>: draw front.</p>`;
+  }
+
+  private renderIdleArmy(): void {
+    const n = this.input.idleMilitaryCount();
+    const key = String(n);
+    if (key === this.lastIdleArmyKey) return;
+    this.lastIdleArmyKey = key;
+    const btn = el('btn-idle-army');
+    setHtml(btn, `<span class="icon mini">${ICONS.warrior}</span> Idle Army: ${n}`);
+    btn.classList.toggle('alert', n > 0);
   }
 
   private trainButton(type: UnitType, i: number): string {
@@ -664,12 +816,21 @@ export class Hud {
     const name = this.state.labelOf(this.state.you, type);
     const cost = trainCost(type, this.state.techsOf(this.state.you));
     const ok = !have || canAfford(have, cost);
-    const tip = `${name}: ${u.strong}. ${u.weak}.\nGood against: ${goodAgainst(type).join(', ') || '—'}\nWeak against: ${weakAgainst(type).join(', ') || '—'}\nHealth ${st.hp} · Attack ${st.attack.damage} · Speed ${st.speed.toFixed(1)} · ${Math.round(trainTime(type))} s${regimentSize(type) ? `\nOne order = a regiment of ${regimentSize(type)} soldiers (40 % cheaper than one by one). Shift + click: 5 orders.` : ''}`;
+    const reg = regimentSize(type);
+    const tipHtml = `<div class="tip-title">${esc(name)}${reg ? ` <span class="tip-sub">(Regiment ×${reg})</span>` : ''}</div>
+      <div class="tip-body">${esc(u.strong)}. ${esc(u.weak)}.</div>
+      <div class="tip-grid">
+        <span>Good vs</span><b>${esc(goodAgainst(type).join(', ') || '—')}</b>
+        <span>Weak vs</span><b>${esc(weakAgainst(type).join(', ') || '—')}</b>
+        <span>Health / Atk</span><b>${st.hp} HP · ${st.attack.damage} atk</b>
+        <span>Speed / Time</span><b>${st.speed.toFixed(1)} · ${Math.round(trainTime(type))}s</b>
+      </div>${reg ? '<div class="tip-body muted">Shift+click queues 5 orders.</div>' : ''}`;
+    const tipPlain = `${name}: ${u.strong}. ${u.weak}.`;
     const icon = iconOf(type, this.state.faction(this.state.you), this.state.color(this.state.you));
     const portrait = icon.startsWith('<img');
-    return `<button class="act with-icon ${portrait ? 'with-portrait' : ''}" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} title="${esc(tip)}">
+    return `<button class="act with-icon ${portrait ? 'with-portrait' : ''}" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} data-tip-html="${esc(tipHtml)}" aria-label="${esc(tipPlain)}">
       <span class="key">${ACTION_KEYS[i] ?? ''}</span><span class="icon unit" style="color:${this.state.color(this.state.you)}">${icon}</span>
-      <b>${esc(name)}${u.faction ? ' ⚜' : ''}${regimentSize(type) ? ` <span class="squad">×${regimentSize(type)}</span>` : ''}</b><span class="costs">${costHtml(cost, have)}</span></button>`;
+      <b>${esc(name)}${u.faction ? ' ⚜' : ''}${reg ? ` <span class="squad">×${reg}</span>` : ''}</b><span class="costs">${costHtml(cost, have)}</span></button>`;
   }
 
   /** Botón del Mercado: comprar o vender un lote. */
@@ -679,9 +840,9 @@ export class Hud {
     const metal = buy ? price : sellPrice(price);
     const ok = !have || (buy ? have.metal >= price : have[resource] >= MARKET_LOT);
     const tip = buy
-      ? `Buy ${MARKET_LOT} ${RESOURCE_LABELS[resource]} for ${price} metal. Buying makes the price go up.`
-      : `Sell ${MARKET_LOT} ${RESOURCE_LABELS[resource]} for ${metal} metal. Selling makes the price go down.`;
-    return `<button class="act with-icon trade-btn" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} title="${esc(tip)}">
+      ? `Buy ${MARKET_LOT} ${RESOURCE_LABELS[resource]} for ${price} metal. Buying increases market price.`
+      : `Sell ${MARKET_LOT} ${RESOURCE_LABELS[resource]} for ${metal} metal. Selling lowers market price.`;
+    return `<button class="act with-icon trade-btn" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} data-tip="${esc(tip)}" aria-label="${esc(tip)}">
       <span class="key">${ACTION_KEYS[i] ?? ''}</span><span class="icon unit">${ICONS[resource]}</span>
       <b>${buy ? 'Buy' : 'Sell'} ${MARKET_LOT} ${RESOURCE_LABELS[resource]}</b>
       <span class="costs"><span class="cost ${buy && have && have.metal < price ? 'short' : ''}"><span class="icon mini">${ICONS.metal}</span>${buy ? '−' : '+'}${metal}</span></span></button>`;
@@ -692,9 +853,11 @@ export class Hud {
     const t = TECH_DEFS[tech];
     const missing = t.requires && !this.input.hasFinished(t.requires) ? BUILDING_DEFS[t.requires].label : '';
     const ok = !missing && (!have || canAfford(have, t.cost));
-    const tip = `${t.label}: ${t.description}\n${t.time} s${missing ? `\nYou need a finished ${missing}.` : ''}`;
+    const tipHtml = `<div class="tip-title">${esc(t.label)} <span class="tip-sub">(${t.time}s)</span></div>
+      <div class="tip-body">${esc(t.description)}</div>${missing ? `<div class="tip-body down">Requires completed ${esc(missing)}.</div>` : ''}`;
+    const tipPlain = `${t.label}: ${t.description} (${t.time}s)`;
     const kind = isAdvanceTech(tech) ? 'era-btn' : t.unitMods ? 'upgrade-btn' : 'tech-btn';
-    return `<button class="act with-icon ${kind}" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} title="${esc(tip)}">
+    return `<button class="act with-icon ${kind}" data-action="act" data-arg="${i}" ${ok ? '' : 'disabled'} data-tip-html="${esc(tipHtml)}" aria-label="${esc(tipPlain)}">
       <span class="key">${ACTION_KEYS[i] ?? ''}</span><span class="icon unit" style="color:${this.state.color(this.state.you)}">${techIcon(tech)}</span>${t.unitMods ? '<span class="up-badge">⬆</span>' : ''}
       <b>${t.label}</b><span class="costs">${missing ? `<span class="cost short">Needs: ${esc(missing)}</span>` : costHtml(t.cost, have)}</span></button>`;
   }
@@ -720,6 +883,9 @@ export class Hud {
       this.notices.push({ text, until: now + NOTICE_MS });
     }
     this.notices = this.notices.filter((n) => n.until > now).slice(-4);
+    const key = this.notices.map((n) => n.text).join('\0');
+    if (key === this.lastNoticesKey) return;
+    this.lastNoticesKey = key;
     setHtml(el('notices'), this.notices.map((n) => `<div class="notice">${esc(n.text)}</div>`).join(''));
   }
 }

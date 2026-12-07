@@ -146,8 +146,10 @@
           <div id="faction"></div>
           <button id="btn-home" title="Town Center (H): train workers and advance the age">⌂ Town Center</button>
           <button id="btn-idle" title="Next idle worker (.)"></button>
+          <button id="btn-idle-army" title="Next idle regiment (,) · Shift+, selects all idle troops"></button>
           <button id="btn-guide" title="Your units: what they do, what beats them, how they upgrade">📖 Army</button>
           <button id="btn-diplo">🤝 Diplomacy</button>
+          <button id="btn-settings" type="button" title="Graphics & accessibility settings" aria-expanded="false">⚙</button>
           <div id="players"></div>
         </div>
       </header>
@@ -157,6 +159,8 @@
       <div id="war-panel" class="hidden"></div>
       <aside id="march-menu" class="panel hidden"></aside>
       <div id="notices"></div>
+      <div id="combat-alerts" class="combat-alerts" aria-live="polite"></div>
+      <aside id="quick-guide" class="quick-guide hidden" aria-label="Quick start guide"></aside>
       <aside id="diplo-panel" class="panel hidden"></aside>
       <aside id="guide-panel" class="panel hidden"></aside>
       <div id="chat-log"></div>
@@ -170,6 +174,9 @@
         <div id="actions"></div>
         <canvas id="minimap"></canvas>
       </footer>
+      <div id="settings-panel" class="settings-panel hidden" role="dialog" aria-label="Graphics and accessibility settings"></div>
+      <div id="debug-panel" class="debug-panel hidden" role="region" aria-label="Performance debug overlay"></div>
+      <div id="ui-tooltip" class="ui-tooltip hidden" role="tooltip"></div>
     </section>
 
     <!-- Screen overlays (connection, pause, end of game) -->

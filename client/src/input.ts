@@ -5,7 +5,7 @@
 //                  construir/reparar, o punto de reunión (con un edificio elegido)
 //   rueda = zoom · botón central = desplazar · WASD/flechas = cámara
 //   H = Centro Urbano · . = trabajador inactivo · Esc = cancelar · Supr = eliminar
-//   Q E R T F G Z X C V B N M = construir (con trabajadores) o entrenar/investigar (con un edificio)
+//   Q E R T F G Z X C V B N Y U I O P = construir / entrenar / investigar (M silencia el sonido)
 //   Muralla: clic y arrastrar dibuja una muralla larga con una sola orden
 
 import {
@@ -25,11 +25,13 @@ import {
   MEDIEVAL_ERA,
   stageReached,
   TRADE_RESOURCES, shieldBearer } from '../../shared/data.ts';
-import type { BuildingView, Formation } from '../../shared/protocol.ts';
+import type { BuildingView, Formation, UnitView } from '../../shared/protocol.ts';
 import { hasTech } from '../../shared/stats.ts';
 import { dragFacing, formationLayout, rankOf } from '../../shared/formation.ts';
 import { wallLine } from '../../shared/wall.ts';
 import type { Net } from './net.ts';
+import type { GuideStepId } from './onboarding.ts';
+import { OrderTracker } from './orders.ts';
 import type { Ghost, Marker, SceneSelection } from './render.ts';
 import { buildingTop, UNIT_LOOK, unitTop } from './sprites.ts';
 import type { ClientState } from './state.ts';
@@ -40,8 +42,8 @@ export type Picked = { kind: 'unit' | 'building' | 'node'; id: number } | null;
 const DRAG_THRESHOLD = 5; // px antes de considerar que es un arrastre
 const KEY_PAN_SPEED = 900; // px de pantalla por segundo
 const DOUBLE_CLICK_MS = 350;
-/** Teclas de la cuadrícula de acciones (sin W/A/S/D, que mueven la cámara). */
-export const ACTION_KEYS = ['Q', 'E', 'R', 'T', 'F', 'G', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Y', 'U', 'I', 'O', 'P'] as const;
+/** Teclas de la cuadrícula de acciones (sin W/A/S/D que mueven la cámara ni M de sonido). */
+export const ACTION_KEYS = ['Q', 'E', 'R', 'T', 'F', 'G', 'Z', 'X', 'C', 'V', 'B', 'N', 'Y', 'U', 'I', 'O', 'P'] as const;
 
 /** Categorías para seleccionar de a muchos (barra del ejército). */
 export const ARMY_GROUPS = {
@@ -108,17 +110,21 @@ export function pick(state: ClientState, cam: Camera, sx: number, sy: number, no
 export class Input {
   readonly sel: SceneSelection = { units: new Set(), building: null, node: null };
   readonly markers: Marker[] = [];
+  readonly orders = new OrderTracker();
   /** Rectángulo de selección en pantalla mientras se arrastra. */
   dragBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Edificio que se está por colocar. */
   ghost: Ghost | null = null;
   onSelectionChange: () => void = () => {};
+  onJumpAlert: () => void = () => {};
+  onUserAction: (step: GuideStepId) => void = () => {};
 
   private keys = new Set<string>();
   private leftDown: { x: number; y: number } | null = null;
   private panFrom: { x: number; y: number } | null = null;
   private lastClick = { time: 0, id: 0 };
   private idleCursor = 0;
+  private idleArmyCursor = 0;
   private mouse = { x: 0, y: 0 };
   /** Casilla donde empezó a arrastrarse una muralla. */
   private wallStart: { tx: number; ty: number } | null = null;
@@ -132,9 +138,18 @@ export class Input {
   /** Clic derecho apretado (para saber si es un clic o un arrastre de formación). */
   private rightDown: { x: number; y: number } | null = null;
   /** Frente que se está dibujando con el clic derecho (Total War): extremos, hacia dónde mira y puestos. */
-  frontDrag: { a: { x: number; y: number }; b: { x: number; y: number }; face: { x: number; y: number }; spots: { x: number; y: number }[] } | null = null;
-  /** Grupos guardados con Shift + número (1 a 9). */
+  frontDrag: {
+    a: { x: number; y: number };
+    b: { x: number; y: number };
+    face: { x: number; y: number };
+    formation: Formation;
+    mode: 'move' | 'amove';
+    running: boolean;
+    spots: { x: number; y: number; rank: number }[];
+  } | null = null;
+  /** Control groups saved via Ctrl+1..9 or appended via Shift+1..9. */
   readonly groups = new Map<number, number[]>();
+  private readonly unitToGroup = new Map<number, number>();
   private lastGroupKey = { n: 0, time: 0 };
 
   constructor(
@@ -150,6 +165,31 @@ export class Input {
     window.addEventListener('keydown', (e) => this.onKeyDown(e));
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** Limpia selección, grupos y previsualizaciones al empezar una nueva partida. */
+  reset(): void {
+    this.sel.units.clear();
+    this.sel.building = null;
+    this.sel.node = null;
+    this.markers.length = 0;
+    this.orders.clearAll();
+    this.groups.clear();
+    this.unitToGroup.clear();
+    this.dragBox = null;
+    this.ghost = null;
+    this.leftDown = null;
+    this.rightDown = null;
+    this.panFrom = null;
+    this.frontDrag = null;
+    this.wallStart = null;
+    this.wallDragging = false;
+    this.attackMove = false;
+    this.lastClick = { time: 0, id: 0 };
+    this.lastGroupKey = { n: 0, time: 0 };
+    this.idleCursor = 0;
+    this.idleArmyCursor = 0;
+    this.onSelectionChange();
   }
 
   /** Llamar cada fotograma: cámara con teclado y posición de la previsualización. */
@@ -188,10 +228,51 @@ export class Input {
     if (p?.kind === 'unit') {
       this.sel.units.add(p.id);
       this.expandRegiments();
+      if (this.state.units.get(p.id)?.v.owner === this.state.you) this.onUserAction('select');
     } else if (p?.kind === 'building') this.sel.building = p.id;
     else if (p?.kind === 'node') this.sel.node = p.id;
     this.ghost = null;
     this.onSelectionChange();
+  }
+
+  /** Toggles the unit's full regiment in/out of the active selection (used by Shift+click on regiment cards). */
+  toggleUnitSelection(id: number): void {
+    const cu = this.state.units.get(id);
+    if (!cu || cu.v.owner !== this.state.you) return;
+    const rg = cu.v.rg;
+    const ids = rg
+      ? [...this.state.units.values()].filter((u) => u.v.owner === this.state.you && u.v.rg === rg).map((u) => u.v.id)
+      : [id];
+    const allIn = ids.every((uid) => this.sel.units.has(uid));
+    if (allIn) for (const uid of ids) this.sel.units.delete(uid);
+    else for (const uid of ids) this.sel.units.add(uid);
+    this.sel.building = null;
+    this.sel.node = null;
+    this.ghost = null;
+    this.onSelectionChange();
+  }
+
+  /** Centers camera on a unit (or its regiment centroid). */
+  centerOnUnit(id: number): void {
+    const cu = this.state.units.get(id);
+    if (!cu) return;
+    if (cu.v.rg) {
+      let xs = 0;
+      let ys = 0;
+      let n = 0;
+      for (const u of this.state.units.values()) {
+        if (u.v.owner === cu.v.owner && u.v.rg === cu.v.rg) {
+          xs += u.v.x;
+          ys += u.v.y;
+          n++;
+        }
+      }
+      if (n > 0) {
+        this.cam.centerOn(xs / n, ys / n);
+        return;
+      }
+    }
+    this.cam.centerOn(cu.v.x, cu.v.y);
   }
 
   /** Quita de la selección lo que ya no existe (recurso agotado, unidad muerta…). */
@@ -202,6 +283,16 @@ export class Input {
         this.sel.units.delete(id);
         changed = true;
       }
+    let groupChanged = false;
+    for (const [n, ids] of this.groups) {
+      const alive = ids.filter((id) => this.state.units.has(id));
+      if (alive.length !== ids.length) {
+        groupChanged = true;
+        if (alive.length === 0) this.groups.delete(n);
+        else this.groups.set(n, alive);
+      }
+    }
+    if (groupChanged) this.rebuildGroupIndex();
     if (this.sel.node !== null && !this.state.nodes.has(this.sel.node)) {
       this.sel.node = null;
       changed = true;
@@ -211,14 +302,17 @@ export class Input {
       changed = true;
     }
     if (this.ghost && this.ownWorkersSelected().length === 0) this.ghost = null;
-    if (changed) this.onSelectionChange();
+    if (changed || groupChanged) this.onSelectionChange();
   }
 
   // ---------- Acciones (botones y teclas) ----------
 
   stopSelected(): void {
     const ids = this.ownSelected();
-    if (ids.length > 0) this.net.command({ kind: 'stop', unitIds: ids });
+    if (ids.length > 0) {
+      this.net.command({ kind: 'stop', unitIds: ids });
+      this.orders.clearUnits(ids);
+    }
   }
 
   deleteSelected(): void {
@@ -332,6 +426,52 @@ export class Input {
     const u = idle[this.idleCursor++ % idle.length];
     this.selectOnly({ kind: 'unit', id: u.v.id });
     this.cam.centerOn(u.v.x, u.v.y);
+    this.onUserAction('idle');
+  }
+
+  /** Groups own idle non-routing combat troops by regiment ID (or negative unit ID for solos). */
+  idleMilitaryGroups(): UnitView[][] {
+    const map = new Map<number, UnitView[]>();
+    for (const cu of this.state.units.values()) {
+      const v = cu.v;
+      if (v.owner !== this.state.you || v.type === 'worker' || v.state !== 'idle' || v.rout) continue;
+      const key = v.rg ? v.rg : -v.id;
+      let bucket = map.get(key);
+      if (!bucket) {
+        bucket = [];
+        map.set(key, bucket);
+      }
+      bucket.push(v);
+    }
+    return [...map.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+  }
+
+  idleMilitaryCount(): number {
+    return this.idleMilitaryGroups().length;
+  }
+
+  /** Cycles through idle combat regiments (or selects all idle combat units when `selectAll` is true). */
+  nextIdleMilitary(selectAll = false): void {
+    const groups = this.idleMilitaryGroups();
+    if (groups.length === 0) return;
+    this.sel.units.clear();
+    this.sel.building = null;
+    this.sel.node = null;
+    this.ghost = null;
+
+    let focus: UnitView[];
+    if (selectAll) {
+      for (const grp of groups) for (const u of grp) this.sel.units.add(u.id);
+      focus = groups[0];
+    } else {
+      focus = groups[this.idleArmyCursor++ % groups.length];
+      for (const u of focus) this.sel.units.add(u.id);
+    }
+    const cx = focus.reduce((s, u) => s + u.x, 0) / focus.length;
+    const cy = focus.reduce((s, u) => s + u.y, 0) / focus.length;
+    this.cam.centerOn(cx, cy);
+    this.onUserAction('idle');
+    this.onSelectionChange();
   }
 
   goHome(): void {
@@ -340,6 +480,7 @@ export class Input {
     const s = BUILDING_DEFS[tc.type].size;
     this.selectOnly({ kind: 'building', id: tc.id });
     this.cam.centerOn(tc.tx + s / 2, tc.ty + s / 2);
+    this.onUserAction('home');
   }
 
   /** Orden contextual en un punto del mundo (clic derecho en el mapa o minimapa). */
@@ -347,7 +488,7 @@ export class Input {
     const now = performance.now();
     const ids = this.ownSelected();
     const workers = this.ownWorkersSelected();
-    const mark = (mx: number, my: number, color: string) => this.markers.push({ x: mx, y: my, color, t0: now });
+    const mark = (mx: number, my: number, color: string, kind?: Marker['kind']) => this.markers.push({ x: mx, y: my, color, t0: now, kind });
 
     // Solo un edificio propio elegido: clic derecho = punto de reunión.
     if (ids.length === 0) {
@@ -358,20 +499,24 @@ export class Input {
         const n = target?.kind === 'node' ? this.state.nodes.get(target.id) : undefined;
         const rx = n ? n.tx + 0.5 : x, ry = n ? n.ty + 0.5 : y;
         this.net.command({ kind: 'rally', buildingId: b.id, x: rx, y: ry });
-        mark(rx, ry, '#ffffff');
+        mark(rx, ry, '#ffffff', 'rally');
       }
       return;
     }
     // Respuesta inmediata: giran hacia donde se hizo clic (el servidor confirma enseguida).
     this.state.aimAt(ids, x, y, now);
     const extra = this.orderFlags();
+    const queued = !!extra.queue;
+    const amove = !!extra.amove;
 
     if (target?.kind === 'unit' || target?.kind === 'building') {
       const owner =
         target.kind === 'unit' ? this.state.units.get(target.id)?.v.owner : this.state.buildings.get(target.id)?.owner;
       if (owner !== undefined && owner !== this.state.you && this.state.relation(this.state.you, owner) === 'war') {
         this.net.command({ kind: 'attack', unitIds: ids, targetId: target.id });
-        mark(x, y, '#ff5252');
+        this.orders.setOrder(ids, { kind: 'attack', x, y, targetId: target.id, issuedAt: now }, queued);
+        mark(x, y, '#ff5252', 'attack');
+        this.onUserAction('move');
         return;
       }
       if (target.kind === 'building' && workers.length > 0) {
@@ -380,12 +525,16 @@ export class Input {
         const damaged = b.hp < this.state.maxHpOf(b);
         if (b.progress < 1 || damaged) {
           this.net.command({ kind: 'construct', unitIds: workers, targetId: b.id });
-          mark(b.tx + s / 2, b.ty + s / 2, '#5ab0ff');
+          this.orders.setOrder(workers, { kind: 'build', x: b.tx + s / 2, y: b.ty + s / 2, targetId: b.id, issuedAt: now }, queued);
+          mark(b.tx + s / 2, b.ty + s / 2, '#5ab0ff', 'build');
+          this.onUserAction('move');
           return;
         }
         if (BUILDING_DEFS[b.type].field) {
           this.net.command({ kind: 'gather', unitIds: workers, targetId: b.id });
-          mark(b.tx + s / 2, b.ty + s / 2, '#ffe27a');
+          this.orders.setOrder(workers, { kind: 'gather', x: b.tx + s / 2, y: b.ty + s / 2, targetId: b.id, issuedAt: now }, queued);
+          mark(b.tx + s / 2, b.ty + s / 2, '#ffe27a', 'gather');
+          this.onUserAction('move');
           return;
         }
       }
@@ -393,7 +542,9 @@ export class Input {
     if (target?.kind === 'node' && workers.length > 0) {
       const n = this.state.nodes.get(target.id)!;
       this.net.command({ kind: 'gather', unitIds: workers, targetId: target.id });
-      mark(n.tx + 0.5, n.ty + 0.5, '#ffe27a');
+      this.orders.setOrder(workers, { kind: 'gather', x: n.tx + 0.5, y: n.ty + 0.5, targetId: target.id, issuedAt: now }, queued);
+      mark(n.tx + 0.5, n.ty + 0.5, '#ffe27a', 'gather');
+      this.onUserAction('move');
       return;
     }
     // Muralla propia o aliada: los soldados de a pie suben y se reparten por ella.
@@ -401,7 +552,9 @@ export class Input {
       const b = this.state.buildings.get(target.id);
       if (b && (b.type === 'wall' || b.type === 'gate') && this.state.relation(this.state.you, b.owner) === 'ally' && workers.length === 0) {
         this.net.command({ kind: 'move', unitIds: ids, x: b.tx + 0.5, y: b.ty + 0.5 });
-        mark(b.tx + 0.5, b.ty + 0.5, '#7dff8a');
+        this.orders.setOrder(ids, { kind: 'move', x: b.tx + 0.5, y: b.ty + 0.5, issuedAt: now }, queued);
+        mark(b.tx + 0.5, b.ty + 0.5, '#7dff8a', 'move');
+        this.onUserAction('move');
         return;
       }
     }
@@ -409,7 +562,9 @@ export class Input {
     const soldiers = ids.filter((id) => this.state.units.get(id)?.v.type !== 'worker').length;
     const formation = soldiers >= 2 ? this.formation : 'loose';
     this.net.command({ kind: 'move', unitIds: ids, x, y, formation, ...(this.runNow() ? {} : { walk: true }), ...extra });
-    mark(x, y, extra.amove ? '#ff9f43' : extra.queue ? '#b8f5c0' : '#7dff8a');
+    this.orders.setOrder(ids, { kind: amove ? 'amove' : 'move', x, y, issuedAt: now }, queued);
+    mark(x, y, amove ? '#ff9f43' : queued ? '#b8f5c0' : '#7dff8a', amove ? 'amove' : 'move');
+    this.onUserAction('move');
   }
 
   /** Atacar-moviendo (Ctrl, o el botón ⚔ de la barra) y cola de órdenes (Shift). El botón se usa una vez. */
@@ -486,7 +641,12 @@ export class Input {
     }
     const width = Math.hypot(b.x - a.x, b.y - a.y);
     const layout = formationLayout(counts, (a.x + b.x) / 2, (a.y + b.y) / 2, face.x, face.y, formation, width);
-    this.frontDrag = { a, b, face, spots: [...layout.values()].flat() };
+    const spots: { x: number; y: number; rank: number }[] = [];
+    for (const [rank, pts] of layout) {
+      for (const pt of pts) spots.push({ x: pt.x, y: pt.y, rank });
+    }
+    const mode = this.attackMove || this.keys.has('ControlLeft') || this.keys.has('ControlRight') ? 'amove' : 'move';
+    this.frontDrag = { a, b, face, formation, mode, running: this.pace === 'run', spots };
   }
 
   /** Suelta el arrastre: todos van a sus puestos y al llegar miran al frente. */
@@ -495,22 +655,55 @@ export class Input {
     this.frontDrag = null;
     const ids = this.ownSelected();
     const x = (f.a.x + f.b.x) / 2, y = (f.a.y + f.b.y) / 2;
+    const extra = this.orderFlags();
+    const queued = !!extra.queue;
     this.net.command({
       kind: 'move',
       unitIds: ids,
       x,
       y,
-      formation: this.frontFormation(),
+      formation: f.formation,
       front: { fx: f.face.x, fy: f.face.y, width: Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) },
       ...(this.runNow() ? {} : { walk: true }),
-      ...this.orderFlags(),
+      ...extra,
     });
     const now = performance.now();
     this.state.aimAt(ids, x, y, now);
-    for (const s of f.spots) this.markers.push({ x: s.x, y: s.y, color: '#7dff8a', t0: now });
+    this.orders.setOrder(ids, { kind: 'front', x, y, face: f.face, issuedAt: now, spots: f.spots }, queued);
+    for (const s of f.spots) this.markers.push({ x: s.x, y: s.y, color: extra.amove ? '#ff9f43' : '#7dff8a', t0: now, kind: 'front' });
+    this.onUserAction('move');
   }
 
   // ---------- Grupos ----------
+
+  private rebuildGroupIndex(): void {
+    this.unitToGroup.clear();
+    const nums = [...this.groups.keys()].sort((a, b) => a - b);
+    for (const n of nums) {
+      for (const id of this.groups.get(n) ?? []) {
+        if (!this.unitToGroup.has(id)) this.unitToGroup.set(id, n);
+      }
+    }
+  }
+
+  private expandIdsWithRegiments(ids: readonly number[]): number[] {
+    const out = new Set<number>(ids);
+    const regs = new Set<number>();
+    for (const id of ids) {
+      const v = this.state.units.get(id)?.v;
+      if (v && v.owner === this.state.you && v.rg) regs.add(v.rg);
+    }
+    if (regs.size > 0) {
+      for (const cu of this.state.units.values()) {
+        if (cu.v.owner === this.state.you && cu.v.rg && regs.has(cu.v.rg)) out.add(cu.v.id);
+      }
+    }
+    return [...out];
+  }
+
+  groupOfUnit(id: number): number | null {
+    return this.unitToGroup.get(id) ?? null;
+  }
 
   /** Todas las unidades propias de una categoría (en todo el mapa). Shift: se suman a la selección. */
   selectArmy(group: ArmyGroup | 'all', additive = false): void {
@@ -521,6 +714,7 @@ export class Input {
     this.ghost = null;
     for (const cu of this.state.units.values())
       if (cu.v.owner === this.state.you && cats.includes(UNIT_DEFS[cu.v.type].category)) this.sel.units.add(cu.v.id);
+    if (this.sel.units.size > 0) this.onUserAction('select');
     this.onSelectionChange();
   }
 
@@ -530,21 +724,41 @@ export class Input {
     this.onSelectionChange();
   }
 
-  /** Guarda la selección propia en el grupo n (1 a 9). */
+  /** Overwrites control group `n` (1..9) with the currently selected own units/regiments (`Ctrl + 1..9`). */
   saveGroup(n: number): void {
-    const ids = this.ownSelected();
+    const ids = this.expandIdsWithRegiments(this.ownSelected());
     if (ids.length === 0) this.groups.delete(n);
     else this.groups.set(n, ids);
+    this.rebuildGroupIndex();
+    if (ids.length > 0) this.onUserAction('group');
     this.onSelectionChange();
   }
 
-  /** Selecciona el grupo n; si se pide dos veces seguidas, la cámara va hacia él. */
-  recallGroup(n: number, now = performance.now()): void {
+  /** Appends currently selected own units/regiments into existing control group `n` (`Shift + 1..9`). */
+  addToGroup(n: number): void {
+    const cur = (this.groups.get(n) ?? []).filter((id) => this.state.units.has(id));
+    const merged = new Set<number>(cur);
+    for (const id of this.expandIdsWithRegiments(this.ownSelected())) merged.add(id);
+    if (merged.size === 0) this.groups.delete(n);
+    else this.groups.set(n, [...merged]);
+    this.rebuildGroupIndex();
+    if (merged.size > 0) this.onUserAction('group');
+    this.onSelectionChange();
+  }
+
+  /** Selects group `n` (double-tap centers camera; `additive` preserves existing selection). */
+  recallGroup(n: number, now = performance.now(), additive = false): void {
     const ids = (this.groups.get(n) ?? []).filter((id) => this.state.units.has(id));
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      this.groups.delete(n);
+      this.rebuildGroupIndex();
+      return;
+    }
     this.groups.set(n, ids);
-    this.sel.units.clear();
+    this.rebuildGroupIndex();
+    if (!additive) this.sel.units.clear();
     for (const id of ids) this.sel.units.add(id);
+    this.expandRegiments();
     this.sel.building = null;
     this.sel.node = null;
     this.ghost = null;
@@ -553,6 +767,7 @@ export class Input {
       this.cam.centerOn(us.reduce((s, u) => s + u.x, 0) / us.length, us.reduce((s, u) => s + u.y, 0) / us.length);
     }
     this.lastGroupKey = { n, time: now };
+    this.onUserAction('select');
     this.onSelectionChange();
   }
 
@@ -617,7 +832,7 @@ export class Input {
     const workers = this.ownWorkersSelected();
     this.net.command({ kind: 'build', unitIds: workers, building: g.type, tx: g.tx, ty: g.ty });
     const s = BUILDING_DEFS[g.type].size;
-    this.markers.push({ x: g.tx + s / 2, y: g.ty + s / 2, color: '#5ab0ff', t0: performance.now() });
+    this.markers.push({ x: g.tx + s / 2, y: g.ty + s / 2, color: '#5ab0ff', t0: performance.now(), kind: 'build' });
     if (!keepPlacing) this.ghost = null;
   }
 
@@ -675,7 +890,7 @@ export class Input {
     if (workers.length > 0 && g.line?.some((t) => t.ok)) {
       this.net.command({ kind: 'wall', unitIds: workers, x0: start.tx, y0: start.ty, x1: g.tx, y1: g.ty });
       const now = performance.now();
-      for (const t of g.line) if (t.ok) this.markers.push({ x: t.x + 0.5, y: t.y + 0.5, color: '#5ab0ff', t0: now });
+      for (const t of g.line) if (t.ok) this.markers.push({ x: t.x + 0.5, y: t.y + 0.5, color: '#5ab0ff', t0: now, kind: 'build' });
     }
     g.line = undefined;
     if (!keepPlacing) this.ghost = null;
@@ -705,26 +920,31 @@ export class Input {
     if (e.button !== 0 || !this.leftDown) return;
     const p = this.local(e);
     const now = performance.now();
-    if (this.dragBox) this.boxSelect(this.dragBox, e.shiftKey, now);
-    else this.clickSelect(p.x, p.y, e.shiftKey, now);
+    if (this.dragBox) this.boxSelect(this.dragBox, e.shiftKey, now, e.altKey);
+    else this.clickSelect(p.x, p.y, e.shiftKey, now, e.ctrlKey || e.metaKey);
     this.dragBox = null;
     this.leftDown = null;
   }
 
-  private clickSelect(sx: number, sy: number, additive: boolean, now: number): void {
+  private clickSelect(sx: number, sy: number, additive: boolean, now: number, selectTypeOnscreen = false): void {
     const target = pick(this.state, this.cam, sx, sy, now);
     const isDouble = target?.kind === 'unit' && this.lastClick.id === target.id && now - this.lastClick.time < DOUBLE_CLICK_MS;
     this.lastClick = { time: now, id: target?.id ?? 0 };
 
-    if (isDouble) {
-      // Doble clic: todas las unidades propias del mismo tipo que se ven en pantalla.
-      const type = this.state.units.get(target!.id)!.v.type;
-      this.sel.units.clear();
+    if ((isDouble || selectTypeOnscreen) && target?.kind === 'unit' && this.state.units.get(target.id)?.v.owner === this.state.you) {
+      // Double-click or Ctrl+click selects all visible own units of that type.
+      const type = this.state.units.get(target.id)!.v.type;
+      if (!additive) this.sel.units.clear();
+      this.sel.building = null;
+      this.sel.node = null;
+      this.ghost = null;
       for (const cu of this.state.units.values()) {
         if (cu.v.owner !== this.state.you || cu.v.type !== type) continue;
         const s = this.cam.worldToScreen(cu.v.x, cu.v.y);
         if (s.sx >= 0 && s.sy >= 0 && s.sx <= this.cam.width && s.sy <= this.cam.height) this.sel.units.add(cu.v.id);
       }
+      this.expandRegiments();
+      this.onUserAction('select');
       this.onSelectionChange();
       return;
     }
@@ -736,27 +956,41 @@ export class Input {
       else for (const id of ids) this.sel.units.add(id);
       this.sel.building = null;
       this.sel.node = null;
+      if (this.sel.units.size > 0) this.onUserAction('select');
       this.onSelectionChange();
       return;
     }
     this.selectOnly(target);
   }
 
-  private boxSelect(box: { x0: number; y0: number; x1: number; y1: number }, additive: boolean, now: number): void {
+  private boxSelect(box: { x0: number; y0: number; x1: number; y1: number }, additive: boolean, now: number, includeWorkersWithSoldiers = false): void {
     const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1);
     const y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
     if (!additive) this.sel.units.clear();
     this.sel.building = null;
     this.sel.node = null;
+    const soldiers: number[] = [];
+    const workers: number[] = [];
     for (const cu of this.state.units.values()) {
       if (cu.v.owner !== this.state.you) continue;
       const p = this.state.unitPos(cu, now);
       const s = this.cam.worldToScreen(p.x, p.y);
       // Se usa el centro del cuerpo, no los pies.
       const cy = s.sy - 10 * this.cam.zoom;
-      if (s.sx >= x0 && s.sx <= x1 && cy >= y0 && cy <= y1) this.sel.units.add(cu.v.id);
+      if (s.sx >= x0 && s.sx <= x1 && cy >= y0 && cy <= y1) {
+        if (cu.v.type === 'worker') workers.push(cu.v.id);
+        else soldiers.push(cu.v.id);
+      }
+    }
+    // Military-first box selection: keep combat troops ahead of stray workers unless Alt is held.
+    if (soldiers.length > 0 && !includeWorkersWithSoldiers) {
+      for (const id of soldiers) this.sel.units.add(id);
+    } else {
+      for (const id of soldiers) this.sel.units.add(id);
+      for (const id of workers) this.sel.units.add(id);
     }
     this.expandRegiments();
+    if (this.sel.units.size > 0) this.onUserAction('select');
     this.onSelectionChange();
   }
 
@@ -767,7 +1001,13 @@ export class Input {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (
+      (typeof HTMLInputElement !== 'undefined' && e.target instanceof HTMLInputElement) ||
+      (typeof HTMLTextAreaElement !== 'undefined' && e.target instanceof HTMLTextAreaElement) ||
+      (typeof HTMLSelectElement !== 'undefined' && e.target instanceof HTMLSelectElement)
+    ) {
+      return;
+    }
     this.keys.add(e.code);
     if (e.repeat) return;
     switch (e.code) {
@@ -785,16 +1025,27 @@ export class Input {
       case 'NumpadDecimal':
         this.nextIdleWorker();
         return;
+      case 'Comma':
+        this.nextIdleMilitary(e.shiftKey);
+        return;
+      case 'Space':
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          this.onJumpAlert();
+        }
+        return;
       case 'Delete':
         this.deleteSelected();
         return;
     }
-    // Grupos: Shift (o Ctrl) + número guarda; el número solo, selecciona (dos veces: ir allí).
+    // Control groups: Ctrl+1..9 saves (overwrite), Shift+1..9 appends, 1..9 recalls (double-tap centers camera).
     const digit = /^Digit([1-9])$/.exec(e.code);
     if (digit) {
       e.preventDefault();
-      if (e.shiftKey || e.ctrlKey || e.metaKey) this.saveGroup(Number(digit[1]));
-      else this.recallGroup(Number(digit[1]));
+      const num = Number(digit[1]);
+      if (e.ctrlKey || e.metaKey) this.saveGroup(num);
+      else if (e.shiftKey) this.addToGroup(num);
+      else this.recallGroup(num, performance.now(), e.altKey);
       return;
     }
     // R: caminar / correr.

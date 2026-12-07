@@ -2,15 +2,29 @@
 
 import { BUILDING_DEFS } from '../../shared/data.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
+import { resetMatchArtState } from './art.ts';
+import { CombatAlertTracker } from './alerts.ts';
 import { ChatBox, DiploPanel } from './diplomacy.ts';
+import { DebugPanel, readJsHeapMb } from './debugPanel.ts';
+import {
+  AutoQualityController,
+  loadGraphicsPrefs,
+  resolveQualityConfig,
+  saveGraphicsPrefs,
+  type GraphicsPreferences,
+  type QualityConfig,
+} from './graphics.ts';
 import { WarPanel } from './war.ts';
 import { GuidePanel } from './guide.ts';
 import { Hud, iconOf } from './hud.ts';
 import { Input } from './input.ts';
 import { Minimap } from './minimap.ts';
 import type { Net } from './net.ts';
+import { OnboardingGuide } from './onboarding.ts';
 import { Renderer } from './render.ts';
+import { SettingsPanel, applyDomAccessibilityPrefs } from './settingsPanel.ts';
 import { ClientState } from './state.ts';
+import { attachTooltipRoot } from './tooltip.ts';
 import { Camera, renderDpr } from './view.ts';
 import { PerfMeter, perfVerdict } from './perf.ts';
 import { Sound } from './sound.ts';
@@ -41,9 +55,21 @@ export class GameView {
   readonly perf = new PerfMeter();
   /** Sonido de batalla (M = silencio). */
   readonly sound = new Sound();
+  private prefs: GraphicsPreferences = loadGraphicsPrefs();
+  private readonly autoQuality = new AutoQualityController('medium');
+  private activeQuality: QualityConfig;
+  private readonly settingsPanel: SettingsPanel;
+  private readonly debugPanel = new DebugPanel();
+  readonly alerts = new CombatAlertTracker();
+  readonly onboarding = new OnboardingGuide();
+  private readonly groupLookup = (id: number) => this.input.groupOfUnit(id);
+  private lastAlertsKey = '';
+  private lastGuideKey = '';
   active = false;
 
   constructor(private readonly net: Net) {
+    this.activeQuality = resolveQualityConfig(this.prefs.quality, this.autoQuality.current);
+    applyDomAccessibilityPrefs(this.prefs);
     this.input = new Input(this.canvas, this.cam, this.state, net);
     this.hud = new Hud(this.state, this.input);
     this.minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElement, this.cam, this.state, this.renderer, this.input);
@@ -52,18 +78,99 @@ export class GameView {
     this.chat = new ChatBox(this.state, net);
     this.war = new WarPanel(this.state, this.input, this.cam, net);
     this.hud.onMarch = () => this.war.toggleMenu();
-    this.input.onSelectionChange = () => this.hud.update();
+    this.input.onSelectionChange = () => {
+      this.hud.bumpSelection();
+      this.hud.update();
+    };
+    this.input.onUserAction = (step) => {
+      if (this.onboarding.complete(step)) this.renderQuickGuide();
+    };
+    this.input.onJumpAlert = () => {
+      const a = this.alerts.latestAlert(performance.now());
+      if (a) {
+        this.cam.centerOn(a.x, a.y);
+        this.alerts.dismiss(a.id);
+        this.renderAlerts(performance.now());
+      }
+    };
+    document.getElementById('combat-alerts')?.addEventListener('click', (e) => {
+      const item = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-alert-id]');
+      if (!item) return;
+      const x = Number(item.dataset.x);
+      const y = Number(item.dataset.y);
+      const id = Number(item.dataset.alertId);
+      if (Number.isFinite(x) && Number.isFinite(y)) this.cam.centerOn(x, y);
+      this.alerts.dismiss(id);
+      this.renderAlerts(performance.now());
+    });
+    document.getElementById('quick-guide')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-guide="dismiss"]');
+      if (!btn) return;
+      this.onboarding.dismiss();
+      this.renderQuickGuide();
+      this.settingsPanel.render();
+    });
+    this.settingsPanel = new SettingsPanel({
+      getPrefs: () => this.prefs,
+      getEffectiveQuality: () => this.activeQuality.level,
+      onPrefsChange: (next) => {
+        const manualQualityChanged = next.quality !== this.prefs.quality;
+        this.prefs = next;
+        if (next.quality === 'auto' && manualQualityChanged) this.autoQuality.reset(this.activeQuality.level);
+        this.applyQuality(manualQualityChanged);
+        this.resize();
+      },
+      isMuted: () => this.sound.muted,
+      onToggleMute: () => this.sound.toggle(),
+      isDebugOpen: () => this.debugPanel.isVisible(),
+      onToggleDebug: () => this.toggleDebug(),
+      isGuideVisible: () => this.onboarding.isVisible(this.state.spectator),
+      onToggleGuide: () => {
+        if (this.onboarding.dismissed) this.onboarding.reopen();
+        else this.onboarding.dismiss();
+        this.renderQuickGuide();
+      },
+    });
+    this.sound.onToggle = () => this.settingsPanel.render();
+    attachTooltipRoot(document.getElementById('screen-game'));
+
+    if (this.prefs.debugPanel) {
+      this.debugPanel.setVisible(true);
+      this.perfOpen = true;
+    }
+
     window.addEventListener('resize', () => this.resize());
-    // F3 o clic en el indicador: mostrar u ocultar los detalles.
-    this.perfBox.addEventListener('click', () => (this.perfOpen = !this.perfOpen));
+    // F3 or perf indicator click toggles debug overlay.
+    this.perfBox.addEventListener('click', () => {
+      this.toggleDebug();
+      this.prefs = { ...this.prefs, debugPanel: this.debugPanel.isVisible() };
+      saveGraphicsPrefs(this.prefs);
+      this.settingsPanel.render();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'F3') {
         e.preventDefault();
-        this.perfOpen = !this.perfOpen;
+        this.toggleDebug();
+        this.prefs = { ...this.prefs, debugPanel: this.debugPanel.isVisible() };
+        saveGraphicsPrefs(this.prefs);
+        this.settingsPanel.render();
       }
     });
+    this.applyQuality(false);
     this.resize();
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private toggleDebug(): void {
+    const on = this.debugPanel.toggle();
+    this.perfOpen = on;
+  }
+
+  private applyQuality(rebakeTerrain: boolean): void {
+    this.activeQuality = resolveQualityConfig(this.prefs.quality, this.autoQuality.current);
+    this.renderer.setQuality(this.activeQuality, rebakeTerrain);
+    this.minimap.setMaxDpr(this.activeQuality.maxDpr);
+    this.settingsPanel.render();
   }
 
   /** Indicador de fluidez (arriba): punto de color y ping; con F3, los detalles y el veredicto. */
@@ -80,22 +187,52 @@ export class GameView {
 
   /** Mensajes de la partida (bienvenida, cambios, jugadores). */
   handle(msg: ServerMessage): void {
+    const now = performance.now();
     const battlesBefore = this.state.battles.length;
-    this.state.apply(msg, performance.now());
+    this.state.apply(msg, now);
     if (msg.t === 'd' && this.active) {
       const w = this.cam.width / this.cam.zoom, h = this.cam.height / this.cam.zoom;
       this.sound.onEvents(this.state.lastEvents, { cx: this.cam.cx, cy: this.cam.cy, w, h }, this.state.battles.length > battlesBefore);
+      this.input.orders.reconcile(this.state, now);
+      if (!this.state.spectator && this.state.lastDamaged.length > 0 && !this.needCenter) {
+        const c0 = this.cam.screenToWorld(0, 0);
+        const c1 = this.cam.screenToWorld(this.cam.width, 0);
+        const c2 = this.cam.screenToWorld(this.cam.width, this.cam.height);
+        const c3 = this.cam.screenToWorld(0, this.cam.height);
+        const viewWorld = {
+          x0: Math.min(c0.x, c1.x, c2.x, c3.x),
+          y0: Math.min(c0.y, c1.y, c2.y, c3.y),
+          x1: Math.max(c0.x, c1.x, c2.x, c3.x),
+          y1: Math.max(c0.y, c1.y, c2.y, c3.y),
+        };
+        for (let i = 0; i < this.state.lastDamaged.length; i++) {
+          const ev = this.state.lastDamaged[i];
+          const created = this.alerts.recordDamage(ev.kind, ev.x, ev.y, now, viewWorld);
+          if (created) this.sound.playAlert(created.kind);
+        }
+      }
     }
     if (msg.t === 'welcome') {
+      resetMatchArtState();
+      this.input.reset();
+      this.war.reset();
+      this.hud.reset();
+      this.diplo.reset();
+      this.alerts.reset();
+      this.renderAlerts(now);
+      if (this.prefs.quality === 'auto') this.autoQuality.reset('medium');
+      this.applyQuality(false);
       this.showLoading();
       this.renderer.setMap(this.state);
       this.minimap.reset();
       this.cam.mapSize = this.state.size;
-      this.input.selectOnly(null);
       this.needCenter = true;
+      this.renderQuickGuide();
     } else if (msg.t === 'd') {
       if (this.needCenter) this.centerOnStart();
       this.input.prune();
+      this.renderAlerts(now);
+      this.renderQuickGuide();
     }
     this.hud.update();
     this.diplo.update();
@@ -137,7 +274,7 @@ export class GameView {
   }
 
   resize(): void {
-    const dpr = renderDpr();
+    const dpr = renderDpr(this.activeQuality.maxDpr);
     this.cam.width = window.innerWidth;
     this.cam.height = window.innerHeight;
     this.canvas.width = Math.round(this.cam.width * dpr);
@@ -153,11 +290,29 @@ export class GameView {
     if (!this.active || this.state.size === 0) return;
     this.input.update(dt);
     this.state.updateVision(now);
-    const dpr = renderDpr();
+    const dpr = renderDpr(this.activeQuality.maxDpr);
     const ctx = this.ctx;
     const t0 = performance.now();
-    this.renderer.draw(ctx, dpr, this.cam, this.state, this.input.sel, this.input.markers, this.input.ghost, now, this.input.frontDrag);
-    this.perf.frame(now, performance.now() - t0);
+    this.renderer.draw(
+      ctx,
+      dpr,
+      this.cam,
+      this.state,
+      this.input.sel,
+      this.input.markers,
+      this.input.ghost,
+      now,
+      this.input.frontDrag,
+      this.input.orders,
+      this.groupLookup,
+    );
+    const drawMs = performance.now() - t0;
+    this.perf.frame(now, drawMs);
+    this.debugPanel.pushFrameSample(drawMs);
+    if (this.prefs.quality === 'auto' && this.autoQuality.observe(this.perf.fps, this.perf.drawMs, now)) {
+      this.applyQuality(false);
+      this.resize();
+    }
     // Medir la conexión cada 2 s.
     if (now - this.lastPing > 2000) {
       this.lastPing = now;
@@ -180,11 +335,71 @@ export class GameView {
     // Quitar marcas de órdenes viejas.
     while (this.input.markers.length > 0 && now - this.input.markers[0].t0 > 700) this.input.markers.shift();
 
-    if (now - this.lastMini > 100) {
+    if (now - this.lastMini > this.activeQuality.minimapIntervalMs) {
       this.showPerf();
-      this.minimap.draw(now);
+      this.minimap.draw(now, this.alerts.activePings(now));
+      this.renderAlerts(now);
       this.chat.update(); // los mensajes viejos se desvanecen
+      this.debugPanel.update(() => {
+        const frameStats = this.debugPanel.stats();
+        const r = this.renderer.stats;
+        return {
+          fps: this.perf.fps,
+          avgFrameMs: frameStats.avgMs || this.perf.drawMs,
+          p95FrameMs: frameStats.p95Ms || this.perf.drawMs,
+          quality: this.prefs.quality,
+          effectiveQuality: this.activeQuality.level,
+          visibleUnits: r.visibleUnits,
+          clientUnits: r.totalUnits,
+          visibleEntities: r.visibleEntities,
+          clientEntities: r.totalEntities,
+          renderedSprites: r.renderedSprites,
+          particleCount: r.particleCount,
+          stuckArrows: r.stuckArrows,
+          terrainChunksDrawn: r.terrainChunksDrawn,
+          terrainChunksTotal: r.terrainChunksTotal,
+          terrainBakeMs: r.terrainBakeMs,
+          timings: this.renderer.timings,
+          hudMs: this.hud.lastUpdateMs,
+          pingMs: this.perf.ping,
+          serverMs: this.perf.serverMs,
+          heapMb: readJsHeapMb(),
+        };
+      });
       this.lastMini = now;
     }
+  }
+
+  private renderAlerts(now: number): void {
+    const box = document.getElementById('combat-alerts');
+    if (!box) return;
+    if (this.state.spectator) {
+      if (this.lastAlertsKey !== 'spec') {
+        this.lastAlertsKey = 'spec';
+        box.innerHTML = '';
+      }
+      return;
+    }
+    const list = this.alerts.activeAlerts(now);
+    const key = list.map((a) => String(a.id)).join(',');
+    if (key === this.lastAlertsKey) return;
+    this.lastAlertsKey = key;
+    box.innerHTML = list
+      .map(
+        (a) =>
+          `<button type="button" class="combat-alert ${a.kind}" data-alert-id="${a.id}" data-x="${a.x.toFixed(1)}" data-y="${a.y.toFixed(1)}" title="Click or press Space to jump to location">⚠ ${a.label} <small>(Space)</small></button>`,
+      )
+      .join('');
+  }
+
+  private renderQuickGuide(): void {
+    const box = document.getElementById('quick-guide');
+    if (!box) return;
+    const key = this.onboarding.stateKey(this.state.spectator);
+    if (key === this.lastGuideKey) return;
+    this.lastGuideKey = key;
+    const vis = this.onboarding.isVisible(this.state.spectator);
+    box.classList.toggle('hidden', !vis);
+    if (vis) box.innerHTML = this.onboarding.renderHtml();
   }
 }

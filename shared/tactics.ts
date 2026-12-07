@@ -150,6 +150,8 @@ export const TACTICAL_FLAGS = {
   disrupted: 2,
   /** In the lowest fatigue tier ('Exhausted' in FATIGUE_TIERS). */
   exhausted: 4,
+  /** A rider is still passing through the line after a confirmed charge. */
+  charging: 8,
 } as const;
 
 /** Turning: facing changes take time (see server/src/sim/facing.ts). Degrees per second. */

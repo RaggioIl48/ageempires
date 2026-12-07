@@ -29,6 +29,7 @@ export const dq = (v: number): number => v / 100;
 export type UnitTuple = number[];
 export const U_X = 3;
 export const U_Y = 4;
+export const TACTICAL_UNIT_TUPLE_LENGTH = 33;
 
 export function encodeUnit(u: UnitView): UnitTuple {
   return [

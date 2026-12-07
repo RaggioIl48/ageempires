@@ -94,7 +94,7 @@ describe('sync by changes', () => {
       const s = c.state;
       const units = game.unitViews().map((u) => decodeUnit(encodeUnit(u)));
       expect(s.units.size, `units of client ${c.sync.playerId}`).toBe(units.length);
-      for (const u of units) expect(s.units.get(u.id)?.v).toEqual(u);
+      for (const u of units) expect(s.units.get(u.id)?.v).toEqual({ ...u, tacticsKnown: true });
       const buildings = game.buildingViews(c.sync.playerId).map((b) => decodeBuilding(encodeBuilding(b)));
       expect(s.buildings.size).toBe(buildings.length);
       for (const b of buildings) expect(s.buildings.get(b.id)).toEqual(b);

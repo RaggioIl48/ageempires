@@ -1,12 +1,32 @@
-// Escena con Canvas 2D: terreno, objetos ordenados de atrás hacia adelante,
-// selección, efectos de combate y previsualización de construcción.
+// Escena con Canvas 2D: terreno en chunks, objetos ordenados de atrás hacia adelante,
+// viewport culling por límites reales de sprite, LOD, selección, efectos y niebla de guerra.
 
-import { BUILDING_DEFS, CREW_BONUS, RESOURCE_TYPES, TILE_MOUNTAIN, TILE_WATER, type BuildingType } from '../../shared/data.ts';
-import type { BuildingView, NodeView, UnitView } from '../../shared/protocol.ts';
+import {
+  BUILDING_DEFS,
+  CREW_BONUS,
+  KNOCKDOWN_SECONDS,
+  RANK_NAMES,
+  RESOURCE_TYPES,
+  TICK_MS,
+  TILE_MOUNTAIN,
+  TILE_WATER,
+  type BuildingType,
+  type FactionId,
+} from '../../shared/data.ts';
+import type { BuildingView, Formation, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
+import { TACTICAL_FLAGS } from '../../shared/tactics.ts';
+import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame } from './art.ts';
+import { buildFogIndex, paintFog } from './fogmap.ts';
+import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
+import { approachAngle } from './motion.ts';
+import type { OrderTracker } from './orders.ts';
+import { Particles, puffAtInto, type PuffKind, type PuffSample } from './particles.ts';
 import {
   UNIT_LOOK,
+  buffRing,
   buildingTop,
+  chevrons,
   drawBuilding,
   drawConstruction,
   drawMountain,
@@ -14,167 +34,50 @@ import {
   drawUnit,
   ellipse,
   fillFootprint,
-  hash,
-  buffRing,
-  chevrons,
   generalBanner,
+  hash,
   healthBar,
+  line,
   moraleBar,
-  staminaBar,
-  whiteFlag,
   outlineFootprint,
+  poly,
   RESOURCE_COLORS,
   setEraLookup,
-  setWallLookup,
   setGateLookup,
+  setWallLookup,
+  staminaBar,
   unitTop,
-  line,
-  poly,
+  whiteFlag,
 } from './sprites.ts';
-import { drawDyingUnit } from './art.ts';
-import { approachAngle } from './motion.ts';
-import { buildFogIndex, paintFog } from './fogmap.ts';
-import { Particles, puffAt, type PuffKind } from './particles.ts';
 import type { ClientState, ClientUnit, Corpse } from './state.ts';
+import { BAKE_TOP, TerrainCache, TEX, bakeTerrain, buildTerrainTexture } from './terrainRender.ts';
 import { Camera, ELEV_PX, TILE_H, TILE_W, worldToPx } from './view.ts';
-import { KNOCKDOWN_SECONDS, MAX_LEVEL, RANK_NAMES, TICK_MS } from '../../shared/data.ts';
 
 export { RESOURCE_COLORS, shade } from './sprites.ts';
+export { TEX, buildTerrainTexture, bakeTerrain };
 
-/** Píxeles de textura por casilla en la textura del terreno. */
-export const TEX = 8;
-
-// ---------- Terreno: una sola textura, dibujada con una transformación afín ----------
-
-export function buildTerrainTexture(state: ClientState): HTMLCanvasElement {
-  const n = state.size;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = n * TEX;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(n * TEX, n * TEX);
-  const d = img.data;
-  const kindAt = (x: number, y: number) => (x < 0 || y < 0 || x >= n || y >= n ? -1 : state.tile(x, y));
-
-  for (let ty = 0; ty < n; ty++)
-    for (let tx = 0; tx < n; tx++) {
-      const kind = state.tile(tx, ty);
-      const tileNoise = hash(tx >> 2, ty >> 2) * 0.5 + hash(tx, ty) * 0.5; // manchas suaves
-      // Bordes que tocan agua (para playas y agua poco profunda).
-      const waterN = kindAt(tx, ty - 1) === TILE_WATER, waterS = kindAt(tx, ty + 1) === TILE_WATER;
-      const waterW = kindAt(tx - 1, ty) === TILE_WATER, waterE = kindAt(tx + 1, ty) === TILE_WATER;
-      const landN = !waterN && kindAt(tx, ty - 1) >= 0, landS = !waterS && kindAt(tx, ty + 1) >= 0;
-      const landW = !waterW && kindAt(tx - 1, ty) >= 0, landE = !waterE && kindAt(tx + 1, ty) >= 0;
-
-      for (let v = 0; v < TEX; v++)
-        for (let u = 0; u < TEX; u++) {
-          const gx = tx * TEX + u, gy = ty * TEX + v;
-          const r = hash(gx, gy);
-          let c: [number, number, number];
-          if (kind === TILE_WATER) {
-            const edge = (landN && v < 2) || (landS && v >= TEX - 2) || (landW && u < 2) || (landE && u >= TEX - 2);
-            c = edge ? [72, 140, 186] : [44 + tileNoise * 10, 98 + tileNoise * 14, 160 + tileNoise * 12];
-            if (!edge && r > 0.97) c = [110, 165, 210]; // brillos
-          } else if (kind === TILE_MOUNTAIN) {
-            c = [112 + r * 18, 104 + r * 14, 92 + r * 12];
-          } else {
-            const beach = (waterN && v < 2) || (waterS && v >= TEX - 2) || (waterW && u < 2) || (waterE && u >= TEX - 2);
-            if (beach) c = [196 + r * 12, 182 + r * 10, 124 + r * 10];
-            else {
-              // Más alto, pasto más seco y claro (se nota en el minimapa).
-              const lv = state.height.level(tx, ty);
-              c = [78 + tileNoise * 26 + r * 10 + lv * 16, 132 + tileNoise * 26 + r * 12 + lv * 7, 56 + tileNoise * 14 + r * 6 + lv * 2];
-            }
-          }
-          const i = (gy * n * TEX + gx) * 4;
-          d[i] = c[0];
-          d[i + 1] = c[1];
-          d[i + 2] = c[2];
-          d[i + 3] = 255;
-        }
-    }
-  ctx.putImageData(img, 0, 0);
-  return canvas;
-}
-
-/** Escala del terreno horneado (px del lienzo por px del mundo). */
-const BAKE = 0.5;
 /** Escala de la imagen de niebla: 1/4 en mapas chicos, menos en los grandes (como mucho ~1600 px de ancho). */
 const fogScale = (n: number) => Math.min(0.25, 1600 / (n * 64));
-/** Margen de arriba (px del mundo) para lo que las colinas levantan. */
-/** Alcance de los tiradores seleccionados: cuántos círculos como mucho, y tramos de cada contorno. */
 const MAX_RANGE_RINGS = 80;
-/** Sacudida en el choque de una carga: duración y amplitud (px de pantalla). */
 const SHAKE_MS = 180;
-/** Puertas: a qué distancia (casillas) de una tropa que puede pasar se abren, y cuánto tardan. */
 const GATE_OPEN_DIST = 2.6;
 const GATE_SWING_MS = 700;
 const SHAKE_PX = 2.5;
 const RANGE_SEGMENTS = 56;
-const BAKE_TOP =MAX_LEVEL * ELEV_PX + 8;
 
-/**
- * Terreno con relieve, "horneado" una vez: cada texel de la textura plana se proyecta a su
- * altura, de atrás hacia adelante (lo cercano tapa lo lejano), con luz desde arriba a la
- * izquierda: las laderas que miran a la luz se aclaran y las otras se oscurecen.
- */
-export function bakeTerrain(state: ClientState, flat: HTMLCanvasElement): HTMLCanvasElement {
-  const n = state.size, T = n * TEX, h = state.height;
-  const src = flat.getContext('2d')!.getImageData(0, 0, T, T).data;
-  const W = Math.ceil(n * TILE_W * BAKE), H = Math.ceil((n * TILE_H + BAKE_TOP + 8) * BAKE);
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(W, H);
-  const d = img.data;
-  const hw = (TILE_W / 2 / TEX) * BAKE, hh = (TILE_H / 2 / TEX) * BAKE;
-  for (let s = 0; s <= 2 * (T - 1); s++) {
-    for (let gx = Math.max(0, s - T + 1); gx <= Math.min(s, T - 1); gx++) {
-      const gy = s - gx;
-      const x = (gx + 0.5) / TEX, y = (gy + 0.5) / TEX;
-      const z = h.at(x, y);
-      const cx = (x - y) * (TILE_W / 2) * BAKE + W / 2;
-      const cy = ((x + y) * (TILE_H / 2) - z * ELEV_PX + BAKE_TOP) * BAKE;
-      // Luz: pendiente en x (hacia la izquierda de la pantalla) e y.
-      const gxh = h.at(x + 0.5, y) - h.at(x - 0.5, y), gyh = h.at(x, y + 0.5) - h.at(x, y - 0.5);
-      let shade = Math.min(1.35, Math.max(0.55, 1 + 0.7 * gxh - 0.45 * gyh)) * (1 + 0.04 * z);
-      // Curvas de nivel: una línea más oscura donde se pasa de un nivel a otro (como en un mapa).
-      const lvl = Math.round(z), gx2 = h.at(x + 1 / TEX, y), gy2 = h.at(x, y + 1 / TEX);
-      if (Math.round(gx2) !== lvl || Math.round(gy2) !== lvl) shade *= 0.8;
-      // Lo que baja hacia adelante se rellena hacia abajo (sin huecos en las laderas).
-      const drop = Math.max(0, (z - h.at(x + 1 / TEX, y + 1 / TEX)) * ELEV_PX * BAKE);
-      const si = (gy * T + gx) * 4;
-      const r = Math.min(255, src[si] * shade), g = Math.min(255, src[si + 1] * shade), b = Math.min(255, src[si + 2] * shade);
-      const x0 = Math.max(0, Math.floor(cx - hw)), x1 = Math.min(W - 1, Math.ceil(cx + hw));
-      const y0 = Math.max(0, Math.floor(cy - hh)), y1 = Math.min(H - 1, Math.ceil(cy + hh + drop));
-      for (let py = y0; py <= y1; py++)
-        for (let px = x0; px <= x1; px++) {
-          const i = (py * W + px) * 4;
-          d[i] = r;
-          d[i + 1] = g;
-          d[i + 2] = b;
-          d[i + 3] = 255;
-        }
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return canvas;
-}
-
-// ---------- Escena ----------
-
-/** Color de selección según la relación: propio blanco, aliado verde, en paz amarillo, enemigo rojo. */
 function ringColor(state: ClientState, owner: number): string {
   const rel = state.relationTo(owner);
   return rel === 'own' ? '#ffffff' : rel === 'ally' ? '#7dff8a' : rel === 'peace' ? '#ffe27a' : '#ff6b6b';
 }
 
-/** Frente que se está dibujando con el clic derecho. */
 export interface FrontPreview {
   a: { x: number; y: number };
   b: { x: number; y: number };
   face: { x: number; y: number };
-  spots: { x: number; y: number }[];
+  spots: { x: number; y: number; rank?: number }[];
+  formation?: Formation;
+  mode?: 'move' | 'amove';
+  running?: boolean;
 }
 
 export interface Marker {
@@ -182,6 +85,7 @@ export interface Marker {
   y: number;
   color: string;
   t0: number;
+  kind?: 'move' | 'attack' | 'amove' | 'build' | 'gather' | 'rally' | 'front';
 }
 
 export interface SceneSelection {
@@ -190,67 +94,93 @@ export interface SceneSelection {
   node: number | null;
 }
 
-/** Edificio que se está por colocar (sigue al ratón). */
 export interface Ghost {
   type: BuildingType;
   tx: number;
   ty: number;
   ok: boolean;
-  /** Muralla que se está arrastrando: cada casilla y si se puede construir. */
   line?: { x: number; y: number; ok: boolean }[];
 }
 
-type Drawable =
-  | { depth: number; k: 'unit'; u: UnitView; x: number; y: number; face: number; lift: number }
-  | { depth: number; k: 'node'; n: NodeView }
-  | { depth: number; k: 'building'; b: BuildingView }
-  | { depth: number; k: 'mountain'; tx: number; ty: number };
+interface Drawable {
+  depth: number;
+  k: 'unit' | 'node' | 'building' | 'mountain';
+  px: number;
+  py: number;
+  cu?: ClientUnit;
+  x: number;
+  y: number;
+  face: number;
+  lift: number;
+  n?: NodeView;
+  b?: BuildingView;
+  tx: number;
+  ty: number;
+}
 
-/** Destello al recibir un golpe (ms). */
+interface RegStandardAgg {
+  xs: number;
+  ys: number;
+  wxSum: number;
+  wySum: number;
+  top: number;
+  n: number;
+  hp: number;
+  mo: number;
+  st: number;
+  stCount: number;
+  rout: number;
+  owner: number;
+  chosen: boolean;
+  type: UnitView['type'];
+  wall: boolean;
+  shattered: boolean;
+  charging: boolean;
+  fighting: boolean;
+  guard: boolean;
+  rank: number;
+  groupNum: number | null;
+  fxSum: number;
+  fySum: number;
+}
+
+export interface RenderStats {
+  visibleEntities: number;
+  totalEntities: number;
+  visibleUnits: number;
+  totalUnits: number;
+  renderedSprites: number;
+  particleCount: number;
+  stuckArrows: number;
+  terrainChunksDrawn: number;
+  terrainChunksTotal: number;
+  terrainBakeMs: number;
+}
+
 const HURT_MS = 160;
-/** Último golpe que se sigue pasando aunque la unidad ya esté "moviendo" (disparo en marcha del jinete arquero). */
 const RECENT_STRIKE_MS = 3000;
-/** Cuánto quedan los caídos en el suelo (ms). */
 const CORPSE_MS = 25_000;
-/** Los últimos segundos se desvanecen. */
 const CORPSE_FADE_S = 3;
-/** Flechas clavadas en el suelo: cuánto quedan (ms) y cuántas como mucho. */
 const STUCK_MS = 9000;
-const MAX_STUCK = 300;
 
-/** Duración de cada efecto (ms). */
 const EFFECT_MS = { shot: 300, hit: 180, flank: 900, ability: 1100, rank: 1600, death: 900, destroyed: 1200, gain: 1600 } as const;
-/** Los disparos de cañón vuelan más lento y terminan en una explosión. */
 const SHELL_MS = 600;
 const effectMs = (e: { k: keyof typeof EFFECT_MS; s?: number; fl?: number; ms?: number }) =>
   e.k === 'shot' && e.ms ? e.ms : e.k === 'shot' && e.s === 2 ? SHELL_MS : e.k === 'hit' && e.fl ? EFFECT_MS.flank : EFFECT_MS[e.k];
 
-/** Tiempo real entre golpes (ms), según la misma cuenta del servidor (guardado por espera). */
 const swingCache = new Map<number, number>();
-/**
- * Derribado por una carga (dura KNOCKDOWN_SECONDS): la animación de caer hasta el suelo, quieto, y
- * la misma al revés para levantarse. Antes quedaba congelado en un cuadro y se paraba de golpe.
- * Devuelve el momento (s) de la animación de muerte que corresponde.
- */
 const FALL_S = 0.45;
-/**
- * Variantes de muerte sin arte nuevo: cada caído usa la misma animación de 0 A.D., pero
- * - cae más rápido o más lento según quién es (tres ritmos, fijos por unidad);
- * - se desplaza en la dirección del golpe: un tropezón si fue un golpe normal, y despedido
- *   casi media casilla si lo arrolló una carga, un jinete o una máquina.
- * Devuelve dónde dibujarlo, qué cuadro de la animación toca y si ya tocó el suelo.
- */
+const DEATH_PACES = [0.8, 1, 1.25];
+const DEATH_LAND_S = 0.55;
+
 export function corpseFall(c: Corpse, age: number): { x: number; y: number; anim: number; landed: boolean } {
   const pace = c.heavy ? 1.45 : DEATH_PACES[c.v.id % DEATH_PACES.length];
   const anim = age * pace;
   const push = c.blow === undefined ? 0 : c.heavy ? 0.48 : 0.12;
   const t = Math.min(1, age / (c.heavy ? 0.35 : 0.5));
-  const d = push * (1 - (1 - t) * (1 - t)); // sale rápido y frena
+  const d = push * (1 - (1 - t) * (1 - t));
   return { x: c.v.x + Math.cos(c.blow ?? 0) * d, y: c.v.y + Math.sin(c.blow ?? 0) * d, anim, landed: anim >= DEATH_LAND_S };
 }
-const DEATH_PACES = [0.8, 1, 1.25];
-/** Segundos de la animación de muerte (a ritmo normal) en que el cuerpo llega al suelo. */
-const DEATH_LAND_S = 0.55;
 
 export function fallTime(ms: number): number {
   const total = KNOCKDOWN_SECONDS * 1000, down = 380, up = 420;
@@ -265,90 +195,195 @@ const swingMs = (cooldown: number): number => {
   return ms;
 };
 
-/** Como mucho estas nubes de polvo nuevas por cuadro. */
-const DUST_PER_FRAME = 5;
-
-/** Velocidad de giro de las unidades al dibujarlas (rad/s). */
 const TURN_RATE = 10;
-
-/** Píxeles que sube una unidad parada sobre una muralla. */
 const WALL_LIFT = 30;
 
+function compactInPlace<T>(arr: T[], keep: (item: T) => boolean): void {
+  let w = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (keep(arr[i])) arr[w++] = arr[i];
+  }
+  arr.length = w;
+}
+
 export class Renderer {
-  private terrain: HTMLCanvasElement | null = null;
-  private baked: HTMLCanvasElement | null = null;
+  readonly terrainCache = new TerrainCache();
+  private lastState: ClientState | null = null;
+  private quality: QualityConfig = QUALITY_CONFIGS.medium;
+
   /** Niebla ya pintada (y de qué versión de lo visible). */
   private fog: HTMLCanvasElement | null = null;
   private fogDrawn = -1;
-  /** Casilla de cada píxel de la niebla (se calcula una vez por mapa) y la imagen que se va pintando. */
   private fogIndex: Int32Array | null = null;
   private fogIndexFor: ClientState | null = null;
   private fogImage: ImageData | null = null;
   private lastDraw = 0;
-  /** Puertas de muralla: cuánto está abierta cada una (0 cerrada … 1 abierta) y cuándo se calculó. */
+
+  /** Puertas y murallas cacheadas por nodesVersion. */
+  private wallCacheVersion = -1;
+  private walls = new Map<number, number>();
+  private wallsOnly = new Map<number, number>();
+  private cachedGates: BuildingView[] = [];
   private gateOpen = new Map<number, number>();
+  private gateWant = new Map<number, boolean>();
   private gatesAt = 0;
 
-  /**
-   * Las puertas se abren cuando se acerca alguien que puede pasar (el dueño o un aliado) y se
-   * cierran solas cuando ya no hay nadie cerca. Tardan GATE_SWING_MS en abrirse del todo.
-   */
+  /** Pools reutilizables por cuadro para evitar GC. */
+  private drawablePool: Drawable[] = [];
+  private drawList: Drawable[] = [];
+  private flatList: BuildingView[] = [];
+  private regPool: RegStandardAgg[] = [];
+  private regMap = new Map<number, RegStandardAgg>();
+  private rangeRings: { px: number; py: number; rx: number; ry: number }[] = [];
+  private puffOut: PuffSample = { x: 0, y: 0, r: 0, a: 0 };
+  private unitScratch: UnitView = { id: 0, owner: 0, type: 'worker', x: 0, y: 0, hp: 1, state: 'idle' };
+
+  /** Lookups fijos (sin asignar cierres en cada cuadro). */
+  private activeState: ClientState | null = null;
+  private readonly eraLookup = (id: number) => (this.activeState ? this.activeState.eraOf(id) : 1);
+  private readonly wallLookup = (tx: number, ty: number, owner: number) => this.walls.get(ty * 100_000 + tx) === owner;
+  private readonly gateLookup = (id: number) => this.gateOpen.get(id) ?? 0;
+
+  /** Polvo y humo (con tope fijo por calidad). */
+  readonly particles = new Particles();
+  private puffImg: Partial<Record<PuffKind, HTMLCanvasElement>> = {};
+  private dustBudget = 0;
+  private shakeAt = -Infinity;
+  private dustSeen = 0;
+  private dustScale = 1;
+  private mountains: { tx: number; ty: number; px: number; py: number }[] = [];
+  private stuck: { x: number; y: number; ang: number; t0: number }[] = [];
+
+  readonly timings: Record<string, number> = {};
+  readonly stats: RenderStats = {
+    visibleEntities: 0,
+    totalEntities: 0,
+    visibleUnits: 0,
+    totalUnits: 0,
+    renderedSprites: 0,
+    particleCount: 0,
+    stuckArrows: 0,
+    terrainChunksDrawn: 0,
+    terrainChunksTotal: 0,
+    terrainBakeMs: 0,
+  };
+  private markAt = 0;
+
+  setQuality(config: QualityConfig, rebakeTerrain = false): void {
+    const terrainChanged =
+      config.terrainTex !== this.quality.terrainTex ||
+      config.terrainBakeScale !== this.quality.terrainBakeScale ||
+      config.terrainDetails !== this.quality.terrainDetails;
+    this.quality = config;
+    this.particles.setLimit(config.maxParticles);
+    if (this.stuck.length > config.maxStuckArrows) {
+      this.stuck.splice(0, this.stuck.length - config.maxStuckArrows);
+    }
+    if (rebakeTerrain && terrainChanged && this.lastState) {
+      this.terrainCache.build(this.lastState, this.quality);
+      this.stats.terrainBakeMs = this.terrainCache.lastBakeMs;
+      this.stats.terrainChunksTotal = this.terrainCache.totalChunks;
+    }
+  }
+
+  /** Llamar al recibir un mapa nuevo. */
+  setMap(state: ClientState): void {
+    this.lastState = state;
+    this.particles.clear();
+    this.stuck.length = 0;
+    this.gateOpen.clear();
+    this.gateWant.clear();
+    this.walls.clear();
+    this.wallsOnly.clear();
+    this.cachedGates.length = 0;
+    this.wallCacheVersion = -1;
+    this.fogIndex = null;
+    this.fogIndexFor = null;
+    this.fogImage = null;
+    this.fogDrawn = -1;
+    if (this.fog) {
+      this.fog.width = 0;
+      this.fog.height = 0;
+      this.fog = null;
+    }
+    this.terrainCache.build(state, this.quality);
+    this.stats.terrainBakeMs = this.terrainCache.lastBakeMs;
+    this.stats.terrainChunksTotal = this.terrainCache.totalChunks;
+    this.mountains = [];
+    for (let ty = 0; ty < state.size; ty++) {
+      for (let tx = 0; tx < state.size; tx++) {
+        if (state.tile(tx, ty) === TILE_MOUNTAIN) {
+          const p = worldToPx(tx + 0.5, ty + 0.5);
+          this.mountains.push({ tx, ty, px: p.px, py: p.py });
+        }
+      }
+    }
+  }
+
+  get terrainTexture(): HTMLCanvasElement | null {
+    return this.terrainCache.flat;
+  }
+
+  private syncWallCache(state: ClientState): void {
+    if (this.wallCacheVersion === state.nodesVersion) return;
+    this.wallCacheVersion = state.nodesVersion;
+    this.walls.clear();
+    this.wallsOnly.clear();
+    this.cachedGates.length = 0;
+    for (const b of state.buildings.values()) {
+      if (b.type === 'wall' || b.type === 'gate') {
+        const key = b.ty * 100_000 + b.tx;
+        this.walls.set(key, b.owner);
+        if (b.type === 'wall') this.wallsOnly.set(key, b.owner);
+        else this.cachedGates.push(b);
+      }
+    }
+  }
+
   private updateGates(state: ClientState, now: number): void {
     const dt = Math.min(0.2, Math.max(0, (now - this.gatesAt) / 1000));
     this.gatesAt = now;
-    const want = new Map<number, boolean>();
-    const gates: BuildingView[] = [];
-    for (const b of state.buildings.values()) if (b.type === 'gate' && b.progress >= 1) (gates.push(b), want.set(b.id, false));
-    if (gates.length) {
+    if (!this.cachedGates.length) {
+      if (this.gateOpen.size) this.gateOpen.clear();
+      return;
+    }
+    this.gateWant.clear();
+    let readyCount = 0;
+    for (let i = 0; i < this.cachedGates.length; i++) {
+      const g = this.cachedGates[i];
+      if (g.progress >= 1) {
+        this.gateWant.set(g.id, false);
+        readyCount++;
+      }
+    }
+    if (readyCount > 0) {
+      const dist2 = GATE_OPEN_DIST * GATE_OPEN_DIST;
       for (const cu of state.units.values()) {
         const v = cu.v;
         if (v.hp <= 0) continue;
-        for (const g of gates) {
-          if (want.get(g.id)) continue;
-          const dx = v.x - (g.tx + 0.5), dy = v.y - (g.ty + 0.5);
-          if (dx * dx + dy * dy > GATE_OPEN_DIST * GATE_OPEN_DIST) continue;
-          if (v.owner === g.owner || state.relation(v.owner, g.owner) === 'ally') want.set(g.id, true);
+        for (let i = 0; i < this.cachedGates.length; i++) {
+          const g = this.cachedGates[i];
+          if (g.progress < 1 || this.gateWant.get(g.id)) continue;
+          const dx = v.x - (g.tx + 0.5);
+          const dy = v.y - (g.ty + 0.5);
+          if (dx * dx + dy * dy > dist2) continue;
+          if (v.owner === g.owner || state.relation(v.owner, g.owner) === 'ally') this.gateWant.set(g.id, true);
         }
       }
     }
     const step = dt / (GATE_SWING_MS / 1000);
-    for (const [id, open] of want) {
+    for (const [id, open] of this.gateWant) {
       const cur = this.gateOpen.get(id) ?? 0;
       this.gateOpen.set(id, open ? Math.min(1, cur + step) : Math.max(0, cur - step * 0.6));
     }
-    for (const id of this.gateOpen.keys()) if (!want.has(id)) this.gateOpen.delete(id);
-    setGateLookup((id) => this.gateOpen.get(id) ?? 0);
-  }
-  /** Polvo y humo (con tope fijo). */
-  readonly particles = new Particles();
-  private puffImg: Partial<Record<PuffKind, HTMLCanvasElement>> = {};
-  /** Nubes de polvo nuevas que quedan en este cuadro (un ejército grande no llena la pantalla). */
-  private dustBudget = 0;
-  /** Sacudida corta de la cámara en el choque de una carga (cuándo empezó). */
-  private shakeAt = -Infinity;
-  private dustSeen = 0;
-  private dustScale = 1;
-  private mountains: { tx: number; ty: number }[] = [];
-
-  /** Llamar al recibir un mapa nuevo. */
-  setMap(state: ClientState): void {
-    this.terrain = buildTerrainTexture(state);
-    this.baked = bakeTerrain(state, this.terrain);
-    this.fogIndex = null; // mapa nuevo: otras colinas
-    this.mountains = [];
-    for (let ty = 0; ty < state.size; ty++)
-      for (let tx = 0; tx < state.size; tx++) if (state.tile(tx, ty) === TILE_MOUNTAIN) this.mountains.push({ tx, ty });
+    for (const id of this.gateOpen.keys()) if (!this.gateWant.has(id)) this.gateOpen.delete(id);
   }
 
-  /**
-   * Velo de niebla casilla por casilla, siguiendo el relieve (esquinas a su altura).
-   * Se pinta en una imagen chica solo cuando cambia lo que se ve (unas 6 veces por segundo)
-   * y en cada cuadro se dibuja esa imagen estirada: mucho más liviano y con bordes suaves.
-   */
-  private drawFog(ctx: CanvasRenderingContext2D, state: ClientState): void {
+  private drawFog(ctx: CanvasRenderingContext2D, state: ClientState, vis: { x0: number; y0: number; x1: number; y1: number }): void {
     const n = state.size;
     const FOG_BAKE = fogScale(n);
-    const W = Math.ceil(n * TILE_W * FOG_BAKE), H = Math.ceil((n * TILE_H + BAKE_TOP + 8) * FOG_BAKE);
+    const W = Math.ceil(n * TILE_W * FOG_BAKE);
+    const H = Math.ceil((n * TILE_H + BAKE_TOP + 8) * FOG_BAKE);
     if (!this.fog || this.fog.width !== W || this.fog.height !== H) {
       this.fog = document.createElement('canvas');
       this.fog.width = W;
@@ -356,7 +391,6 @@ export class Renderer {
       this.fogDrawn = -1;
     }
     if (!this.fogIndex || this.fogIndexFor !== state || this.fogIndex.length !== W * H) {
-      // Una vez por mapa: qué casilla (con su colina) cae en cada píxel de la niebla.
       this.fogIndex = buildFogIndex(n, W, H, (x, y) => {
         const p = worldToPx(x, y);
         return [(p.px + (n * TILE_W) / 2) * FOG_BAKE, (p.py + BAKE_TOP) * FOG_BAKE];
@@ -373,18 +407,83 @@ export class Renderer {
     }
     if (this.fogDrawn !== state.fogVersion) {
       this.fogDrawn = state.fogVersion;
-      // Lo que no se ve ahora: un velo oscuro (todo el mapa está a la vista, más apagado).
       paintFog(this.fogIndex, state.fogLevel, this.fogImage!.data);
       this.fog.getContext('2d')!.putImageData(this.fogImage!, 0, 0);
     }
+
+    // Clip fog blit to the visible world rectangle.
+    const ox = -(n * TILE_W) / 2;
+    const oy = -BAKE_TOP;
+    const fullW = W / FOG_BAKE;
+    const fullH = H / FOG_BAKE;
+    const dx0 = Math.max(ox, vis.x0);
+    const dy0 = Math.max(oy, vis.y0);
+    const dx1 = Math.min(ox + fullW, vis.x1);
+    const dy1 = Math.min(oy + fullH, vis.y1);
+    if (dx1 <= dx0 || dy1 <= dy0) return;
+    const sx = Math.max(0, (dx0 - ox) * FOG_BAKE);
+    const sy = Math.max(0, (dy0 - oy) * FOG_BAKE);
+    const sw = Math.min(W - sx, (dx1 - dx0) * FOG_BAKE);
+    const sh = Math.min(H - sy, (dy1 - dy0) * FOG_BAKE);
+    if (sw <= 0 || sh <= 0) return;
+
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.fog, -(n * TILE_W) / 2, -BAKE_TOP, W / FOG_BAKE, H / FOG_BAKE);
+    ctx.drawImage(this.fog, sx, sy, sw, sh, dx0, dy0, dx1 - dx0, dy1 - dy0);
     ctx.restore();
   }
 
-  get terrainTexture(): HTMLCanvasElement | null {
-    return this.terrain;
+  private allocDrawable(idx: number): Drawable {
+    let d = this.drawablePool[idx];
+    if (!d) {
+      d = { depth: 0, k: 'unit', px: 0, py: 0, x: 0, y: 0, face: 0, lift: 0, tx: 0, ty: 0 };
+      this.drawablePool.push(d);
+    }
+    return d;
+  }
+
+  private unitScratchFrom(cu: ClientUnit, state: ClientState, now: number): UnitView {
+    const v = cu.v;
+    const s = this.unitScratch;
+    s.id = v.id;
+    s.owner = v.owner;
+    s.type = v.type;
+    s.x = v.x;
+    s.y = v.y;
+    s.hp = v.hp;
+    s.state = v.state;
+    s.walk = cu.moving ? 1 : undefined;
+    s.task = v.task;
+    s.carryType = v.carryType;
+    s.carryAmount = v.carryAmount;
+    s.targetId = v.targetId;
+    s.crew = v.crew;
+    s.morale = v.morale;
+    s.rout = v.rout;
+    s.buff = v.buff;
+    s.cd = v.cd;
+    s.rank = v.rank;
+    s.guard = v.guard;
+    s.st = v.st;
+    s.cl = v.cl;
+    s.dk = v.dk;
+    s.fc = v.fc;
+    s.sk = v.sk;
+    s.rg = v.rg;
+    s.am = v.am;
+    s.dn = v.dn;
+    s.sw = v.sw;
+    s.sh = v.sh;
+    s.sp = cu.speed;
+    s.hf = cu.hurtAt !== undefined && now - cu.hurtAt < HURT_MS ? 1 - (now - cu.hurtAt) / HURT_MS : undefined;
+    if (v.state === 'attacking' || (cu.hitAt !== undefined && now - cu.hitAt < RECENT_STRIKE_MS)) {
+      s.ha = cu.hitAt;
+      s.cool = swingMs(state.statsOf(v.owner, v.type).attack.cooldown);
+    } else {
+      s.ha = undefined;
+      s.cool = undefined;
+    }
+    return s;
   }
 
   draw(
@@ -397,100 +496,145 @@ export class Renderer {
     ghost: Ghost | null,
     now: number,
     front: FrontPreview | null = null,
+    orders: OrderTracker | null = null,
+    groupOf: ((id: number) => number | null) | null = null,
   ): void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#12161c';
     ctx.fillRect(0, 0, cam.width, cam.height);
-    if (!this.terrain) return;
+    if (!this.terrainCache.flat) return;
 
-    // Los edificios cambian de estilo con la era de su dueño.
-    setEraLookup((id) => state.eraOf(id));
-    // Murallas y puertas por casilla (para unir cada tramo con sus vecinos).
-    const walls = new Map<number, number>();
-    const wallsOnly = new Map<number, number>();
-    for (const b of state.buildings.values())
-      if (b.type === 'wall' || b.type === 'gate') {
-        walls.set(b.ty * 100_000 + b.tx, b.owner);
-        if (b.type === 'wall') wallsOnly.set(b.ty * 100_000 + b.tx, b.owner);
-      }
-    setWallLookup((tx, ty, owner) => walls.get(ty * 100_000 + tx) === owner);
+    this.activeState = state;
+    setEraLookup(this.eraLookup);
+    this.syncWallCache(state);
+    setWallLookup(this.wallLookup);
     this.updateGates(state, now);
+    setGateLookup(this.gateLookup);
 
-    // Transformación de cámara: a partir de aquí se dibuja en px del mundo.
     const z = cam.zoom * dpr;
-    // Choque de carga a la vista: la imagen tiembla un instante (2–3 px que se apagan en 0,18 s).
     const shake = Math.max(0, 1 - (now - this.shakeAt) / SHAKE_MS) * SHAKE_PX * dpr;
-    const sx = shake ? (Math.random() - 0.5) * 2 * shake : 0, sy = shake ? (Math.random() - 0.5) * 2 * shake : 0;
+    const sx = shake ? (Math.random() - 0.5) * 2 * shake : 0;
+    const sy = shake ? (Math.random() - 0.5) * 2 * shake : 0;
     ctx.setTransform(z, 0, 0, z, dpr * (cam.width / 2) - cam.cx * z + sx, dpr * (cam.height / 2) - cam.cy * z + sy);
 
-    this.mark(); // inicio del cuadro
-    // Terreno con colinas (horneado al recibir el mapa).
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    if (this.baked) ctx.drawImage(this.baked, -(state.size * TILE_W) / 2, -BAKE_TOP, this.baked.width / BAKE, this.baked.height / BAKE);
-    ctx.restore();
+    const halfW = cam.width / (2 * cam.zoom);
+    const halfH = cam.height / (2 * cam.zoom);
+    const vis = { x0: cam.cx - halfW, y0: cam.cy - halfH, x1: cam.cx + halfW, y1: cam.cy + halfH };
+
+    this.mark();
+    this.terrainCache.draw(ctx, cam.visiblePx(32), this.quality.smoothTerrain);
+    this.stats.terrainChunksDrawn = this.terrainCache.lastDrawnChunks;
+    this.stats.terrainChunksTotal = this.terrainCache.totalChunks;
     this.mark('terrain');
 
-    // Objetos visibles.
-    const vis = cam.visiblePx(100);
-    const inView = (x: number, y: number) => {
-      const p = worldToPx(x, y);
-      return p.px >= vis.x0 && p.px <= vis.x1 && p.py >= vis.y0 && p.py <= vis.y1;
-    };
-    const list: Drawable[] = [];
-    const flat: BuildingView[] = []; // granjas: van pegadas al suelo, debajo de todo
-    for (const m of this.mountains)
-      if (inView(m.tx + 0.5, m.ty + 0.5)) list.push({ depth: m.tx + m.ty + 1, k: 'mountain', tx: m.tx, ty: m.ty });
-    for (const n of state.nodes.values())
-      if (state.seen(n.tx + 0.5, n.ty + 0.5) && inView(n.tx + 0.5, n.ty + 0.5)) list.push({ depth: n.tx + n.ty + 1, k: 'node', n });
+    const list = this.drawList;
+    const flat = this.flatList;
+    list.length = 0;
+    flat.length = 0;
+    let poolIdx = 0;
+
+    for (let i = 0; i < this.mountains.length; i++) {
+      const m = this.mountains[i];
+      if (m.px + 34 < vis.x0 || m.px - 34 > vis.x1 || m.py + 18 < vis.y0 || m.py - 46 > vis.y1) continue;
+      const d = this.allocDrawable(poolIdx++);
+      d.depth = m.tx + m.ty + 1;
+      d.k = 'mountain';
+      d.px = m.px;
+      d.py = m.py;
+      d.tx = m.tx;
+      d.ty = m.ty;
+      list.push(d);
+    }
+
+    for (const n of state.nodes.values()) {
+      if (!state.seen(n.tx + 0.5, n.ty + 0.5)) continue;
+      const p = worldToPx(n.tx + 0.5, n.ty + 0.5);
+      const topPad = n.type === 'tree' ? 110 : 28;
+      const sidePad = n.type === 'tree' ? 34 : 22;
+      if (p.px + sidePad < vis.x0 || p.px - sidePad > vis.x1 || p.py + 20 < vis.y0 || p.py - topPad > vis.y1) continue;
+      const d = this.allocDrawable(poolIdx++);
+      d.depth = n.tx + n.ty + 1;
+      d.k = 'node';
+      d.px = p.px;
+      d.py = p.py;
+      d.n = n;
+      list.push(d);
+    }
+
     for (const b of state.buildings.values()) {
       const s = BUILDING_DEFS[b.type].size;
-      if (!inView(b.tx + s / 2, b.ty + s / 2)) continue;
+      const c = worldToPx(b.tx + s / 2, b.ty + s / 2);
+      const halfSpanX = s * (TILE_W / 2) + 28;
+      const halfSpanY = s * (TILE_H / 2) + 12;
+      const topH = b.type === 'farm' ? 24 : 175;
+      if (c.px + halfSpanX < vis.x0 || c.px - halfSpanX > vis.x1 || c.py + halfSpanY < vis.y0 || c.py - topH > vis.y1) continue;
       if (b.type === 'farm') flat.push(b);
-      else list.push({ depth: b.tx + b.ty + s, k: 'building', b });
+      else {
+        const d = this.allocDrawable(poolIdx++);
+        d.depth = b.tx + b.ty + s;
+        d.k = 'building';
+        d.px = c.px;
+        d.py = c.py;
+        d.b = b;
+        list.push(d);
+      }
     }
-    // Giro gradual: ~10 rad/s (media vuelta en 0,3 s).
-    this.dustBudget = DUST_PER_FRAME;
+
+    this.dustBudget = this.quality.dustPerFrame;
     this.dustScale = Math.max(1, this.dustSeen / 25);
     this.dustSeen = 0;
     const turnStep = Math.min(0.1, Math.max(0, (now - this.lastDraw) / 1000)) * TURN_RATE;
     this.lastDraw = now;
+    let visibleUnits = 0;
+
     for (const cu of state.units.values()) {
       cu.turn = cu.turn === undefined ? cu.face : approachAngle(cu.turn, cu.face, turnStep);
       const p = state.unitPos(cu, now);
-      // Los aviones se dibujan encima de todo.
+      const w = worldToPx(p.x, p.y);
       const flying = state.statsOf(cu.v.owner, cu.v.type).flies;
-      // Sobre una muralla: el defensor arriba del todo; el que trepa, a media altura de la escala.
-      // Solo las murallas: por una puerta se pasa a ras del suelo, bajo el arco (antes se levantaba
-      // a la altura de la muralla y parecía caminar por el techo de la puerta).
-      const wallOwner = wallsOnly.get(Math.floor(p.y) * 100_000 + Math.floor(p.x));
+      const wallOwner = this.wallsOnly.get(Math.floor(p.y) * 100_000 + Math.floor(p.x));
       const lift = wallOwner === undefined ? 0 : cu.v.cl ? WALL_LIFT / 2 : WALL_LIFT;
-      if (inView(p.x, p.y)) this.dustFrom(cu, state, p.x, p.y, now);
-      // Derribado: desde cuándo (cae, queda en el suelo y se levanta).
-      // Al caer derribado levanta polvo (una vez).
-      if (cu.v.dn && cu.downAt === undefined && inView(p.x, p.y)) {
-        const q = worldToPx(p.x, p.y);
-        this.particles.burst(q.px, q.py, 5, 'dust', now, 0.8);
+      const py = w.py - lift;
+      const topPad = flying ? 95 : 64;
+      const visible = !(w.px + 32 < vis.x0 || w.px - 32 > vis.x1 || py + 16 < vis.y0 || py - topPad > vis.y1);
+      if (cu.v.dn && cu.downAt === undefined && visible) {
+        this.particles.burst(w.px, w.py, 5, 'dust', now, 0.8);
       }
       if (cu.v.dn) cu.downAt ??= now;
       else cu.downAt = undefined;
-      if (inView(p.x, p.y)) list.push({ depth: p.x + p.y + (flying ? 10_000 : 0) + (lift ? 0.9 : 0), k: 'unit', u: { ...cu.v, walk: cu.moving ? 1 : undefined, sp: cu.speed, ...(cu.hurtAt !== undefined && now - cu.hurtAt < HURT_MS ? { hf: 1 - (now - cu.hurtAt) / HURT_MS } : {}), ...(cu.v.state === 'attacking' || (cu.hitAt !== undefined && now - cu.hitAt < RECENT_STRIKE_MS) ? { ha: cu.hitAt, cool: swingMs(state.statsOf(cu.v.owner, cu.v.type).attack.cooldown) } : {}) }, x: p.x, y: p.y, face: cu.turn!, lift });
-    }
-    list.sort((a, b) => a.depth - b.depth);
+      if (!visible) continue;
 
-    for (const b of flat) {
+      this.dustFrom(cu, state, w.px, w.py, now);
+      visibleUnits++;
+      const d = this.allocDrawable(poolIdx++);
+      d.depth = p.x + p.y + (flying ? 10_000 : 0) + (lift ? 0.9 : 0);
+      d.k = 'unit';
+      d.px = w.px;
+      d.py = py;
+      d.cu = cu;
+      d.x = p.x;
+      d.y = p.y;
+      d.face = cu.turn!;
+      d.lift = lift;
+      list.push(d);
+    }
+
+    list.sort((a, b) => a.depth - b.depth);
+    beginArtFrame(z, cam.zoom, this.quality, visibleUnits);
+
+    for (let i = 0; i < flat.length; i++) {
+      const b = flat[i];
       if (b.progress < 1) drawConstruction(ctx, b, state.color(b.owner), state.faction(b.owner));
       else drawBuilding(ctx, b, state.color(b.owner), state.faction(b.owner));
     }
 
-    // Marcas de selección en el suelo (debajo de todo).
-    for (const d of list) {
-      if (d.k === 'unit' && sel.units.has(d.u.id)) {
-        const p = worldToPx(d.x, d.y);
-        const r = UNIT_LOOK[d.u.type].ring;
-        ellipse(ctx, p.px, p.py - d.lift, r, r / 2, null, ringColor(state, d.u.owner), 1.5);
-      } else if (d.k === 'node' && sel.node === d.n.id) {
-        outlineFootprint(ctx, d.n.tx, d.n.ty, 1, '#ffe27a');
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (d.k === 'unit' && sel.units.has(d.cu!.v.id)) {
+        const r = UNIT_LOOK[d.cu!.v.type].ring;
+        ellipse(ctx, d.px, d.py, r, r / 2, null, ringColor(state, d.cu!.v.owner), 1.5);
+      } else if (d.k === 'node' && sel.node === d.n!.id) {
+        outlineFootprint(ctx, d.n!.tx, d.n!.ty, 1, '#ffe27a');
       }
     }
     if (sel.building !== null) {
@@ -499,38 +643,90 @@ export class Renderer {
     }
 
     this.mark('ground');
-    // Niebla de guerra: negro donde nunca se estuvo, velo gris donde no se ve ahora.
-    if (state.fog) this.drawFog(ctx, state);
+    if (state.fog) this.drawFog(ctx, state, vis);
     this.mark('fog');
-    // Alcance de los tiradores seleccionados (encima de la niebla, para verlo siempre).
-    this.drawRanges(ctx, state, list, sel, now);
 
-    // Frente de formación que se está arrastrando: la línea, los puestos y una flecha hacia adelante.
+    this.drawRanges(ctx, state, list, sel, now);
+    if (orders && sel.units.size > 0) this.drawPendingOrders(ctx, state, orders, sel, now);
+
     if (front) {
+      const amove = front.mode === 'amove';
+      const baseCol = amove ? 'rgba(255,168,76,0.92)' : 'rgba(125,255,138,0.92)';
+      const fillCol = amove ? 'rgba(255,168,76,0.34)' : 'rgba(125,255,138,0.34)';
       const a = worldToPx(front.a.x, front.a.y), b = worldToPx(front.b.x, front.b.y);
-      ctx.strokeStyle = 'rgba(125,255,138,0.9)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = baseCol;
+      ctx.lineWidth = front.running ? 2.6 : 2;
       ctx.beginPath();
       ctx.moveTo(a.px, a.py);
       ctx.lineTo(b.px, b.py);
       ctx.stroke();
-      for (const s of front.spots) {
+
+      for (let i = 0; i < front.spots.length; i++) {
+        const s = front.spots[i];
         const p = worldToPx(s.x, s.y);
-        ellipse(ctx, p.px, p.py, 5, 2.5, 'rgba(125,255,138,0.35)', 'rgba(125,255,138,0.9)', 1);
+        if (s.rank === 1) {
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = baseCol;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(p.px, p.py - 3);
+          ctx.lineTo(p.px + 5, p.py);
+          ctx.lineTo(p.px, p.py + 3);
+          ctx.lineTo(p.px - 5, p.py);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (s.rank === -1 || s.rank === -2) {
+          ellipse(ctx, p.px, p.py, 5.5, 2.8, fillCol, '#ffe27a', 1.1);
+        } else if (s.rank === 2) {
+          ellipse(ctx, p.px, p.py, 6.5, 3.2, fillCol, baseCol, 1.3);
+        } else {
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = baseCol;
+          ctx.lineWidth = 1;
+          ctx.fillRect(p.px - 4.2, p.py - 2.2, 8.4, 4.4);
+          ctx.strokeRect(p.px - 4.2, p.py - 2.2, 8.4, 4.4);
+        }
       }
+
+      const drawArrow = (wx: number, wy: number, len: number) => {
+        const m = worldToPx(wx, wy), t = worldToPx(wx + front.face.x * len, wy + front.face.y * len);
+        const ang = Math.atan2(t.py - m.py, t.px - m.px);
+        ctx.strokeStyle = baseCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(m.px, m.py);
+        ctx.lineTo(t.px, t.py);
+        ctx.lineTo(t.px - Math.cos(ang - 0.5) * 9, t.py - Math.sin(ang - 0.5) * 9);
+        ctx.moveTo(t.px, t.py);
+        ctx.lineTo(t.px - Math.cos(ang + 0.5) * 9, t.py - Math.sin(ang + 0.5) * 9);
+        ctx.stroke();
+        return t;
+      };
+
       const mx = (front.a.x + front.b.x) / 2, my = (front.a.y + front.b.y) / 2;
-      const m = worldToPx(mx, my), t = worldToPx(mx + front.face.x * 2.2, my + front.face.y * 2.2);
-      const ang = Math.atan2(t.py - m.py, t.px - m.px);
-      ctx.beginPath();
-      ctx.moveTo(m.px, m.py);
-      ctx.lineTo(t.px, t.py);
-      ctx.lineTo(t.px - Math.cos(ang - 0.5) * 9, t.py - Math.sin(ang - 0.5) * 9);
-      ctx.moveTo(t.px, t.py);
-      ctx.lineTo(t.px - Math.cos(ang + 0.5) * 9, t.py - Math.sin(ang + 0.5) * 9);
-      ctx.stroke();
+      const tip = drawArrow(mx, my, 2.5);
+      const widthTiles = Math.hypot(front.b.x - front.a.x, front.b.y - front.a.y);
+      if (widthTiles >= 6) {
+        drawArrow(front.a.x + (front.b.x - front.a.x) * 0.2, front.a.y + (front.b.y - front.a.y) * 0.2, 1.5);
+        drawArrow(front.a.x + (front.b.x - front.a.x) * 0.8, front.a.y + (front.b.y - front.a.y) * 0.8, 1.5);
+      }
+
+      const formName = front.formation === 'column' ? 'Column' : 'Line';
+      const label = `${amove ? 'Attack-Move · ' : ''}${formName} · ${front.spots.length}${front.running ? ' · Run' : ' · Walk'}`;
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const lx = tip.px - tw / 2 - 5;
+      const ly = tip.py - 20;
+      ctx.fillStyle = 'rgba(14, 11, 8, 0.85)';
+      ctx.fillRect(lx, ly, tw + 10, 15);
+      ctx.strokeStyle = baseCol;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, ly, tw + 10, 15);
+      ctx.fillStyle = '#f6efe0';
+      ctx.fillText(label, lx + 5, ly + 11);
     }
 
-    // Colina Sagrada: anillo dorado en la cima (del color de quien la tiene).
     const hill = state.victory.hill;
     if (hill) {
       const p = worldToPx(hill.x, hill.y);
@@ -540,12 +736,10 @@ export class Renderer {
       const col = hill.contested ? '#ff6b5b' : hill.holder ? state.color(hill.holder) : '#f0c14b';
       ellipse(ctx, p.px, p.py, hill.r * 32 * Math.SQRT2, hill.r * 16 * Math.SQRT2, null, col, 2.5);
       ctx.restore();
-      // Estandarte en la cima.
       line(ctx, p.px, p.py, p.px, p.py - 34, '#5a4a3a', 2);
       poly(ctx, [p.px, p.py - 34, p.px + 16, p.py - 30, p.px, p.py - 25], hill.holder ? state.color(hill.holder) : '#f0c14b');
     }
 
-    // Campos de batalla: un anillo rojo con el radio de la batalla.
     for (const b of state.battles) {
       const p = worldToPx(b.x, b.y);
       ctx.save();
@@ -555,14 +749,13 @@ export class Renderer {
       ctx.restore();
     }
 
-    // Caídos en combate: su animación de morir, y se desvanecen.
-    state.corpses = state.corpses.filter((c) => now - c.t0 < CORPSE_MS);
-    for (const c of state.corpses) {
+    compactInPlace(state.corpses, (c) => now - c.t0 < CORPSE_MS);
+    for (let i = 0; i < state.corpses.length; i++) {
+      const c = state.corpses[i];
       const age = (now - c.t0) / 1000;
-      if (!inView(c.v.x, c.v.y)) continue;
       const fall = corpseFall(c, age);
       const p = worldToPx(fall.x, fall.y);
-      // Al tocar el suelo, un poco de polvo (más si salió despedido).
+      if (p.px + 30 < vis.x0 || p.px - 30 > vis.x1 || p.py + 16 < vis.y0 || p.py - 56 > vis.y1) continue;
       if (!c.dusted && fall.landed) {
         c.dusted = true;
         this.particles.burst(p.px, p.py, c.heavy ? 7 : 3, 'dust', now, c.heavy ? 1.1 : 0.55);
@@ -571,81 +764,80 @@ export class Renderer {
       drawDyingUnit(ctx, c.v, p.px, p.py, state.color(c.v.owner), state.faction(c.v.owner), c.face, fall.anim);
       ctx.globalAlpha = 1;
     }
-    this.drawStuckArrows(ctx, now, inView);
+    this.drawStuckArrows(ctx, now, vis);
+    this.drawPuffs(ctx, now, 'dust', vis);
 
-    this.drawPuffs(ctx, now, 'dust');
-
-    for (const d of list) {
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
       switch (d.k) {
-        case 'mountain': {
-          const p = worldToPx(d.tx + 0.5, d.ty + 0.5);
-          drawMountain(ctx, p.px, p.py, hash(d.tx, d.ty));
+        case 'mountain':
+          drawMountain(ctx, d.px, d.py, hash(d.tx, d.ty));
           break;
-        }
-        case 'node': {
-          const p = worldToPx(d.n.tx + 0.5, d.n.ty + 0.5);
-          drawNode(ctx, d.n, p.px, p.py);
+        case 'node':
+          drawNode(ctx, d.n!, d.px, d.py);
           break;
-        }
         case 'building': {
-          const color = state.color(d.b.owner);
-          if (d.b.progress < 1) drawConstruction(ctx, d.b, color, state.faction(d.b.owner));
-          else drawBuilding(ctx, d.b, color, state.faction(d.b.owner));
+          const b = d.b!;
+          const color = state.color(b.owner);
+          if (b.progress < 1) drawConstruction(ctx, b, color, state.faction(b.owner));
+          else drawBuilding(ctx, b, color, state.faction(b.owner));
           break;
         }
         case 'unit': {
-          const p = worldToPx(d.x, d.y);
-          p.py -= d.lift;
-          if (d.u.buff) buffRing(ctx, p.px, p.py, d.u.buff, UNIT_LOOK[d.u.type].ring + 2, now);
-          // Derribado por una carga: en el suelo (cuadro de la caída) hasta que se levanta.
-          if (d.u.dn && drawDyingUnit(ctx, d.u, p.px, p.py, state.color(d.u.owner), state.faction(d.u.owner), d.face, fallTime(now - (state.units.get(d.u.id)?.downAt ?? now)))) break;
-          drawUnit(ctx, d.u, p.px, p.py, state.color(d.u.owner), now, state.faction(d.u.owner), isUpgraded(d.u.type, state.techsOf(d.u.owner)), d.face);
+          const cu = d.cu!;
+          const uv = this.unitScratchFrom(cu, state, now);
+          const owner = uv.owner;
+          const color = state.color(owner);
+          const faction = state.faction(owner);
+          if (uv.buff) buffRing(ctx, d.px, d.py, uv.buff, UNIT_LOOK[uv.type].ring + 2, now);
+          if (uv.dn && drawDyingUnit(ctx, uv, d.px, d.py, color, faction, d.face, fallTime(now - (cu.downAt ?? now)))) break;
+          drawUnit(ctx, uv, d.px, d.py, color, now, faction, isUpgraded(uv.type, state.techsOf(owner)), d.face, sel.units.has(uv.id));
           break;
         }
       }
     }
 
     this.mark('units');
-    this.drawStandards(ctx, state, list, sel, now);
+    this.drawStandards(ctx, state, list, sel, now, cam.zoom, groupOf);
 
-    // Barras de vida: de lo seleccionado y de todo lo que esté herido.
-    for (const d of list) {
+    const zoomFar = cam.zoom < 0.65;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
       if (d.k === 'unit') {
-        // Barras solo donde importan: todas en lo elegido; en el resto, la vida si está herido,
-        // la moral si flaquea y el aguante si están agotados. Muy lejos, solo lo elegido.
-        const chosen = sel.units.has(d.u.id), far = cam.zoom < 0.6 || (!!d.u.rg && !chosen);
-        const max = state.statsOf(d.u.owner, d.u.type).hp;
-        if (chosen || (!far && d.u.hp < max)) {
-          const p = worldToPx(d.x, d.y);
-          healthBar(ctx, p.px, p.py - d.lift - unitTop(d.u.type, state.faction(d.u.owner)) - 4, d.u.hp / max);
+        const u = d.cu!.v;
+        const chosen = sel.units.has(u.id);
+        const far = zoomFar || (!!u.rg && !chosen);
+        const max = state.statsOf(u.owner, u.type).hp;
+        const topOffset = unitTop(u.type, state.faction(u.owner));
+        if (chosen || (u.hp < max && (!zoomFar || !u.rg))) {
+          healthBar(ctx, d.px, d.py - topOffset - 4, u.hp / max);
         }
-        const top = unitTop(d.u.type, state.faction(d.u.owner)) + d.lift;
-        const p = worldToPx(d.x, d.y);
-        // Aguante (amarillo) cuando la tropa está cansada.
-        if (d.u.st !== undefined && !d.u.rout && ((chosen && d.u.st < 70) || (!far && d.u.st < 25))) staminaBar(ctx, p.px, p.py - top + 2, d.u.st / 100);
-        // Moral (azul) bajo la vida cuando no está completa; bandera blanca si huye.
-        if (d.u.morale !== undefined && !d.u.rout && (chosen || (!far && d.u.morale < 45))) moraleBar(ctx, p.px, p.py - top - 0.5, d.u.morale / 100);
-        if (d.u.rout) whiteFlag(ctx, p.px, p.py - top - 6, now + d.u.id * 97);
-        if (d.u.rank) chevrons(ctx, p.px - 13, p.py - top - 1, d.u.rank);
-        if (d.u.type === 'general') generalBanner(ctx, p.px + 9, p.py - top + 6, state.color(d.u.owner), now + d.u.id * 31);
+        const topY = d.py - topOffset;
+        if (u.st !== undefined && !u.rout && ((chosen && u.st < 70) || (!far && u.st < 25))) {
+          staminaBar(ctx, d.px, topY + 2, u.st / 100);
+        }
+        if (u.morale !== undefined && !u.rout && (chosen || (!far && u.morale < 45))) {
+          moraleBar(ctx, d.px, topY - 0.5, u.morale / 100);
+        }
+        if (u.rout) whiteFlag(ctx, d.px, topY - 6, now + u.id * 97);
+        if (u.rank && (chosen || !far)) chevrons(ctx, d.px - 13, topY - 1, u.rank);
+        if (u.type === 'general') generalBanner(ctx, d.px + 9, topY + 6, state.color(u.owner), now + u.id * 31);
       } else if (d.k === 'building') {
-        const max = state.maxHpOf(d.b);
-        if (d.b.progress >= 1 && (d.b.hp < max || sel.building === d.b.id)) {
-          const s = BUILDING_DEFS[d.b.type].size;
-          const c = worldToPx(d.b.tx + s / 2, d.b.ty + s / 2);
-          healthBar(ctx, c.px, c.py - buildingTop(d.b, state.faction(d.b.owner)) - 4, d.b.hp / max, 16 + s * 10);
-        } else if (d.b.progress < 1) {
-          const s = BUILDING_DEFS[d.b.type].size;
-          const c = worldToPx(d.b.tx + s / 2, d.b.ty + s / 2);
-          // Barra de progreso de construcción (azul).
+        const b = d.b!;
+        const max = state.maxHpOf(b);
+        if (b.progress >= 1 && (b.hp < max || sel.building === b.id)) {
+          const s = BUILDING_DEFS[b.type].size;
+          healthBar(ctx, d.px, d.py - buildingTop(b, state.faction(b.owner)) - 4, b.hp / max, 16 + s * 10);
+        } else if (b.progress < 1) {
           ctx.fillStyle = '#0d1b2a';
-          ctx.fillRect(c.px - 15, c.py - 12, 30, 4);
+          ctx.fillRect(d.px - 15, d.py - 12, 30, 4);
           ctx.fillStyle = '#5ab0ff';
-          ctx.fillRect(c.px - 15, c.py - 12, 30 * d.b.progress, 4);
+          ctx.fillRect(d.px - 15, d.py - 12, 30 * b.progress, 4);
         }
       }
     }
-    for (const b of flat)
+    for (let i = 0; i < flat.length; i++) {
+      const b = flat[i];
       if (b.progress < 1) {
         const c = worldToPx(b.tx + 1.5, b.ty + 1.5);
         ctx.fillStyle = '#0d1b2a';
@@ -653,8 +845,8 @@ export class Renderer {
         ctx.fillStyle = '#5ab0ff';
         ctx.fillRect(c.px - 15, c.py - 4, 30 * b.progress, 4);
       }
+    }
 
-    // Punto de reunión del edificio propio seleccionado.
     if (sel.building !== null) {
       const b = state.buildings.get(sel.building);
       if (b?.rally && b.owner === state.you) {
@@ -676,15 +868,32 @@ export class Renderer {
     }
 
     this.mark('bars');
-    this.drawEffects(ctx, state, now, inView);
-    this.drawPuffs(ctx, now, 'smoke');
+    this.drawEffects(ctx, state, now, vis);
+    this.drawPuffs(ctx, now, 'smoke', vis);
     this.mark('effects');
 
-    // Previsualización del edificio a colocar.
+    const drawBlockedCross = (tx: number, ty: number, size: number) => {
+      const top = worldToPx(tx, ty);
+      const right = worldToPx(tx + size, ty);
+      const bottom = worldToPx(tx + size, ty + size);
+      const left = worldToPx(tx, ty + size);
+      ctx.strokeStyle = 'rgba(255,235,235,0.92)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(top.px, top.py);
+      ctx.lineTo(bottom.px, bottom.py);
+      ctx.moveTo(right.px, right.py);
+      ctx.lineTo(left.px, left.py);
+      ctx.stroke();
+    };
+
     if (ghost?.line) {
       for (const t of ghost.line) {
         fillFootprint(ctx, t.x, t.y, 1, t.ok ? 'rgba(80,220,110,0.35)' : 'rgba(230,60,60,0.4)');
-        if (!t.ok) continue;
+        if (!t.ok) {
+          drawBlockedCross(t.x, t.y, 1);
+          continue;
+        }
         ctx.globalAlpha = 0.55;
         drawBuilding(ctx, { id: 0, owner: state.you, type: 'wall', tx: t.x, ty: t.y, hp: 1, progress: 1 }, state.color(state.you), state.faction(state.you));
         ctx.globalAlpha = 1;
@@ -693,36 +902,70 @@ export class Renderer {
       const s = BUILDING_DEFS[ghost.type].size;
       fillFootprint(ctx, ghost.tx, ghost.ty, s, ghost.ok ? 'rgba(80,220,110,0.35)' : 'rgba(230,60,60,0.4)');
       outlineFootprint(ctx, ghost.tx, ghost.ty, s, ghost.ok ? '#7dff8a' : '#ff6b6b', 2);
+      if (!ghost.ok) drawBlockedCross(ghost.tx, ghost.ty, s);
       ctx.globalAlpha = 0.55;
-      drawBuilding(ctx, { id: 0, owner: state.you, type: ghost.type, tx: ghost.tx, ty: ghost.ty, hp: 1, progress: 1, stock: BUILDING_DEFS[ghost.type].field?.amount }, state.color(state.you), state.faction(state.you));
+      drawBuilding(
+        ctx,
+        { id: 0, owner: state.you, type: ghost.type, tx: ghost.tx, ty: ghost.ty, hp: 1, progress: 1, stock: BUILDING_DEFS[ghost.type].field?.amount },
+        state.color(state.you),
+        state.faction(state.you),
+      );
       ctx.globalAlpha = 1;
     }
 
-    // Marcas de órdenes (clic derecho).
-    for (const m of markers) {
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
       const age = (now - m.t0) / 600;
       if (age >= 1) continue;
       const p = worldToPx(m.x, m.y);
       ctx.globalAlpha = 1 - age;
-      ellipse(ctx, p.px, p.py, 6 + age * 10, 3 + age * 5, null, m.color, 2);
+      if (m.kind === 'attack' || m.kind === 'amove') {
+        const rx = 5 + age * 9;
+        const ry = 2.8 + age * 4.8;
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p.px, p.py - ry);
+        ctx.lineTo(p.px + rx, p.py);
+        ctx.lineTo(p.px, p.py + ry);
+        ctx.lineTo(p.px - rx, p.py);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = m.color;
+        ctx.fillRect(p.px - 1.5, p.py - 1.5, 3, 3);
+      } else if (m.kind === 'build') {
+        const r = 6 + age * 8;
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.px - r, p.py - r * 0.52, r * 2, r * 1.04);
+      } else if (m.kind === 'gather') {
+        ellipse(ctx, p.px, p.py, 5 + age * 9, 2.5 + age * 4.5, null, m.color, 2);
+        ctx.fillStyle = m.color;
+        ctx.fillRect(p.px - 1.5, p.py - 1.5, 3, 3);
+      } else {
+        ellipse(ctx, p.px, p.py, 6 + age * 10, 3 + age * 5, null, m.color, 2);
+        ellipse(ctx, p.px, p.py, Math.max(1.5, 3 + age * 4), Math.max(0.8, 1.5 + age * 2), null, m.color, 1);
+      }
       ctx.globalAlpha = 1;
     }
+
+    endArtFrame();
+    this.stats.visibleUnits = visibleUnits;
+    this.stats.totalUnits = state.units.size;
+    this.stats.visibleEntities = list.length + flat.length;
+    this.stats.totalEntities = state.units.size + state.buildings.size + state.nodes.size + this.mountains.length;
+    this.stats.renderedSprites = artFrameStats.spritesDrawn + artFrameStats.buildingDraws;
+    this.stats.particleCount = this.particles.activeCount(now);
+    this.stats.stuckArrows = this.stuck.length;
   }
 
-  /** Tiempo (ms, promedio suave) de cada parte del dibujo: lo muestra el medidor F3. */
-  readonly timings: Record<string, number> = {};
-  private markAt = 0;
   private mark(name?: string): void {
     const t = performance.now();
     if (name) this.timings[name] = (this.timings[name] ?? 0) * 0.9 + (t - this.markAt) * 0.1;
     this.markAt = t;
   }
 
-  /**
-   * Polvo que levantan los que se mueven rápido: la caballería y los vehículos siempre que
-   * van ligero, la infantería solo corriendo (poco). Sale por detrás, a los pies.
-   */
-  private dustFrom(cu: ClientUnit, state: ClientState, x: number, y: number, now: number): void {
+  private dustFrom(cu: ClientUnit, state: ClientState, px: number, py: number, now: number): void {
     if (!cu.moving || !cu.speed || this.dustBudget <= 0) return;
     const st = state.statsOf(cu.v.owner, cu.v.type);
     if (st.flies) return;
@@ -730,21 +973,27 @@ export class Renderer {
     const base = mounted ? (cu.speed > 1.6 ? 90 : 0) : cu.v.walk !== 1 && cu.speed > 1.3 ? 260 : 0;
     if (!base) return;
     this.dustSeen++;
-    // Muchos a la vez: cada uno levanta polvo más de vez en cuando (así todos levantan algo).
     if (now - (cu.dustAt ?? 0) < base * this.dustScale) return;
     cu.dustAt = now;
     this.dustBudget--;
-    const p = worldToPx(x, y);
     const f = cu.turn ?? cu.face;
     const size = mounted ? 1 : 0.6;
-    this.particles.emit({
-      x: p.px - Math.cos(f) * 7 * size + (Math.random() - 0.5) * 6, y: p.py - Math.sin(f) * 4 * size, z: 1,
-      vx: -Math.cos(f) * 10 + (Math.random() - 0.5) * 8, vy: -Math.sin(f) * 5, vz: 6 * size,
-      r0: 2.5 * size, r1: (7 + Math.random() * 4) * size, t0: now, life: 650 + Math.random() * 350, alpha: 0.32 * (mounted ? 1 : 0.8), kind: 'dust',
-    });
+    this.particles.emitValues(
+      px - Math.cos(f) * 7 * size + (Math.random() - 0.5) * 6,
+      py - Math.sin(f) * 4 * size,
+      1,
+      -Math.cos(f) * 10 + (Math.random() - 0.5) * 8,
+      -Math.sin(f) * 5,
+      6 * size,
+      2.5 * size,
+      (7 + Math.random() * 4) * size,
+      now,
+      650 + Math.random() * 350,
+      0.32 * (mounted ? 1 : 0.8),
+      'dust',
+    );
   }
 
-  /** Nube suave (degradado) de polvo o de humo, pintada una sola vez. */
   private puffSprite(kind: PuffKind): HTMLCanvasElement {
     let c = this.puffImg[kind];
     if (c) return c;
@@ -762,40 +1011,36 @@ export class Renderer {
     return c;
   }
 
-  /**
-   * Alcance de los tiradores seleccionados (arqueros, honderos, jinetes arqueros, máquinas):
-   * la zona a tiro sombreada y su borde punteado. Con un regimiento entero se dibuja la unión de
-   * todos los círculos: una sola mancha con un solo contorno, no 30 anillos encimados.
-   */
-  private drawRanges(ctx: CanvasRenderingContext2D, state: ClientState, list: { k: string; u?: UnitView; x?: number; y?: number; lift?: number }[], sel: { units: Set<number> }, now: number): void {
-    const rings: { px: number; py: number; rx: number; ry: number }[] = [];
-    for (const d of list) {
-      if (d.k !== 'unit' || !sel.units.has(d.u!.id) || rings.length >= MAX_RANGE_RINGS) continue;
-      const attack = state.statsOf(d.u!.owner, d.u!.type).attack;
+  private drawRanges(ctx: CanvasRenderingContext2D, state: ClientState, list: Drawable[], sel: { units: Set<number> }, now: number): void {
+    const rings = this.rangeRings;
+    rings.length = 0;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (d.k !== 'unit') continue;
+      const u = d.cu!.v;
+      if (!sel.units.has(u.id) || rings.length >= MAX_RANGE_RINGS) continue;
+      const attack = state.statsOf(u.owner, u.type).attack;
       if (attack.type !== 'ranged') continue;
-      const p = worldToPx(d.x!, d.y!);
-      rings.push({ px: p.px, py: p.py - (d.lift ?? 0), rx: attack.range * (TILE_W / 2) * Math.SQRT2, ry: attack.range * (TILE_H / 2) * Math.SQRT2 });
+      rings.push({ px: d.px, py: d.py, rx: attack.range * (TILE_W / 2) * Math.SQRT2, ry: attack.range * (TILE_H / 2) * Math.SQRT2 });
     }
     if (!rings.length) return;
-    const path = () => {
-      ctx.beginPath();
-      for (const r of rings) {
-        ctx.moveTo(r.px + r.rx, r.py);
-        ctx.ellipse(r.px, r.py, r.rx, r.ry, 0, 0, Math.PI * 2);
-      }
-    };
     ctx.save();
-    // Zona a tiro: todas las elipses en un mismo trazo se rellenan una sola vez (la unión).
-    path();
+    ctx.beginPath();
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i];
+      ctx.moveTo(r.px + r.rx, r.py);
+      ctx.ellipse(r.px, r.py, r.rx, r.ry, 0, 0, Math.PI * 2);
+    }
     ctx.fillStyle = 'rgba(255,226,122,0.09)';
     ctx.fill();
-    // Contorno de la unión: cada elipse se traza por tramos, salteando los que caen dentro de otra.
     ctx.beginPath();
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i];
       let open = false;
       for (let k = 0; k <= RANGE_SEGMENTS; k++) {
-        const a = (k / RANGE_SEGMENTS) * Math.PI * 2, x = r.px + Math.cos(a) * r.rx, y = r.py + Math.sin(a) * r.ry;
+        const a = (k / RANGE_SEGMENTS) * Math.PI * 2;
+        const x = r.px + Math.cos(a) * r.rx;
+        const y = r.py + Math.sin(a) * r.ry;
         let inside = false;
         for (let j = 0; j < rings.length && !inside; j++) {
           if (j === i) continue;
@@ -818,111 +1063,423 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawPuffs(ctx: CanvasRenderingContext2D, now: number, kind: PuffKind): void {
+  private drawPuffs(ctx: CanvasRenderingContext2D, now: number, kind: PuffKind, vis: { x0: number; y0: number; x1: number; y1: number }): void {
     const img = this.puffSprite(kind);
-    for (const p of this.particles.pool) {
+    const pool = this.particles.pool;
+    const out = this.puffOut;
+    for (let i = 0; i < pool.length; i++) {
+      const p = pool[i];
       if (!p.alive || p.kind !== kind) continue;
       if (now - p.t0 >= p.life) {
         p.alive = false;
         continue;
       }
-      const s = puffAt(p, now);
-      if (s.a <= 0.01) continue;
-      ctx.globalAlpha = s.a;
-      ctx.drawImage(img, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+      puffAtInto(p, now, out);
+      if (out.a <= 0.01) continue;
+      if (out.x + out.r < vis.x0 || out.x - out.r > vis.x1 || out.y + out.r < vis.y0 || out.y - out.r > vis.y1) continue;
+      ctx.globalAlpha = out.a;
+      ctx.drawImage(img, out.x - out.r, out.y - out.r, out.r * 2, out.r * 2);
     }
     ctx.globalAlpha = 1;
   }
 
-  /**
-   * Estandartes de regimiento (Total War): sobre cada regimiento a la vista, un banderín con el
-   * color del dueño, cuántos quedan, y barras de vida y moral del conjunto. Bandera blanca si huye.
-   */
-  private drawStandards(ctx: CanvasRenderingContext2D, state: ClientState, list: { k: string; u?: UnitView; x?: number; y?: number; lift?: number }[], sel: { units: Set<number> }, now: number): void {
-    const regs = new Map<number, { xs: number; ys: number; top: number; n: number; hp: number; mo: number; rout: number; owner: number; chosen: boolean; type: UnitView['type']; wall: boolean; shattered: boolean }>();
-    for (const d of list) {
-      if (d.k !== 'unit' || !d.u?.rg) continue;
-      const u = d.u, rg = d.u.rg, p = worldToPx(d.x!, d.y!);
-      const top = p.py - (d.lift ?? 0) - unitTop(u.type, state.faction(u.owner));
-      const r = regs.get(rg) ?? { xs: 0, ys: 0, top: Infinity, n: 0, hp: 0, mo: 0, rout: 0, owner: u.owner, chosen: false, type: u.type, wall: false, shattered: false };
+  private drawPendingOrders(
+    ctx: CanvasRenderingContext2D,
+    state: ClientState,
+    orders: OrderTracker,
+    sel: { units: Set<number> },
+    now: number,
+  ): void {
+    const routes = orders.getRegimentRoutes(sel.units, state);
+    if (routes.length === 0) return;
+    ctx.save();
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    for (let i = 0; i < routes.length; i++) {
+      const r = routes[i];
+      let prev = worldToPx(r.anchorX, r.anchorY);
+      const multi = r.waypoints.length > 1;
+      for (let k = 0; k < r.waypoints.length; k++) {
+        const wp = r.waypoints[k];
+        const next = worldToPx(wp.x, wp.y);
+        const col =
+          wp.kind === 'attack'
+            ? 'rgba(255, 92, 92, 0.85)'
+            : wp.kind === 'amove'
+              ? 'rgba(255, 168, 76, 0.85)'
+              : wp.kind === 'gather'
+                ? 'rgba(255, 226, 122, 0.85)'
+                : wp.kind === 'build'
+                  ? 'rgba(90, 176, 255, 0.85)'
+                  : 'rgba(125, 255, 138, 0.78)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = k === 0 ? 1.5 : 1.1;
+        ctx.setLineDash([5, 5]);
+        ctx.lineDashOffset = -(now / 80);
+        ctx.beginPath();
+        ctx.moveTo(prev.px, prev.py);
+        ctx.lineTo(next.px, next.py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (wp.kind === 'attack') {
+          ellipse(ctx, next.px, next.py, 7, 3.5, null, col, 1.5);
+          line(ctx, next.px - 5, next.py, next.px + 5, next.py, col, 1.2);
+          line(ctx, next.px, next.py - 3, next.px, next.py + 3, col, 1.2);
+        } else if (wp.kind === 'amove') {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(next.px, next.py - 4);
+          ctx.lineTo(next.px + 6, next.py);
+          ctx.lineTo(next.px, next.py + 4);
+          ctx.lineTo(next.px - 6, next.py);
+          ctx.closePath();
+          ctx.stroke();
+        } else {
+          ellipse(ctx, next.px, next.py, 4.5, 2.3, null, col, 1.3);
+        }
+
+        if (wp.spots && wp.spots.length > 0 && k === r.waypoints.length - 1) {
+          for (let sIdx = 0; sIdx < wp.spots.length; sIdx++) {
+            const sp = worldToPx(wp.spots[sIdx].x, wp.spots[sIdx].y);
+            ctx.fillStyle = 'rgba(125,255,138,0.28)';
+            ctx.fillRect(sp.px - 2, sp.py - 1, 4, 2);
+          }
+        }
+
+        if (multi) {
+          ctx.fillStyle = 'rgba(14,11,8,0.85)';
+          ctx.fillRect(next.px + 5, next.py - 11, 10, 11);
+          ctx.fillStyle = '#f6efe0';
+          ctx.fillText(String(k + 1), next.px + 7, next.py - 2.5);
+        }
+        prev = next;
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawFactionCrest(ctx: CanvasRenderingContext2D, x: number, y: number, faction: FactionId): void {
+    ctx.fillStyle = '#ffe999';
+    ctx.strokeStyle = '#ffe999';
+    ctx.lineWidth = 0.9;
+    switch (faction) {
+      case 'romans':
+        // Aquila diamond
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2.4);
+        ctx.lineTo(x + 2, y);
+        ctx.lineTo(x, y + 2.4);
+        ctx.lineTo(x - 2, y);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'mongols':
+        // Crescent bow
+        ctx.beginPath();
+        ctx.arc(x + 0.6, y, 2.1, Math.PI * 0.45, Math.PI * 1.55);
+        ctx.stroke();
+        break;
+      case 'gauls':
+        // Three-dot triskelion
+        ctx.fillRect(x - 0.7, y - 2, 1.4, 1.4);
+        ctx.fillRect(x - 1.8, y + 0.5, 1.4, 1.4);
+        ctx.fillRect(x + 0.4, y + 0.5, 1.4, 1.4);
+        break;
+      case 'germans':
+        // War cross
+        ctx.fillRect(x - 0.6, y - 2.2, 1.2, 4.4);
+        ctx.fillRect(x - 2, y - 0.6, 4, 1.2);
+        break;
+      case 'visigoths':
+        // Crown 3-point
+        ctx.beginPath();
+        ctx.moveTo(x - 2, y + 1.5);
+        ctx.lineTo(x - 2, y - 1.2);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + 2, y - 1.2);
+        ctx.lineTo(x + 2, y + 1.5);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'ostrogoths':
+        // Lance point
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2.6);
+        ctx.lineTo(x + 1.8, y + 1.8);
+        ctx.lineTo(x - 1.8, y + 1.8);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'vikings':
+        // Twin rune chevron
+        ctx.beginPath();
+        ctx.moveTo(x - 1.6, y - 2);
+        ctx.lineTo(x + 1.4, y);
+        ctx.lineTo(x - 1.6, y + 2);
+        ctx.stroke();
+        break;
+    }
+  }
+
+  private drawStandards(
+    ctx: CanvasRenderingContext2D,
+    state: ClientState,
+    list: Drawable[],
+    sel: { units: Set<number> },
+    now: number,
+    zoom: number,
+    groupOf: ((id: number) => number | null) | null = null,
+  ): void {
+    this.regMap.clear();
+    let poolIdx = 0;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (d.k !== 'unit') continue;
+      const cu = d.cu!;
+      const u = cu.v;
+      if (!u.rg) continue;
+      const rg = u.rg;
+      const top = d.py - unitTop(u.type, state.faction(u.owner));
+      let r = this.regMap.get(rg);
+      if (!r) {
+        r = this.regPool[poolIdx];
+        if (!r) {
+          r = {
+            xs: 0, ys: 0, wxSum: 0, wySum: 0, top: Infinity, n: 0, hp: 0, mo: 0, st: 0, stCount: 0,
+            rout: 0, owner: u.owner, chosen: false, type: u.type, wall: false,
+            shattered: false, charging: false, fighting: false, guard: false, rank: 0, groupNum: null, fxSum: 0, fySum: 0,
+          };
+          this.regPool.push(r);
+        } else {
+          r.xs = 0; r.ys = 0; r.wxSum = 0; r.wySum = 0; r.top = Infinity; r.n = 0; r.hp = 0; r.mo = 0; r.st = 0; r.stCount = 0;
+          r.rout = 0; r.owner = u.owner; r.chosen = false; r.type = u.type; r.wall = false;
+          r.shattered = false; r.charging = false; r.fighting = false; r.guard = false; r.rank = 0; r.groupNum = null; r.fxSum = 0; r.fySum = 0;
+        }
+        poolIdx++;
+        this.regMap.set(rg, r);
+      }
       if (u.sw) r.wall = true;
       if (u.sh) r.shattered = true;
-      r.xs += p.px;
-      r.ys += p.py;
+      if (u.guard) r.guard = true;
+      if (u.rank && u.rank > r.rank) r.rank = u.rank;
+      if (u.state === 'attacking') r.fighting = true;
+      if ((u.tf ?? 0) & TACTICAL_FLAGS.charging) r.charging = true;
+      if (groupOf && u.owner === state.you) {
+        const g = groupOf(u.id);
+        if (g !== null && (r.groupNum === null || g < r.groupNum)) r.groupNum = g;
+      }
+      r.xs += d.px;
+      r.ys += d.py;
+      r.wxSum += d.x;
+      r.wySum += d.y;
+      r.fxSum += Math.cos(d.face);
+      r.fySum += Math.sin(d.face);
       r.top = Math.min(r.top, top);
       r.n++;
       r.hp += u.hp / state.statsOf(u.owner, u.type).hp;
       r.mo += (u.morale ?? 100) / 100;
+      if (u.st !== undefined) {
+        r.st += u.st / 100;
+        r.stCount++;
+      }
       if (u.rout) r.rout++;
       if (sel.units.has(u.id)) r.chosen = true;
-      regs.set(rg, r);
     }
-    for (const r of regs.values()) {
+
+    const detailZoom = zoom >= 0.65;
+
+    // Facing chevron on selected regiments so troop orientation is unmistakable
+    for (const r of this.regMap.values()) {
+      if (r.n < 2 || !r.chosen) continue;
+      const fLen = Math.hypot(r.fxSum, r.fySum);
+      if (fLen < 0.05) continue;
+      const wx = r.wxSum / r.n;
+      const wy = r.wySum / r.n;
+      const fx = r.fxSum / fLen;
+      const fy = r.fySum / fLen;
+      const c = worldToPx(wx, wy);
+      const tip = worldToPx(wx + fx * 1.45, wy + fy * 1.45);
+      const dx = tip.px - c.px;
+      const dy = tip.py - c.py;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy;
+      const py = ux;
+      ctx.strokeStyle = 'rgba(255, 226, 122, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tip.px - ux * 5 + px * 5, tip.py - uy * 5 + py * 3.5);
+      ctx.lineTo(tip.px, tip.py);
+      ctx.lineTo(tip.px - ux * 5 - px * 5, tip.py - uy * 5 - py * 3.5);
+      ctx.stroke();
+    }
+
+    ctx.font = 'bold 7px system-ui, sans-serif';
+    for (const r of this.regMap.values()) {
       if (r.n < 2) continue;
+      const showDetails = r.chosen || detailZoom;
       const x = r.xs / r.n, y = r.top - 10;
       const color = state.color(r.owner);
+      const faction = state.faction(r.owner);
       const routing = r.rout * 2 >= r.n;
-      // Asta
       ctx.fillStyle = '#3b2a1a';
       ctx.fillRect(x - 0.75, y - 16, 1.5, 18);
-      // Paño (ondea un poco)
       const wave = Math.sin(now / 260 + r.xs) * 1.2;
       ctx.fillStyle = routing ? '#f4f1e8' : color;
       ctx.beginPath();
       ctx.moveTo(x + 0.75, y - 16);
-      ctx.lineTo(x + 15, y - 15 + wave);
-      ctx.lineTo(x + 15, y - 7 + wave);
+      ctx.lineTo(x + 17, y - 15 + wave);
+      ctx.lineTo(x + 17, y - 7 + wave);
       ctx.lineTo(x + 0.75, y - 8);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = r.chosen ? '#ffffff' : 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = r.chosen ? 1.2 : 0.8;
+      ctx.strokeStyle = r.chosen ? '#ffffff' : 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = r.chosen ? 1.3 : 0.8;
       ctx.stroke();
-      ctx.fillStyle = routing ? '#333' : '#fff';
-      ctx.font = 'bold 7px system-ui, sans-serif';
+
+      if (showDetails && !routing) {
+        // Faction crest stripe along pole edge
+        ctx.fillStyle = 'rgba(18, 14, 10, 0.55)';
+        ctx.fillRect(x + 0.8, y - 15.6, 5.5, 7.6);
+        this.drawFactionCrest(ctx, x + 3.5, y - 11.8, faction);
+      }
+
+      ctx.fillStyle = routing ? '#b02020' : '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(String(r.n), x + 8, y - 9.3 + wave * 0.5);
+      ctx.fillText(routing ? `${r.n}!` : String(r.n), showDetails && !routing ? x + 11.5 : x + 9, y - 9.3 + wave * 0.5);
       ctx.textAlign = 'start';
-      // Vida (verde) y moral (azul) del regimiento.
-      const bar = (yy: number, frac: number, fg: string) => {
+
+      const hpFrac = Math.max(0, Math.min(1, r.hp / r.n));
+      const moFrac = Math.max(0, Math.min(1, r.mo / r.n));
+      const wavering = !routing && moFrac < 0.45;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(x - 8, y + 3, 18, 2.2);
+      ctx.fillRect(x - 8, y + 6, 18, 2.2);
+      ctx.fillStyle = '#3fb04f';
+      ctx.fillRect(x - 8, y + 3, 18 * hpFrac, 2.2);
+      ctx.fillStyle = wavering ? '#ff9f43' : '#5ab0ff';
+      ctx.fillRect(x - 8, y + 6, 18 * moFrac, 2.2);
+
+      if (wavering && showDetails) {
+        const pulse = 0.55 + 0.45 * Math.sin(now / 160);
+        ctx.strokeStyle = `rgba(255, 168, 68, ${pulse})`;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x - 0.5, y - 17, 19, 10.5);
+      }
+
+      if (r.stCount > 0 && (r.chosen || (detailZoom && r.st / r.stCount < 0.65))) {
+        const stFrac = Math.max(0, Math.min(1, r.st / r.stCount));
+        const lowStamina = stFrac < 0.25;
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.fillRect(x - 8, yy, 16, 2.2);
-        ctx.fillStyle = fg;
-        ctx.fillRect(x - 8, yy, 16 * Math.max(0, Math.min(1, frac)), 2.2);
-      };
-      bar(y + 3, r.hp / r.n, '#3fb04f');
-      bar(y + 6, r.mo / r.n, r.mo / r.n < 0.45 ? '#ff9f43' : '#5ab0ff');
-      // Muro de escudos: un escudo junto al asta. Destrozado: el paño rasgado (una muesca oscura).
-      if (r.wall) {
+        ctx.fillRect(x - 8, y + 9, 18, 1.8);
+        ctx.fillStyle = lowStamina ? '#ff7b3b' : '#e8c547';
+        ctx.fillRect(x - 8, y + 9, 18 * stFrac, 1.8);
+        if (lowStamina && showDetails) {
+          ctx.fillStyle = '#ff7b3b';
+          ctx.fillText('!', x + 11.5, y + 11.2);
+        }
+      }
+
+      if (r.groupNum !== null) {
+        ctx.fillStyle = '#18120c';
+        ctx.fillRect(x - 9.5, y - 16.5, 7, 8);
+        ctx.strokeStyle = '#f0c14b';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(x - 9.5, y - 16.5, 7, 8);
+        ctx.fillStyle = '#ffe27a';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(r.groupNum), x - 6, y - 10);
+        ctx.textAlign = 'start';
+      }
+
+      if (showDetails && r.rank > 0) {
+        const ranks = Math.min(3, r.rank);
+        ctx.strokeStyle = '#f0c14b';
+        ctx.lineWidth = 1.2;
+        for (let k = 0; k < ranks; k++) {
+          const cy = y - 15 - k * 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x - 3, cy);
+          ctx.lineTo(x, cy - 2);
+          ctx.lineTo(x + 3, cy);
+          ctx.stroke();
+        }
+      }
+
+      if (r.wall && showDetails) {
         ctx.fillStyle = '#c9a24a';
         ctx.strokeStyle = '#3b2a1a';
         ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.ellipse(x - 5, y - 10, 3, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(x - 5.5, y - 10, 3, 4, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
-      if (r.shattered) {
-        ctx.fillStyle = 'rgba(30,20,10,0.85)';
+      if (r.guard && (r.chosen || zoom >= 0.72)) {
+        // Hold-position lock pip beside pole
+        ctx.fillStyle = '#78b8f0';
+        ctx.strokeStyle = '#14181e';
+        ctx.lineWidth = 0.7;
+        ctx.fillRect(x - 7, y - 4, 4, 4);
+        ctx.strokeRect(x - 7, y - 4, 4, 4);
+      }
+      if (r.fighting && showDetails && !routing) {
+        // Crossed-blades spark beside flag indicating active melee/combat engagement
+        ctx.strokeStyle = '#ff6b5b';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(x + 15, y - 15 + wave);
-        ctx.lineTo(x + 9, y - 11 + wave);
-        ctx.lineTo(x + 15, y - 7 + wave);
+        ctx.moveTo(x + 19, y - 5);
+        ctx.lineTo(x + 23, y - 1);
+        ctx.moveTo(x + 23, y - 5);
+        ctx.lineTo(x + 19, y - 1);
+        ctx.stroke();
+      }
+      if (r.charging && showDetails) {
+        // Double speed streaks ahead of banner cloth
+        ctx.strokeStyle = '#ffe27a';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x + 19, y - 13.5 + wave);
+        ctx.lineTo(x + 21.5, y - 11.5 + wave);
+        ctx.lineTo(x + 19, y - 9.5 + wave);
+        ctx.moveTo(x + 22, y - 13.5 + wave);
+        ctx.lineTo(x + 24.5, y - 11.5 + wave);
+        ctx.lineTo(x + 22, y - 9.5 + wave);
+        ctx.stroke();
+      }
+      if (routing && showDetails) {
+        // Retreat double-chevron tail marker
+        ctx.strokeStyle = '#ff6b5b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x + 21, y - 13.5 + wave);
+        ctx.lineTo(x + 18.5, y - 11.5 + wave);
+        ctx.lineTo(x + 21, y - 9.5 + wave);
+        ctx.stroke();
+      }
+      if (r.shattered) {
+        ctx.fillStyle = 'rgba(30,20,10,0.88)';
+        ctx.beginPath();
+        ctx.moveTo(x + 17, y - 15 + wave);
+        ctx.lineTo(x + 11, y - 11 + wave);
+        ctx.lineTo(x + 17, y - 7 + wave);
         ctx.closePath();
         ctx.fill();
       }
     }
   }
 
-  /** Flechas que cayeron: quedan clavadas un rato, inclinadas según de dónde vinieron. */
-  private stuck: { x: number; y: number; ang: number; t0: number }[] = [];
-  private drawStuckArrows(ctx: CanvasRenderingContext2D, now: number, inView: (x: number, y: number) => boolean): void {
+  private drawStuckArrows(ctx: CanvasRenderingContext2D, now: number, vis: { x0: number; y0: number; x1: number; y1: number }): void {
     if (!this.stuck.length) return;
-    this.stuck = this.stuck.filter((a) => now - a.t0 < STUCK_MS);
+    compactInPlace(this.stuck, (a) => now - a.t0 < STUCK_MS);
     ctx.lineWidth = 1;
-    for (const a of this.stuck) {
-      if (!inView(a.x, a.y)) continue;
+    for (let i = 0; i < this.stuck.length; i++) {
+      const a = this.stuck[i];
       const p = worldToPx(a.x, a.y);
+      if (p.px + 8 < vis.x0 || p.px - 8 > vis.x1 || p.py + 6 < vis.y0 || p.py - 12 > vis.y1) continue;
       ctx.globalAlpha = Math.min(1, (STUCK_MS - (now - a.t0)) / 1500);
       const dx = Math.cos(a.ang) * 4, dy = Math.sin(a.ang) * 2;
       ctx.strokeStyle = '#4a3420';
@@ -930,29 +1487,37 @@ export class Renderer {
       ctx.moveTo(p.px, p.py);
       ctx.lineTo(p.px - dx, p.py - 4 - dy);
       ctx.stroke();
-      ctx.fillStyle = '#e8e1cc'; // plumas
+      ctx.fillStyle = '#e8e1cc';
       ctx.fillRect(p.px - dx - 1, p.py - 5 - dy, 2, 1.5);
     }
     ctx.globalAlpha = 1;
   }
 
-  /** Flechas, golpes, muertes y derrumbes. Los efectos viejos se descartan. */
-  private drawEffects(ctx: CanvasRenderingContext2D, state: ClientState, now: number, inView: (x: number, y: number) => boolean): void {
-    // Las flechas que terminan su vuelo quedan clavadas (algunas en el suelo, junto a quien alcanzaron).
-    for (const { e, t0 } of state.effects)
+  private drawEffects(ctx: CanvasRenderingContext2D, state: ClientState, now: number, vis: { x0: number; y0: number; x1: number; y1: number }): void {
+    const maxStuck = this.quality.maxStuckArrows;
+    for (let i = 0; i < state.effects.length; i++) {
+      const { e, t0 } = state.effects[i];
       if (e.k === 'shot' && e.s !== 1 && e.s !== 2 && now - t0 >= effectMs(e)) {
         this.stuck.push({ x: e.x2 + (Math.random() - 0.5) * 0.5, y: e.y2 + (Math.random() - 0.5) * 0.5, ang: Math.atan2(e.y2 - e.y1, e.x2 - e.x1), t0: now });
-        if (this.stuck.length > MAX_STUCK) this.stuck.shift();
       }
-    state.effects = state.effects.filter(({ e, t0 }) => now - t0 < effectMs(e));
-    for (const item of state.effects) {
+    }
+    if (this.stuck.length > maxStuck) {
+      this.stuck.splice(0, this.stuck.length - maxStuck);
+    }
+    compactInPlace(state.effects, ({ e, t0 }) => now - t0 < effectMs(e));
+
+    const inVis = (px: number, py: number, pad = 60) =>
+      px + pad >= vis.x0 && px - pad <= vis.x1 && py + pad >= vis.y0 && py - pad <= vis.y1;
+
+    for (let i = 0; i < state.effects.length; i++) {
+      const item = state.effects[i];
       const { e, t0 } = item;
       const age = (now - t0) / effectMs(e);
       switch (e.k) {
         case 'shot': {
+          const a = worldToPx(e.x1, e.y1), b = worldToPx(e.x2, e.y2);
+          if (Math.max(a.px, b.px) + 20 < vis.x0 || Math.min(a.px, b.px) - 20 > vis.x1 || Math.max(a.py, b.py) + 20 < vis.y0 || Math.min(a.py, b.py) - 90 > vis.y1) break;
           if (e.s === 1) {
-            // Bala: trazo recto y rápido.
-            const a = worldToPx(e.x1, e.y1), b = worldToPx(e.x2, e.y2);
             const x = a.px + (b.px - a.px) * age, y = a.py - 14 + (b.py - a.py) * age;
             const ang = Math.atan2(b.py - a.py, b.px - a.px);
             ctx.strokeStyle = '#ffe27a';
@@ -964,13 +1529,10 @@ export class Renderer {
             break;
           }
           if (e.s === 2) {
-            // Proyectil de cañón: arco alto y explosión al final.
-            const a = worldToPx(e.x1, e.y1), b = worldToPx(e.x2, e.y2);
             if (age < 0.8) {
               const k = age / 0.8;
               const arc = Math.min(70, 24 + Math.hypot(b.px - a.px, b.py - a.py) * 0.18);
               const gx = a.px + (b.px - a.px) * k, gy = a.py + (b.py - a.py) * k;
-              // Sombra en el suelo: así se ve que vuela alto.
               ctx.globalAlpha = 0.18 + 0.2 * k;
               ellipse(ctx, gx, gy, 3, 1.5, '#000');
               ctx.globalAlpha = 1;
@@ -990,15 +1552,12 @@ export class Renderer {
             }
             break;
           }
-          // Flecha en arco desde el tirador hasta el blanco.
-          const a = worldToPx(e.x1, e.y1), b = worldToPx(e.x2, e.y2);
           const arc = Math.min(60, 10 + Math.hypot(b.px - a.px, b.py - a.py) * 0.22);
           const x = a.px + (b.px - a.px) * age, y = a.py - 30 + (b.py - 12 - (a.py - 30)) * age - Math.sin(age * Math.PI) * arc;
           ctx.globalAlpha = 0.22;
           ctx.fillStyle = '#000';
           ctx.fillRect(x - 3, a.py + (b.py - a.py) * age - 0.5, 6, 1);
           ctx.globalAlpha = 1;
-          // La flecha apunta según la curva: sube, se nivela y cae.
           const ang = Math.atan2(b.py - 12 - (a.py - 30) - Math.cos(age * Math.PI) * Math.PI * arc, b.px - a.px);
           ctx.strokeStyle = '#3b2a1a';
           ctx.lineWidth = 1.5;
@@ -1010,25 +1569,24 @@ export class Renderer {
         }
         case 'hit': {
           const p = worldToPx(e.x, e.y);
+          if (!inVis(p.px, p.py, 40)) break;
           if (e.c && !item.fx) {
             item.fx = true;
-            if (inView(e.x, e.y)) this.shakeAt = now;
+            this.shakeAt = now;
             this.particles.burst(p.px, p.py, 6, 'dust', now, 0.8);
           }
           const spark = (now - t0) / EFFECT_MS.hit;
           if (spark < 1) {
-          ctx.globalAlpha = 1 - spark;
-          ctx.fillStyle = e.c ? '#ffb347' : e.b ? '#ffffff' : '#fff3b0';
-          // Golpe de carga: más chispas y más grandes.
-          const n = e.c ? 8 : 4, spread = e.c ? 10 : 5, sz = e.c ? 3 : 2;
-          for (let i = 0; i < n; i++) {
-            const ang = i * ((Math.PI * 2) / n) + 0.4;
-            ctx.fillRect(p.px + Math.cos(ang) * spread * (0.5 + spark) - 1, p.py - 14 + Math.sin(ang) * spread * (0.5 + spark) - 1, sz, sz);
-          }
-          ctx.globalAlpha = 1;
+            ctx.globalAlpha = 1 - spark;
+            ctx.fillStyle = e.c ? '#ffb347' : e.b ? '#ffffff' : '#fff3b0';
+            const n = e.c ? 8 : 4, spread = e.c ? 10 : 5, sz = e.c ? 3 : 2;
+            for (let j = 0; j < n; j++) {
+              const ang = j * ((Math.PI * 2) / n) + 0.4;
+              ctx.fillRect(p.px + Math.cos(ang) * spread * (0.5 + spark) - 1, p.py - 14 + Math.sin(ang) * spread * (0.5 + spark) - 1, sz, sz);
+            }
+            ctx.globalAlpha = 1;
           }
           if (e.fl) {
-            // Golpe de costado o por la espalda (hace más daño y quiebra la moral).
             const a2 = age;
             ctx.globalAlpha = 1 - a2;
             ctx.font = 'bold 11px sans-serif';
@@ -1045,8 +1603,8 @@ export class Renderer {
           break;
         }
         case 'rank': {
-          // Ascenso de veteranía: texto dorado que sube.
           const p = worldToPx(e.x, e.y);
+          if (!inVis(p.px, p.py, 50)) break;
           const y = p.py - 40 - age * 22;
           ctx.globalAlpha = Math.min(1, (1 - age) * 2);
           ctx.font = 'bold 12px sans-serif';
@@ -1062,9 +1620,9 @@ export class Renderer {
           break;
         }
         case 'ability': {
-          // Onda que sale del General: dorada (Inspire) o azul (Hold the Line).
           const p = worldToPx(e.x, e.y);
           const r = e.r * 32 * Math.SQRT2 * (0.25 + age * 0.75);
+          if (!inVis(p.px, p.py, r + 20)) break;
           ctx.globalAlpha = 1 - age;
           ctx.strokeStyle = e.a === 1 ? '#ffc83c' : '#6eb4ff';
           ctx.lineWidth = 3;
@@ -1085,15 +1643,16 @@ export class Renderer {
         }
         case 'death': {
           const p = worldToPx(e.x, e.y);
+          if (!inVis(p.px, p.py, 24)) break;
           ctx.globalAlpha = 0.8 * (1 - age);
           ellipse(ctx, p.px, p.py - 4 - age * 10, 6 + age * 8, 4 + age * 5, '#9a9a9a');
           ctx.globalAlpha = 1;
           break;
         }
         case 'gain': {
-          // Bonificación de cuadrilla: "+55" que sube desde el depósito (solo lo propio).
           if (e.o !== state.you) break;
           const p = worldToPx(e.x, e.y);
+          if (!inVis(p.px, p.py, 40)) break;
           const y = p.py - 30 - age * 26;
           ctx.globalAlpha = Math.min(1, (1 - age) * 2);
           ctx.font = 'bold 13px sans-serif';
@@ -1111,13 +1670,14 @@ export class Renderer {
         }
         case 'destroyed': {
           const p = worldToPx(e.x, e.y);
+          if (!inVis(p.px, p.py, 80)) break;
           if (!item.fx) {
             item.fx = true;
             this.particles.burst(p.px, p.py - 6, 12, 'dust', now, 1.6 + e.size * 0.3);
           }
           ctx.globalAlpha = 0.7 * (1 - age);
-          for (let i = 0; i < 5; i++) {
-            const ang = (i / 5) * Math.PI * 2;
+          for (let j = 0; j < 5; j++) {
+            const ang = (j / 5) * Math.PI * 2;
             const r = 8 + age * 14 * e.size;
             ellipse(ctx, p.px + Math.cos(ang) * r, p.py - 10 - age * 20 + Math.sin(ang) * r * 0.5, 10 + age * 10, 7 + age * 7, '#7d6a55');
           }

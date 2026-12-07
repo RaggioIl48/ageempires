@@ -23,8 +23,10 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private last: Record<Kind, number> = { clash: 0, block: 0, arrow: 0, charge: 0, death: 0, horn: 0 };
+  private lastAlertAt = 0;
   private voices = 0;
   muted = false;
+  onToggle?: (muted: boolean) => void;
 
   constructor() {
     try {
@@ -40,7 +42,17 @@ export class Sound {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', (e) => {
       unlock();
-      if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) this.toggle();
+      if (
+        e.code === 'KeyM' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement) &&
+        !(e.target instanceof HTMLSelectElement)
+      ) {
+        this.toggle();
+      }
     });
   }
 
@@ -52,6 +64,7 @@ export class Sound {
     } catch {
       /* sin almacenamiento */
     }
+    this.onToggle?.(this.muted);
   }
 
   private ensure(): void {
@@ -90,6 +103,25 @@ export class Sound {
       else if (e.k === 'shot' && e.s !== 1 && e.s !== 2) this.play('arrow', vol * 0.8, pan);
       else if (e.k === 'death') this.play('death', vol * 0.8, pan);
     }
+  }
+
+  /** Subtle alert chime when city or off-screen troops take damage (throttled and mute-aware). */
+  playAlert(kind: 'city' | 'army' | 'worker'): void {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    const now = performance.now();
+    if (now - this.lastAlertAt < 4000) return;
+    this.lastAlertAt = now;
+    const t = this.ctx.currentTime;
+    const out = this.ctx.createGain();
+    out.gain.value = kind === 'city' ? 0.35 : 0.24;
+    out.connect(this.master!);
+    if (kind === 'city') {
+      this.tone(out, t, 587, 'triangle', 0.5, 0.14);
+      this.tone(out, t + 0.14, 440, 'triangle', 0.45, 0.22);
+    } else {
+      this.tone(out, t, 523, 'sine', 0.38, 0.16);
+    }
+    setTimeout(() => out.disconnect(), 450);
   }
 
   private play(kind: Kind, vol: number, pan: number): void {

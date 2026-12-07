@@ -441,6 +441,13 @@ describe('joining an active game', () => {
     expect(carla.last('welcome')?.you).toBe(player.id);
     expect(carla.last('d')?.u?.some((u) => u[1] === player.id)).toBe(true);
     expect(carla.last('d')?.u?.some((u) => u[0] === enemy.id)).toBe(false);
+    s.lobby.disconnect(carla);
+    const rejoined = s.student('Carla', joined.token);
+    expect(rejoined.last('joined')?.memberId).toBe(player.id);
+    expect(rejoined.last('welcome')?.you).toBe(player.id);
+    expect(rejoined.last('d')?.u).toEqual(carla.last('d')?.u);
+    expect(world.battles.map((b) => b.id)).toEqual([999]);
+    expect(s.room.view().paused).toBe(false);
   });
 
   it('rejects a full room without creating a player', () => {

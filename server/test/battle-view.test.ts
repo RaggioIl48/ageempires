@@ -50,4 +50,14 @@ describe('tactical state in the unit view', () => {
     expect(v.tf).toBeUndefined();
     expect(v.fm).toBeUndefined();
   });
+
+  it('reports charge-through only while the server rider is passing through', () => {
+    const a = arena();
+    const rider = a.world.addUnit('knight', 1, 30, 30);
+    expect(viewOf(a, rider.id).tf).toBeUndefined();
+    rider.passUntil = a.world.tick + 1;
+    expect(viewOf(a, rider.id).tf).toBe(TACTICAL_FLAGS.charging);
+    a.world.tick++;
+    expect(viewOf(a, rider.id).tf).toBeUndefined();
+  });
 });

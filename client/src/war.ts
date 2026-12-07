@@ -49,6 +49,19 @@ export class WarPanel {
     });
   }
 
+  reset(): void {
+    this.lastHtml = '';
+    this.seenBattles.clear();
+    this.menuOpen = false;
+    this.showing = null;
+    window.clearTimeout(this.resultTimer);
+    this.resultTimer = 0;
+    el('war-panel').innerHTML = '';
+    el('war-panel').classList.add('hidden');
+    el('march-menu').classList.add('hidden');
+    el('battle-result').classList.add('hidden');
+  }
+
   /** Soldados propios elegidos (los trabajadores no marchan). */
   soldiersSelected(): number[] {
     return this.input.ownSelected().filter((id) => {

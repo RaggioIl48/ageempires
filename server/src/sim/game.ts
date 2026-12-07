@@ -12,6 +12,7 @@ import type {
   UnitView,
 } from '../../../shared/protocol.ts';
 import { buildingCost, canHitAir, scaleCost } from '../../../shared/stats.ts';
+import { TACTICAL_FLAGS } from '../../../shared/tactics.ts';
 import { wallLine } from '../../../shared/wall.ts';
 import { assignBuild, needsWork, updateBuilders } from './build.ts';
 import { assignAttack, removeDead, spreadAttack, targetOf, updateCombat } from './combat.ts';
@@ -494,7 +495,7 @@ function unitView(u: Unit, tick: number): UnitView {
   if (u.routs >= SHATTER_AFTER) v.sh = 1;
   // Battle Engine 2.0: cohesion (in steps of 10, so it does not resend the unit every step), flags and formation.
   if (u.cohesion < 100) v.co = Math.max(0, Math.floor(u.cohesion / 10) * 10);
-  const tf = tacticalFlags(u);
+  const tf = tacticalFlags(u) | (u.passUntil > tick && u.down === 0 && u.routing === 0 ? TACTICAL_FLAGS.charging : 0);
   if (tf) v.tf = tf;
   if (u.formation !== 'line') v.fm = u.formation;
   if (isHero(u)) v.cd = [Math.max(0, Math.ceil((u.ready.inspire - tick) / TICK_RATE)), Math.max(0, Math.ceil((u.ready.hold - tick) / TICK_RATE))];

@@ -2,10 +2,11 @@
 // por su cuenta: solo la actualiza con mensajes del servidor.
 // (Código sin navegador: también lo usan las pruebas del servidor.)
 
+import type { AlertKind } from './alerts.ts';
 import { HeightField } from '../../shared/terrain.ts';
 import { addExplored, computeVisible, type VisionSource } from '../../shared/vision.ts';
 import { setHeightField } from './view.ts';
-import { decodeBuilding, decodeEvent, decodeUnit, NODE_TYPES } from '../../shared/codec.ts';
+import { decodeBuilding, decodeEvent, decodeUnit, NODE_TYPES, TACTICAL_UNIT_TUPLE_LENGTH } from '../../shared/codec.ts';
 import { BUILDING_DEFS, FACTIONS, RELATIONS, TICK_MS, TILE_GRASS, type BuildingType, type FactionId, type Relation, type UnitType } from '../../shared/data.ts';
 import {
   decodeTiles,
@@ -30,7 +31,8 @@ import { NO_TECHS, buildingMaxHp, stageOf, unitLabel, unitStats, type TechMask, 
 export const AIM_MS = 600;
 
 export interface ClientUnit {
-  v: UnitView;
+  /** Tactical defaults are known only for tuples that include the tactical fields. */
+  v: UnitView & { tacticsKnown?: true };
   /** Posición en el estado anterior del servidor (para la velocidad y hacia dónde camina). */
   prevX: number;
   prevY: number;
@@ -57,7 +59,8 @@ export interface ClientUnit {
 
 /** Unidad recién caída (para animar su muerte unos segundos). */
 export interface Corpse {
-  v: UnitView;
+  /** Tactical defaults are known only for tuples that include the tactical fields. */
+  v: UnitView & { tacticsKnown?: true };
   face: number;
   t0: number;
   /** Hacia dónde iba el golpe mortal (radianes en el plano del mapa) y si fue brutal (sale despedido). */
@@ -133,6 +136,8 @@ export class ClientState {
   corpses: Corpse[] = [];
   /** Avisos recibidos que la interfaz todavía no mostró. */
   notices: string[] = [];
+  /** Own units/buildings that took damage in the latest delta (for client-side alert tracker). */
+  lastDamaged: { kind: AlertKind; x: number; y: number }[] = [];
   // Diplomacia (la decide el servidor; aquí solo se muestra).
   private rel = new Map<number, Relation>();
   proposals: ProposalView[] = [];
@@ -146,6 +151,8 @@ export class ClientState {
   techs = new Map<number, TechMask>();
   /** Sube cuando alguien cambia de era o investiga algo. */
   techVersion = 0;
+  private statsCache = new Map<number, Map<UnitType, { faction: FactionId; mask: TechMask; stats: UnitStats }>>();
+  private buildingHpCache = new Map<number, Map<BuildingType, { faction: FactionId; mask: TechMask; hp: number }>>();
   /** Precios del Mercado [comida, madera, piedra], en metal por lote. */
   market: number[] = [];
   /** Guerra: ejércitos en marcha, batallas en curso y resultados por mostrar. */
@@ -256,6 +263,9 @@ export class ClientState {
         this.battles = [];
         this.battleResults = [];
         this.techs.clear();
+        this.statsCache.clear();
+        this.buildingHpCache.clear();
+        this.lastDamaged.length = 0;
         this.nodesVersion++;
         break;
       }
@@ -275,26 +285,36 @@ export class ClientState {
   }
 
   private applyDelta(d: DeltaMessage, now: number): void {
+    this.lastDamaged.length = 0;
     // Posición anterior de cada unidad según el servidor (para su velocidad y su rumbo).
     for (const cu of this.units.values()) {
       cu.prevX = cu.v.x;
       cu.prevY = cu.v.y;
     }
     for (const t of d.u ?? []) {
-      const v = decodeUnit(t);
+      const v: ClientUnit['v'] = decodeUnit(t);
+      if (t.length >= TACTICAL_UNIT_TUPLE_LENGTH) v.tacticsKnown = true;
       const old = this.units.get(v.id);
       const cu = old ?? { v, prevX: v.x, prevY: v.y, hist: [], face: Math.PI / 2 };
       // Golpe nuevo confirmado por el servidor: el instante en que llegó (el paso `sk` fue
       // hace (k − sk) pasos). La animación pone el impacto ahí, a la vez que la vida que baja.
       if (v.sk !== undefined && v.sk !== old?.v.sk) cu.hitAt = now - Math.max(0, d.k - v.sk) * TICK_MS;
-      if (old && v.hp < old.v.hp) cu.hurtAt = now;
+      if (old && v.hp < old.v.hp) {
+        cu.hurtAt = now;
+        if (v.owner === this.you) {
+          this.lastDamaged.push({ kind: v.type === 'worker' ? 'worker' : 'army', x: v.x, y: v.y });
+        }
+      }
       if (old) old.v = v;
       else this.units.set(v.id, cu);
     }
     const p = d.p ?? [];
     for (let i = 0; i + 2 < p.length; i += 3) {
       const cu = this.units.get(p[i]);
-      if (cu) cu.v = { ...cu.v, x: p[i + 1] / 100, y: p[i + 2] / 100 };
+      if (cu) {
+        cu.v.x = p[i + 1] / 100;
+        cu.v.y = p[i + 2] / 100;
+      }
     }
     // Historial por paso (todas, también las quietas: así se sabe que seguían ahí).
     for (const cu of this.units.values()) {
@@ -305,15 +325,15 @@ export class ClientState {
     }
     this.drawClock.observe(d.k, now);
     for (const cu of this.units.values()) this.updateFace(cu, now);
-    const events = (d.e ?? []).map(decodeEvent);
+    const events = d.e?.length ? d.e.map(decodeEvent) : [];
     this.lastEvents = events;
-    const deaths = events.filter((e) => e.k === 'death');
+    const deaths = events.length ? events.filter((e) => e.k === 'death') : [];
     for (const id of d.ur ?? []) {
       const cu = this.units.get(id);
       // Si cayó en combate (hay un evento de muerte donde estaba), queda en el suelo un momento.
-      const e = cu ? deaths.find((e) => Math.abs(e.x - cu.v.x) < 0.8 && Math.abs(e.y - cu.v.y) < 0.8) : undefined;
+      const e = cu && deaths.length ? deaths.find((ev) => Math.abs(ev.x - cu.v.x) < 0.8 && Math.abs(ev.y - cu.v.y) < 0.8) : undefined;
       if (cu && e && e.k === 'death') {
-        this.corpses.push({ v: cu.v, face: cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
+        this.corpses.push({ v: { ...cu.v }, face: cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
         if (this.corpses.length > 220) this.corpses.shift();
       }
       this.units.delete(id);
@@ -322,7 +342,12 @@ export class ClientState {
     let structural = false;
     for (const t of d.b ?? []) {
       const v = decodeBuilding(t);
-      if (!this.buildings.has(v.id)) structural = true;
+      const prevB = this.buildings.get(v.id);
+      if (!prevB) structural = true;
+      else if (v.hp < prevB.hp && v.owner === this.you) {
+        const sz = BUILDING_DEFS[v.type].size;
+        this.lastDamaged.push({ kind: 'city', x: v.tx + sz / 2, y: v.ty + sz / 2 });
+      }
       this.buildings.set(v.id, v);
     }
     for (const id of d.br ?? []) structural = this.buildings.delete(id) || structural;
@@ -488,7 +513,15 @@ export class ClientState {
 
   /** Estadísticas reales de una unidad (facción y tecnologías de su dueño). */
   statsOf(owner: number, type: UnitType): UnitStats {
-    return unitStats(this.faction(owner), type, this.techsOf(owner));
+    const faction = this.faction(owner);
+    const mask = this.techsOf(owner);
+    let byType = this.statsCache.get(owner);
+    const hit = byType?.get(type);
+    if (hit && hit.faction === faction && hit.mask === mask) return hit.stats;
+    if (!byType) this.statsCache.set(owner, (byType = new Map()));
+    const stats = unitStats(faction, type, mask);
+    byType.set(type, { faction, mask, stats });
+    return stats;
   }
 
   /** Nombre de una unidad de ese jugador (con sus evoluciones: Piquero, élites…). */
@@ -498,7 +531,15 @@ export class ClientState {
   }
 
   maxHpOf(b: BuildingView): number {
-    return buildingMaxHp(this.faction(b.owner), b.type, this.techsOf(b.owner));
+    const faction = this.faction(b.owner);
+    const mask = this.techsOf(b.owner);
+    let byType = this.buildingHpCache.get(b.owner);
+    const hit = byType?.get(b.type);
+    if (hit && hit.faction === faction && hit.mask === mask) return hit.hp;
+    if (!byType) this.buildingHpCache.set(b.owner, (byType = new Map()));
+    const hp = buildingMaxHp(faction, b.type, mask);
+    byType.set(b.type, { faction, mask, hp });
+    return hp;
   }
 
   tile(x: number, y: number): number {

@@ -42,12 +42,30 @@ export function loreTips(factions: FactionId[]): string[] {
 export class LoadingScreen {
   private run = 0;
   private raf = 0;
+  private tipTimer = 0;
+  private giveUpTimer = 0;
+  private countdownTimer = 0;
+  private refreshTimer = 0;
+
+  private clearTimers(): void {
+    window.clearInterval(this.tipTimer);
+    window.clearTimeout(this.giveUpTimer);
+    window.clearInterval(this.countdownTimer);
+    window.clearTimeout(this.refreshTimer);
+    cancelAnimationFrame(this.raf);
+    this.tipTimer = 0;
+    this.giveUpTimer = 0;
+    this.countdownTimer = 0;
+    this.refreshTimer = 0;
+    this.raf = 0;
+  }
 
   /**
    * Muestra la pantalla y prepara la partida. `onDone` se llama al cerrarla (para reiniciar el
    * medidor de tirones). `tick()` = paso de la partida al terminar de cargar (reconexión: no espera).
    */
   show(opts: { players: LoadingPlayer[]; me?: LoadingPlayer; tick: () => number; ctx: CanvasRenderingContext2D; onDone: (ms: number) => void }): void {
+    this.clearTimers();
     const id = ++this.run;
     const box = el('loading');
     const fill = el('loading-fill');
@@ -58,7 +76,7 @@ export class LoadingScreen {
     let tip = 0;
     const showTip = () => (el('loading-tip').textContent = tips[tip++ % tips.length]);
     showTip();
-    const tipTimer = window.setInterval(showTip, TIP_MS);
+    this.tipTimer = window.setInterval(showTip, TIP_MS);
     el('loading-cards').innerHTML = opts.me ? this.cards(opts.me) : '<p class="muted">Teacher view: you will watch the whole map.</p>';
     el('loading-people').textContent = opts.me ? `Your people: the ${FACTIONS[opts.me.faction].name} · «${FACTIONS[opts.me.faction].motto}»` : 'Peoples in this game: ' + factions.map((f) => FACTIONS[f].name).join(', ');
     box.classList.remove('hidden');
@@ -66,19 +84,16 @@ export class LoadingScreen {
     go.textContent = 'Preparing…';
     const t0 = performance.now();
     let closed = false;
-    let countdown = 0;
     const close = () => {
       if (closed || id !== this.run) return;
       closed = true;
-      window.clearInterval(tipTimer);
-      window.clearInterval(countdown);
-      cancelAnimationFrame(this.raf);
+      this.clearTimers();
       box.classList.add('hidden');
       opts.onDone(Math.round(performance.now() - t0));
     };
     go.onclick = close;
     // Con internet muy lenta no se queda acá para siempre: lo que falte se carga de fondo.
-    const giveUp = window.setTimeout(() => {
+    this.giveUpTimer = window.setTimeout(() => {
       go.disabled = false;
       go.textContent = '▶ Play now';
     }, 8000);
@@ -91,7 +106,8 @@ export class LoadingScreen {
       },
       opts.ctx,
     ).finally(() => {
-      window.clearTimeout(giveUp);
+      window.clearTimeout(this.giveUpTimer);
+      this.giveUpTimer = 0;
       if (id !== this.run || closed) return;
       // Ahora sí están las imágenes: las tarjetas con sus retratos (se generan de a poco).
       if (opts.me) {
@@ -101,7 +117,7 @@ export class LoadingScreen {
           if (id !== this.run || closed) return;
           const html = this.cards(me);
           el('loading-cards').innerHTML = html;
-          if (html.includes('lcard-pic') && ++tries < 10) window.setTimeout(refresh, 400);
+          if (html.includes('lcard-pic') && ++tries < 10) this.refreshTimer = window.setTimeout(refresh, 400);
         };
         refresh();
       }
@@ -112,7 +128,7 @@ export class LoadingScreen {
       go.disabled = false;
       status.textContent = 'Ready! Read about your army, or enter now.';
       label();
-      countdown = window.setInterval(() => {
+      this.countdownTimer = window.setInterval(() => {
         left--;
         if (left <= 0) close();
         else label();

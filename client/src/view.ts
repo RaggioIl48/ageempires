@@ -131,6 +131,7 @@ export class Camera {
  * dibujar 4 veces los píxeles casi no se nota y cuesta mucho en computadoras modestas.
  */
 export const MAX_RENDER_DPR = 1.5;
-export function renderDpr(): number {
-  return Math.min(MAX_RENDER_DPR, window.devicePixelRatio || 1);
+export function renderDpr(maxDpr = MAX_RENDER_DPR): number {
+  const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  return Math.min(maxDpr, raw);
 }

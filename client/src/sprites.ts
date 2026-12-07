@@ -5,7 +5,7 @@
 
 import { BUILDING_DEFS, type FactionId, type ResourceType, type UnitType } from '../../shared/data.ts';
 import type { BuildingView, NodeView, UnitView } from '../../shared/protocol.ts';
-import { buildingSprite, drawSpriteUnit, spriteTop, treeSpecies, treeSprite, wallPiece, type BuildingSprite, type WallPieces } from './art.ts';
+import { artFrameStats, buildingSprite, drawSpriteUnit, spriteTop, treeSpecies, treeSprite, wallPiece, type BuildingSprite, type WallPieces } from './art.ts';
 import { worldToPx } from './view.ts';
 
 export const RESOURCE_COLORS: Record<ResourceType, string> = {
@@ -102,15 +102,23 @@ export function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: 
   ctx.stroke();
 }
 
+const shadeCache = new Map<string, string>();
 /** Oscurece (f<1) o aclara (f>1) un color #rrggbb o rgb(r,g,b). */
 export function shade(color: string, f: number): string {
+  const qf = Math.round(f * 1000) / 1000;
+  const key = `${color}|${qf}`;
+  const hit = shadeCache.get(key);
+  if (hit) return hit;
   let r: number, g: number, b: number;
   if (color.startsWith('#')) {
     const n = parseInt(color.slice(1), 16);
     [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   } else [r, g, b] = (color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
-  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  return `rgb(${ch(r)},${ch(g)},${ch(b)})`;
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * qf)));
+  const out = `rgb(${ch(r)},${ch(g)},${ch(b)})`;
+  if (shadeCache.size >= 512) shadeCache.delete(shadeCache.keys().next().value!);
+  shadeCache.set(key, out);
+  return out;
 }
 
 export function outlineFootprint(ctx: CanvasRenderingContext2D, tx: number, ty: number, s: number, color: string, lw = 1.5): void {
@@ -209,11 +217,17 @@ export function whiteFlag(ctx: CanvasRenderingContext2D, x: number, y: number, n
 // ---------- Terreno y recursos ----------
 
 export function drawMountain(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  const h = 22 + r * 18;
+  const h = 24 + r * 18;
   const ax = x + (r - 0.5) * 10;
-  poly(ctx, [x - 32, y, ax, y - h, x, y + 16], '#8d8577');
-  poly(ctx, [ax, y - h, x + 32, y, x, y + 16], '#6b6459');
-  if (r > 0.6) poly(ctx, [ax, y - h, ax - 7, y - h + 9, ax + 6, y - h + 8], '#eef2f5'); // nieve
+  ellipse(ctx, x + 4, y + 3, 30, 14, 'rgba(0,0,0,0.2)');
+  poly(ctx, [x - 32, y, ax, y - h, x, y + 16], '#978e7f');
+  poly(ctx, [ax, y - h, x + 32, y, x, y + 16], '#665f54');
+  // Secondary ridge highlight on sunlit left slope
+  poly(ctx, [x - 22, y + 2, ax - 3, y - h * 0.72, x - 3, y + 13], '#a69d8e');
+  if (r > 0.55) {
+    poly(ctx, [ax, y - h, ax - 8, y - h + 10, ax + 1, y - h + 7], '#f3f6f8');
+    poly(ctx, [ax, y - h, ax + 1, y - h + 7, ax + 7, y - h + 9], '#cfd8e0');
+  }
 }
 
 export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, y: number): void {
@@ -225,6 +239,8 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       const stage = n.amount >= 55 ? 4 : n.amount >= 25 ? 3 : 2;
       const t = n0 ? treeSprite(Math.floor(r * n0), stage, x, y, 0.78) : null;
       if (t) {
+        artFrameStats.buildingDraws++;
+        ellipse(ctx, x + 4, y + 2, 13, 5.5, 'rgba(12,18,8,0.24)');
         ctx.drawImage(t.img, t.x, t.y, t.w, t.h);
         break;
       }
@@ -247,11 +263,11 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       break;
     }
     case 'berries':
-      ellipse(ctx, x + 2, y + 1, 11, 4, 'rgba(0,0,0,0.2)');
+      ellipse(ctx, x + 2, y + 1, 11, 4, 'rgba(0,0,0,0.22)');
       ellipse(ctx, x, y - 7, 10, 8, '#3f7c35');
       ellipse(ctx, x - 6, y - 4, 6, 5, '#4a8a3e');
       ellipse(ctx, x + 6, y - 5, 6, 5, '#468637');
-      ctx.fillStyle = '#d23a48';
+      ctx.fillStyle = '#d83a48';
       for (let i = 0; i < 7; i++) {
         const a = hash(n.id, i) * Math.PI * 2, d = 3 + hash(i, n.id) * 6;
         ctx.beginPath();
@@ -260,20 +276,26 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       }
       break;
     case 'stone':
-      ellipse(ctx, x + 2, y + 1, 13, 5, 'rgba(0,0,0,0.25)');
-      rock(ctx, x - 5, y - 1, 9, 12, '#b3b3ad', '#85857f');
-      rock(ctx, x + 6, y + 1, 7, 9, '#a6a6a0', '#7a7a74');
+      // Pale limestone quarry blocks with flat chiseled facets (clearly distinct from dark metallic ore)
+      ellipse(ctx, x + 3, y + 2, 15, 6, 'rgba(0,0,0,0.26)');
+      ellipse(ctx, x, y + 1, 13, 5, 'rgba(218,212,196,0.35)');
+      rock(ctx, x - 5, y - 1, 9, 12, '#dedad0', '#999489');
+      rock(ctx, x + 6, y + 1, 7.5, 9, '#d0ccc2', '#878278');
+      poly(ctx, [x - 8, y - 8, x - 3, y - 11, x - 1, y - 6, x - 6, y - 4], '#f0ede4');
       break;
     case 'metal':
-      ellipse(ctx, x + 2, y + 1, 13, 5, 'rgba(0,0,0,0.25)');
-      rock(ctx, x - 4, y - 1, 9, 13, '#5f6776', '#434a56');
-      rock(ctx, x + 7, y + 1, 7, 9, '#58606e', '#3d434e');
-      ctx.fillStyle = '#d9913f'; // vetas de óxido
-      ctx.fillRect(x - 7, y - 8, 3, 2);
-      ctx.fillRect(x + 5, y - 4, 3, 2);
-      ctx.fillStyle = '#dfe8f2'; // brillo metálico
-      ctx.fillRect(x - 2, y - 11, 2, 2);
-      ctx.fillRect(x + 8, y - 6, 2, 1);
+      // Dark iron-slate ore crags with gleaming amber-gold & steel veins
+      ellipse(ctx, x + 3, y + 2, 15, 6, 'rgba(0,0,0,0.3)');
+      rock(ctx, x - 4, y - 1, 9.5, 13.5, '#4a5464', '#262d38');
+      rock(ctx, x + 7, y + 1, 7.5, 9.5, '#3e4654', '#202630');
+      ctx.fillStyle = '#f0b23a';
+      ctx.fillRect(x - 8, y - 9, 4, 2.2);
+      ctx.fillRect(x + 4, y - 5, 4, 2.2);
+      ctx.fillStyle = '#ffe282';
+      ctx.fillRect(x - 6, y - 9, 2, 1.4);
+      ctx.fillStyle = '#c4dcf2';
+      ctx.fillRect(x - 2, y - 12, 2.5, 2.5);
+      ctx.fillRect(x + 8, y - 7, 2.2, 1.6);
       break;
   }
 }
@@ -321,9 +343,14 @@ function along(p: P, q: P, k: number): P {
 }
 
 function flag(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, h = 18): void {
-  ctx.fillStyle = '#3a3a3a';
+  ctx.fillStyle = '#3b2c1d';
   ctx.fillRect(x - 1, y - h, 2, h);
   poly(ctx, [x + 1, y - h, x + 14, y - h + 4, x + 1, y - h + 8], color);
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  ctx.fillStyle = '#d4af50';
+  ctx.fillRect(x - 1.2, y - h - 1.5, 2.4, 2);
 }
 
 /** Altura total aproximada del dibujo de cada edificio (para "levantarlo" al construir). */
@@ -349,8 +376,12 @@ export function setWallLookup(f: (tx: number, ty: number, owner: number) => bool
 }
 
 function drawArt(ctx: CanvasRenderingContext2D, a: BuildingSprite): void {
+  artFrameStats.buildingDraws++;
   ctx.drawImage(a.img, a.x, a.y, a.w, a.h);
-  if (a.tint) ctx.drawImage(a.tint, a.x, a.y, a.w, a.h);
+  if (a.tint) {
+    artFrameStats.tintDraws++;
+    ctx.drawImage(a.tint, a.x, a.y, a.w, a.h);
+  }
 }
 
 /**
@@ -491,14 +522,19 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, b: BuildingView, col
   const art = artOf(b, faction, color);
   if (art && b.type === 'woodlot' && drawWoodlot(ctx, b, color, art)) return;
   if (art) {
+    if (b.type !== 'farm') {
+      const c = worldToPx(b.tx + s / 2, b.ty + s / 2);
+      ellipse(ctx, c.px + 6, c.py + 4, s * 21, s * 10.5, 'rgba(0,0,0,0.18)');
+    }
     if (art.yard) {
-      fillFootprint(ctx, b.tx + 0.08, b.ty + 0.08, s - 0.16, '#a38d66');
-      outlineFootprint(ctx, b.tx + 0.08, b.ty + 0.08, s - 0.16, '#7f6b4b', 1);
+      fillFootprint(ctx, b.tx + 0.04, b.ty + 0.04, s - 0.08, 'rgba(116,96,64,0.48)');
+      fillFootprint(ctx, b.tx + 0.14, b.ty + 0.14, s - 0.28, 'rgba(154,132,94,0.78)');
+      outlineFootprint(ctx, b.tx + 0.12, b.ty + 0.12, s - 0.24, 'rgba(92,76,52,0.72)', 1);
     }
     drawArt(ctx, art);
     if (b.type === 'archery_range') archeryTargets(ctx, b);
     const R = worldToPx(b.tx + s, b.ty);
-    flag(ctx, R.px - 10, R.py + 5, color, b.type === 'farm' ? 16 : 28);
+    flag(ctx, R.px - 10, R.py + 5, color, b.type === 'farm' ? 14 : 26);
     return;
   }
   const look = lookOf(faction);
@@ -1423,6 +1459,7 @@ export function drawUnit(
   faction?: FactionId,
   elite = false,
   face = Math.PI / 2,
+  selected = false,
 ): void {
   // Primero el arte de sprites (proyectos abiertos); si no hay, las formas de abajo.
   // El avión vuela: su sombra queda en el suelo y la figura, arriba (con un leve vaivén).
@@ -1434,7 +1471,7 @@ export function drawUnit(
     ctx.fill();
   }
   const bob = flying ? Math.sin(now / 500 + u.id) * 2 : 0;
-  const art = faction ? drawSpriteUnit(ctx, u, x, flying ? y - FLY_HEIGHT + bob : y, color, now, faction, face, flying ? 0 : UNIT_LOOK[u.type].half) : null;
+  const art = faction ? drawSpriteUnit(ctx, u, x, flying ? y - FLY_HEIGHT + bob : y, color, now, faction, face, flying ? 0 : UNIT_LOOK[u.type].half, selected) : null;
   if (art) {
     if (u.carryType && u.carryAmount) {
       ctx.fillStyle = RESOURCE_COLORS[u.carryType];
