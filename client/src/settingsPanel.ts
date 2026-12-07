@@ -14,6 +14,8 @@ export interface SettingsPanelHooks {
   onToggleMute: () => void;
   isDebugOpen: () => boolean;
   onToggleDebug: () => void;
+  isGuideVisible?: () => boolean;
+  onToggleGuide?: () => void;
 }
 
 export function applyDomAccessibilityPrefs(prefs: GraphicsPreferences): void {
@@ -84,6 +86,9 @@ export class SettingsPanel {
         saveGraphicsPrefs(next);
         this.hooks.onPrefsChange(next);
         this.render();
+      } else if (act === 'guide') {
+        this.hooks.onToggleGuide?.();
+        this.render();
       }
     });
 
@@ -125,6 +130,12 @@ export class SettingsPanel {
     const eff = this.hooks.getEffectiveQuality();
     const muted = this.hooks.isMuted();
     const dbg = this.hooks.isDebugOpen();
+    const guideOn = this.hooks.isGuideVisible?.() ?? false;
+    const guideBtn = this.hooks.onToggleGuide
+      ? `<button type="button" class="set-toggle ${guideOn ? 'on' : ''}" data-set="guide" aria-pressed="${guideOn}">
+          <span>Quick Start Guide</span><b>${guideOn ? 'SHOWN' : 'HIDDEN'}</b>
+        </button>`
+      : '';
 
     const qualityBtns = QUALITY_OPTIONS.map((q) => {
       const on = prefs.quality === q.id;
@@ -158,7 +169,7 @@ export class SettingsPanel {
         </button>
         <button type="button" class="set-toggle ${dbg ? 'on' : ''}" data-set="debug" aria-pressed="${dbg}">
           <span>Performance Overlay <small>(F3)</small></span><b>${dbg ? 'ON' : 'OFF'}</b>
-        </button>
+        </button>${guideBtn}
       </div>
       <div class="set-note">Quality affects visual detail only; strategic vision &amp; rules stay identical.</div>
     `;

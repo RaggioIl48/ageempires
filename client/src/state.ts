@@ -2,6 +2,7 @@
 // por su cuenta: solo la actualiza con mensajes del servidor.
 // (Código sin navegador: también lo usan las pruebas del servidor.)
 
+import type { AlertKind } from './alerts.ts';
 import { HeightField } from '../../shared/terrain.ts';
 import { addExplored, computeVisible, type VisionSource } from '../../shared/vision.ts';
 import { setHeightField } from './view.ts';
@@ -133,6 +134,8 @@ export class ClientState {
   corpses: Corpse[] = [];
   /** Avisos recibidos que la interfaz todavía no mostró. */
   notices: string[] = [];
+  /** Own units/buildings that took damage in the latest delta (for client-side alert tracker). */
+  lastDamaged: { kind: AlertKind; x: number; y: number }[] = [];
   // Diplomacia (la decide el servidor; aquí solo se muestra).
   private rel = new Map<number, Relation>();
   proposals: ProposalView[] = [];
@@ -260,6 +263,7 @@ export class ClientState {
         this.techs.clear();
         this.statsCache.clear();
         this.buildingHpCache.clear();
+        this.lastDamaged.length = 0;
         this.nodesVersion++;
         break;
       }
@@ -279,6 +283,7 @@ export class ClientState {
   }
 
   private applyDelta(d: DeltaMessage, now: number): void {
+    this.lastDamaged.length = 0;
     // Posición anterior de cada unidad según el servidor (para su velocidad y su rumbo).
     for (const cu of this.units.values()) {
       cu.prevX = cu.v.x;
@@ -291,7 +296,12 @@ export class ClientState {
       // Golpe nuevo confirmado por el servidor: el instante en que llegó (el paso `sk` fue
       // hace (k − sk) pasos). La animación pone el impacto ahí, a la vez que la vida que baja.
       if (v.sk !== undefined && v.sk !== old?.v.sk) cu.hitAt = now - Math.max(0, d.k - v.sk) * TICK_MS;
-      if (old && v.hp < old.v.hp) cu.hurtAt = now;
+      if (old && v.hp < old.v.hp) {
+        cu.hurtAt = now;
+        if (v.owner === this.you) {
+          this.lastDamaged.push({ kind: v.type === 'worker' ? 'worker' : 'army', x: v.x, y: v.y });
+        }
+      }
       if (old) old.v = v;
       else this.units.set(v.id, cu);
     }
@@ -329,7 +339,12 @@ export class ClientState {
     let structural = false;
     for (const t of d.b ?? []) {
       const v = decodeBuilding(t);
-      if (!this.buildings.has(v.id)) structural = true;
+      const prevB = this.buildings.get(v.id);
+      if (!prevB) structural = true;
+      else if (v.hp < prevB.hp && v.owner === this.you) {
+        const sz = BUILDING_DEFS[v.type].size;
+        this.lastDamaged.push({ kind: 'city', x: v.tx + sz / 2, y: v.ty + sz / 2 });
+      }
       this.buildings.set(v.id, v);
     }
     for (const id of d.br ?? []) structural = this.buildings.delete(id) || structural;

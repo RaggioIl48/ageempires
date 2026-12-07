@@ -13,12 +13,13 @@ import {
   type BuildingType,
   type FactionId,
 } from '../../shared/data.ts';
-import type { BuildingView, NodeView, UnitView } from '../../shared/protocol.ts';
+import type { BuildingView, Formation, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
 import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame } from './art.ts';
 import { buildFogIndex, paintFog } from './fogmap.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 import { approachAngle } from './motion.ts';
+import type { OrderTracker } from './orders.ts';
 import { Particles, puffAtInto, type PuffKind, type PuffSample } from './particles.ts';
 import {
   UNIT_LOOK,
@@ -72,7 +73,10 @@ export interface FrontPreview {
   a: { x: number; y: number };
   b: { x: number; y: number };
   face: { x: number; y: number };
-  spots: { x: number; y: number }[];
+  spots: { x: number; y: number; rank?: number }[];
+  formation?: Formation;
+  mode?: 'move' | 'amove';
+  running?: boolean;
 }
 
 export interface Marker {
@@ -131,8 +135,10 @@ interface RegStandardAgg {
   wall: boolean;
   shattered: boolean;
   charging: boolean;
+  fighting: boolean;
   guard: boolean;
   rank: number;
+  groupNum: number | null;
   fxSum: number;
   fySum: number;
 }
@@ -489,6 +495,8 @@ export class Renderer {
     ghost: Ghost | null,
     now: number,
     front: FrontPreview | null = null,
+    orders: OrderTracker | null = null,
+    groupOf: ((id: number) => number | null) | null = null,
   ): void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#12161c';
@@ -638,29 +646,84 @@ export class Renderer {
     this.mark('fog');
 
     this.drawRanges(ctx, state, list, sel, now);
+    if (orders && sel.units.size > 0) this.drawPendingOrders(ctx, state, orders, sel, now);
 
     if (front) {
+      const amove = front.mode === 'amove';
+      const baseCol = amove ? 'rgba(255,168,76,0.92)' : 'rgba(125,255,138,0.92)';
+      const fillCol = amove ? 'rgba(255,168,76,0.34)' : 'rgba(125,255,138,0.34)';
       const a = worldToPx(front.a.x, front.a.y), b = worldToPx(front.b.x, front.b.y);
-      ctx.strokeStyle = 'rgba(125,255,138,0.9)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = baseCol;
+      ctx.lineWidth = front.running ? 2.6 : 2;
       ctx.beginPath();
       ctx.moveTo(a.px, a.py);
       ctx.lineTo(b.px, b.py);
       ctx.stroke();
-      for (const s of front.spots) {
+
+      for (let i = 0; i < front.spots.length; i++) {
+        const s = front.spots[i];
         const p = worldToPx(s.x, s.y);
-        ellipse(ctx, p.px, p.py, 5, 2.5, 'rgba(125,255,138,0.35)', 'rgba(125,255,138,0.9)', 1);
+        if (s.rank === 1) {
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = baseCol;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(p.px, p.py - 3);
+          ctx.lineTo(p.px + 5, p.py);
+          ctx.lineTo(p.px, p.py + 3);
+          ctx.lineTo(p.px - 5, p.py);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (s.rank === -1 || s.rank === -2) {
+          ellipse(ctx, p.px, p.py, 5.5, 2.8, fillCol, '#ffe27a', 1.1);
+        } else if (s.rank === 2) {
+          ellipse(ctx, p.px, p.py, 6.5, 3.2, fillCol, baseCol, 1.3);
+        } else {
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = baseCol;
+          ctx.lineWidth = 1;
+          ctx.fillRect(p.px - 4.2, p.py - 2.2, 8.4, 4.4);
+          ctx.strokeRect(p.px - 4.2, p.py - 2.2, 8.4, 4.4);
+        }
       }
+
+      const drawArrow = (wx: number, wy: number, len: number) => {
+        const m = worldToPx(wx, wy), t = worldToPx(wx + front.face.x * len, wy + front.face.y * len);
+        const ang = Math.atan2(t.py - m.py, t.px - m.px);
+        ctx.strokeStyle = baseCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(m.px, m.py);
+        ctx.lineTo(t.px, t.py);
+        ctx.lineTo(t.px - Math.cos(ang - 0.5) * 9, t.py - Math.sin(ang - 0.5) * 9);
+        ctx.moveTo(t.px, t.py);
+        ctx.lineTo(t.px - Math.cos(ang + 0.5) * 9, t.py - Math.sin(ang + 0.5) * 9);
+        ctx.stroke();
+        return t;
+      };
+
       const mx = (front.a.x + front.b.x) / 2, my = (front.a.y + front.b.y) / 2;
-      const m = worldToPx(mx, my), t = worldToPx(mx + front.face.x * 2.2, my + front.face.y * 2.2);
-      const ang = Math.atan2(t.py - m.py, t.px - m.px);
-      ctx.beginPath();
-      ctx.moveTo(m.px, m.py);
-      ctx.lineTo(t.px, t.py);
-      ctx.lineTo(t.px - Math.cos(ang - 0.5) * 9, t.py - Math.sin(ang - 0.5) * 9);
-      ctx.moveTo(t.px, t.py);
-      ctx.lineTo(t.px - Math.cos(ang + 0.5) * 9, t.py - Math.sin(ang + 0.5) * 9);
-      ctx.stroke();
+      const tip = drawArrow(mx, my, 2.5);
+      const widthTiles = Math.hypot(front.b.x - front.a.x, front.b.y - front.a.y);
+      if (widthTiles >= 6) {
+        drawArrow(front.a.x + (front.b.x - front.a.x) * 0.2, front.a.y + (front.b.y - front.a.y) * 0.2, 1.5);
+        drawArrow(front.a.x + (front.b.x - front.a.x) * 0.8, front.a.y + (front.b.y - front.a.y) * 0.8, 1.5);
+      }
+
+      const formName = front.formation === 'column' ? 'Column' : 'Line';
+      const label = `${amove ? 'Attack-Move · ' : ''}${formName} · ${front.spots.length}${front.running ? ' · Run' : ' · Walk'}`;
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const lx = tip.px - tw / 2 - 5;
+      const ly = tip.py - 20;
+      ctx.fillStyle = 'rgba(14, 11, 8, 0.85)';
+      ctx.fillRect(lx, ly, tw + 10, 15);
+      ctx.strokeStyle = baseCol;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx, ly, tw + 10, 15);
+      ctx.fillStyle = '#f6efe0';
+      ctx.fillText(label, lx + 5, ly + 11);
     }
 
     const hill = state.victory.hill;
@@ -734,7 +797,7 @@ export class Renderer {
     }
 
     this.mark('units');
-    this.drawStandards(ctx, state, list, sel, now, cam.zoom);
+    this.drawStandards(ctx, state, list, sel, now, cam.zoom, groupOf);
 
     const zoomFar = cam.zoom < 0.65;
     for (let i = 0; i < list.length; i++) {
@@ -1019,6 +1082,82 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  private drawPendingOrders(
+    ctx: CanvasRenderingContext2D,
+    state: ClientState,
+    orders: OrderTracker,
+    sel: { units: Set<number> },
+    now: number,
+  ): void {
+    const routes = orders.getRegimentRoutes(sel.units, state);
+    if (routes.length === 0) return;
+    ctx.save();
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    for (let i = 0; i < routes.length; i++) {
+      const r = routes[i];
+      let prev = worldToPx(r.anchorX, r.anchorY);
+      const multi = r.waypoints.length > 1;
+      for (let k = 0; k < r.waypoints.length; k++) {
+        const wp = r.waypoints[k];
+        const next = worldToPx(wp.x, wp.y);
+        const col =
+          wp.kind === 'attack'
+            ? 'rgba(255, 92, 92, 0.85)'
+            : wp.kind === 'amove'
+              ? 'rgba(255, 168, 76, 0.85)'
+              : wp.kind === 'gather'
+                ? 'rgba(255, 226, 122, 0.85)'
+                : wp.kind === 'build'
+                  ? 'rgba(90, 176, 255, 0.85)'
+                  : 'rgba(125, 255, 138, 0.78)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = k === 0 ? 1.5 : 1.1;
+        ctx.setLineDash([5, 5]);
+        ctx.lineDashOffset = -(now / 80);
+        ctx.beginPath();
+        ctx.moveTo(prev.px, prev.py);
+        ctx.lineTo(next.px, next.py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (wp.kind === 'attack') {
+          ellipse(ctx, next.px, next.py, 7, 3.5, null, col, 1.5);
+          line(ctx, next.px - 5, next.py, next.px + 5, next.py, col, 1.2);
+          line(ctx, next.px, next.py - 3, next.px, next.py + 3, col, 1.2);
+        } else if (wp.kind === 'amove') {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(next.px, next.py - 4);
+          ctx.lineTo(next.px + 6, next.py);
+          ctx.lineTo(next.px, next.py + 4);
+          ctx.lineTo(next.px - 6, next.py);
+          ctx.closePath();
+          ctx.stroke();
+        } else {
+          ellipse(ctx, next.px, next.py, 4.5, 2.3, null, col, 1.3);
+        }
+
+        if (wp.spots && wp.spots.length > 0 && k === r.waypoints.length - 1) {
+          for (let sIdx = 0; sIdx < wp.spots.length; sIdx++) {
+            const sp = worldToPx(wp.spots[sIdx].x, wp.spots[sIdx].y);
+            ctx.fillStyle = 'rgba(125,255,138,0.28)';
+            ctx.fillRect(sp.px - 2, sp.py - 1, 4, 2);
+          }
+        }
+
+        if (multi) {
+          ctx.fillStyle = 'rgba(14,11,8,0.85)';
+          ctx.fillRect(next.px + 5, next.py - 11, 10, 11);
+          ctx.fillStyle = '#f6efe0';
+          ctx.fillText(String(k + 1), next.px + 7, next.py - 2.5);
+        }
+        prev = next;
+      }
+    }
+    ctx.restore();
+  }
+
   private drawFactionCrest(ctx: CanvasRenderingContext2D, x: number, y: number, faction: FactionId): void {
     ctx.fillStyle = '#ffe999';
     ctx.strokeStyle = '#ffe999';
@@ -1082,7 +1221,15 @@ export class Renderer {
     }
   }
 
-  private drawStandards(ctx: CanvasRenderingContext2D, state: ClientState, list: Drawable[], sel: { units: Set<number> }, now: number, zoom: number): void {
+  private drawStandards(
+    ctx: CanvasRenderingContext2D,
+    state: ClientState,
+    list: Drawable[],
+    sel: { units: Set<number> },
+    now: number,
+    zoom: number,
+    groupOf: ((id: number) => number | null) | null = null,
+  ): void {
     this.regMap.clear();
     let poolIdx = 0;
     for (let i = 0; i < list.length; i++) {
@@ -1100,13 +1247,13 @@ export class Renderer {
           r = {
             xs: 0, ys: 0, wxSum: 0, wySum: 0, top: Infinity, n: 0, hp: 0, mo: 0, st: 0, stCount: 0,
             rout: 0, owner: u.owner, chosen: false, type: u.type, wall: false,
-            shattered: false, charging: false, guard: false, rank: 0, fxSum: 0, fySum: 0,
+            shattered: false, charging: false, fighting: false, guard: false, rank: 0, groupNum: null, fxSum: 0, fySum: 0,
           };
           this.regPool.push(r);
         } else {
           r.xs = 0; r.ys = 0; r.wxSum = 0; r.wySum = 0; r.top = Infinity; r.n = 0; r.hp = 0; r.mo = 0; r.st = 0; r.stCount = 0;
           r.rout = 0; r.owner = u.owner; r.chosen = false; r.type = u.type; r.wall = false;
-          r.shattered = false; r.charging = false; r.guard = false; r.rank = 0; r.fxSum = 0; r.fySum = 0;
+          r.shattered = false; r.charging = false; r.fighting = false; r.guard = false; r.rank = 0; r.groupNum = null; r.fxSum = 0; r.fySum = 0;
         }
         poolIdx++;
         this.regMap.set(rg, r);
@@ -1115,7 +1262,12 @@ export class Renderer {
       if (u.sh) r.shattered = true;
       if (u.guard) r.guard = true;
       if (u.rank && u.rank > r.rank) r.rank = u.rank;
+      if (u.state === 'attacking') r.fighting = true;
       if ((cu.speed ?? 0) > 2.0 && u.state === 'attacking') r.charging = true;
+      if (groupOf && u.owner === state.you) {
+        const g = groupOf(u.id);
+        if (g !== null && (r.groupNum === null || g < r.groupNum)) r.groupNum = g;
+      }
       r.xs += d.px;
       r.ys += d.py;
       r.wxSum += d.x;
@@ -1201,20 +1353,45 @@ export class Renderer {
 
       const hpFrac = Math.max(0, Math.min(1, r.hp / r.n));
       const moFrac = Math.max(0, Math.min(1, r.mo / r.n));
+      const wavering = !routing && moFrac < 0.45;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(x - 8, y + 3, 18, 2.2);
       ctx.fillRect(x - 8, y + 6, 18, 2.2);
       ctx.fillStyle = '#3fb04f';
       ctx.fillRect(x - 8, y + 3, 18 * hpFrac, 2.2);
-      ctx.fillStyle = moFrac < 0.45 ? '#ff9f43' : '#5ab0ff';
+      ctx.fillStyle = wavering ? '#ff9f43' : '#5ab0ff';
       ctx.fillRect(x - 8, y + 6, 18 * moFrac, 2.2);
+
+      if (wavering && showDetails) {
+        const pulse = 0.55 + 0.45 * Math.sin(now / 160);
+        ctx.strokeStyle = `rgba(255, 168, 68, ${pulse})`;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(x - 0.5, y - 17, 19, 10.5);
+      }
 
       if (r.stCount > 0 && (r.chosen || (detailZoom && r.st / r.stCount < 0.65))) {
         const stFrac = Math.max(0, Math.min(1, r.st / r.stCount));
+        const exhausted = stFrac < 0.25;
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(x - 8, y + 9, 18, 1.8);
-        ctx.fillStyle = stFrac > 0.25 ? '#e8c547' : '#ff7b3b';
+        ctx.fillStyle = exhausted ? '#ff7b3b' : '#e8c547';
         ctx.fillRect(x - 8, y + 9, 18 * stFrac, 1.8);
+        if (exhausted && showDetails) {
+          ctx.fillStyle = '#ff7b3b';
+          ctx.fillText('!', x + 11.5, y + 11.2);
+        }
+      }
+
+      if (r.groupNum !== null) {
+        ctx.fillStyle = '#18120c';
+        ctx.fillRect(x - 9.5, y - 16.5, 7, 8);
+        ctx.strokeStyle = '#f0c14b';
+        ctx.lineWidth = 0.8;
+        ctx.strokeRect(x - 9.5, y - 16.5, 7, 8);
+        ctx.fillStyle = '#ffe27a';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(r.groupNum), x - 6, y - 10);
+        ctx.textAlign = 'start';
       }
 
       if (showDetails && r.rank > 0) {
@@ -1248,6 +1425,17 @@ export class Renderer {
         ctx.fillRect(x - 7, y - 4, 4, 4);
         ctx.strokeRect(x - 7, y - 4, 4, 4);
       }
+      if (r.fighting && showDetails && !routing) {
+        // Crossed-blades spark beside flag indicating active melee/combat engagement
+        ctx.strokeStyle = '#ff6b5b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x + 19, y - 5);
+        ctx.lineTo(x + 23, y - 1);
+        ctx.moveTo(x + 23, y - 5);
+        ctx.lineTo(x + 19, y - 1);
+        ctx.stroke();
+      }
       if (r.charging && showDetails) {
         // Double speed streaks ahead of banner cloth
         ctx.strokeStyle = '#ffe27a';
@@ -1259,6 +1447,16 @@ export class Renderer {
         ctx.moveTo(x + 22, y - 13.5 + wave);
         ctx.lineTo(x + 24.5, y - 11.5 + wave);
         ctx.lineTo(x + 22, y - 9.5 + wave);
+        ctx.stroke();
+      }
+      if (routing && showDetails) {
+        // Retreat double-chevron tail marker
+        ctx.strokeStyle = '#ff6b5b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x + 21, y - 13.5 + wave);
+        ctx.lineTo(x + 18.5, y - 11.5 + wave);
+        ctx.lineTo(x + 21, y - 9.5 + wave);
         ctx.stroke();
       }
       if (r.shattered) {

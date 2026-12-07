@@ -182,6 +182,7 @@ export class Hud {
   lastUpdateMs = 0;
   private lastClockKey = '';
   private lastTopKey = '';
+  private lastIdleArmyKey = '';
   private lastPlayersKey = '';
   private lastArmyKey = '';
   private lastNoticesKey = '';
@@ -195,6 +196,7 @@ export class Hud {
     this.notices.length = 0;
     this.lastClockKey = '';
     this.lastTopKey = '';
+    this.lastIdleArmyKey = '';
     this.lastPlayersKey = '';
     this.lastArmyKey = '';
     this.lastNoticesKey = '';
@@ -216,9 +218,17 @@ export class Hud {
     el('selection-grid').addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const card = target.closest<HTMLElement>('[data-id]');
-      if (card) return this.input.selectOnly({ kind: 'unit', id: Number(card.dataset.id) });
+      if (card) {
+        const id = Number(card.dataset.id);
+        if (e.shiftKey) return this.input.toggleUnitSelection(id);
+        return this.input.selectOnly({ kind: 'unit', id });
+      }
       const queued = target.closest<HTMLElement>('[data-action="cancel"]');
       if (queued) this.input.cancelTrain(Number(queued.dataset.arg));
+    });
+    el('selection-grid').addEventListener('dblclick', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('[data-id]');
+      if (card) this.input.centerOnUnit(Number(card.dataset.id));
     });
     el('actions').addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -267,13 +277,14 @@ export class Hud {
       const army = t.closest<HTMLElement>('[data-army]');
       if (army) return this.input.selectArmy(army.dataset.army as ArmyGroup | 'all', e.shiftKey);
       const group = t.closest<HTMLElement>('[data-group]');
-      if (group) this.input.recallGroup(Number(group.dataset.group));
+      if (group) this.input.recallGroup(Number(group.dataset.group), performance.now(), e.shiftKey);
     });
     el('info').addEventListener('click', (e) => {
       const keep = (e.target as HTMLElement).closest<HTMLElement>('[data-keep]');
       if (keep) this.input.keepOnly(keep.dataset.keep as UnitType);
     });
     el('btn-idle').addEventListener('click', () => this.input.nextIdleWorker());
+    el('btn-idle-army').addEventListener('click', (e) => this.input.nextIdleMilitary(e.shiftKey));
     el('btn-home').addEventListener('click', () => this.input.goHome());
     // La era se avanza en el Centro Urbano: pulsar la facción/era lleva allí.
     el('faction').addEventListener('click', () => this.input.goHome());
@@ -341,7 +352,7 @@ export class Hud {
       .sort((a, b) => a[0] - b[0])
       .map(([n, ids]) => {
         const alive = ids.filter((id) => this.state.units.has(id)).length;
-        return alive ? `<button class="chip group" data-group="${n}" title="Group ${n}: press ${n} (twice: go there). Shift+${n} saves the selection.">${n}<small>·${alive}</small></button>` : '';
+        return alive ? `<button class="chip group" data-group="${n}" title="Group ${n}: press ${n} (twice: go there). Ctrl+${n} saves · Shift+${n} adds.">${n}<small>·${alive}</small></button>` : '';
       })
       .join('');
     const html = total || groups
@@ -373,7 +384,8 @@ export class Hud {
 
   private renderTop(): void {
     const spectating = this.state.spectator;
-    for (const id of ['btn-home', 'btn-idle', 'faction']) el(id).classList.toggle('hidden', spectating);
+    for (const id of ['btn-home', 'btn-idle', 'btn-idle-army', 'faction']) el(id).classList.toggle('hidden', spectating);
+    if (!spectating) this.renderIdleArmy();
     if (spectating) {
       const skey = `spec|${this.spectator?.code ?? ''}`;
       if (skey !== this.lastTopKey) {
@@ -594,7 +606,10 @@ export class Hud {
     }
     const activeFormation = this.input.formation;
     const regCards = [...regs.values()].map((list) => {
-      const card = buildRegimentCardData(list, this.state, undefined, { activeFormation });
+      const card = buildRegimentCardData(list, this.state, undefined, {
+        activeFormation,
+        groupNumber: this.input.groupOfUnit(list[0].id),
+      });
       const iconHtml = iconOf(card.unitType, this.state.faction(card.owner), card.color);
       return renderRegimentCardHtml(card, iconHtml);
     });
@@ -784,9 +799,18 @@ export class Hud {
       return `${buttons}<button class="act small" data-action="delete" data-tip="Delete building (Del)">✖ Delete</button>${warn}${rally}`;
     }
     this.lastBuildingId = null;
-    return `<p class="hint">Drag to select. <b>H</b>: Town Center (advance age there) · <b>.</b>: idle worker ·
-      <b>WASD</b>/arrows: camera · wheel: zoom · <b>Q E R T</b>…: build / train / research ·
-      <b>Shift+1…9</b>: save a group, <b>1…9</b>: select it (twice: go there) · double click: all of that type.</p>`;
+    return `<p class="hint">Drag to select (soldiers first; Alt includes workers). <b>H</b>: Town Center · <b>.</b>: idle worker · <b>,</b>: idle regiment · <b>Space</b>: jump to alert ·
+      <b>Ctrl+1…9</b>: save group, <b>Shift+1…9</b>: add, <b>1…9</b>: select (×2: center) · <b>Right-drag</b>: draw front.</p>`;
+  }
+
+  private renderIdleArmy(): void {
+    const n = this.input.idleMilitaryCount();
+    const key = String(n);
+    if (key === this.lastIdleArmyKey) return;
+    this.lastIdleArmyKey = key;
+    const btn = el('btn-idle-army');
+    setHtml(btn, `<span class="icon mini">${ICONS.warrior}</span> Idle Army: ${n}`);
+    btn.classList.toggle('alert', n > 0);
   }
 
   private trainButton(type: UnitType, i: number): string {

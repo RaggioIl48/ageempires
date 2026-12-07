@@ -2158,3 +2158,122 @@ body.hc-ui .card.reg .hp div {
 body.hc-ui .card.reg .mo div {
   background: #7cd2ff;
 }
+
+/* ---------- Army Control Polish: Group Badges, Idle Army, Combat Alerts & Quick Guide ---------- */
+.card.reg .reg-grp {
+  position: absolute;
+  top: 1px;
+  left: 16px;
+  min-width: 11px;
+  padding: 0 2px;
+  font: bold 8px/11px system-ui, sans-serif;
+  text-align: center;
+  border-radius: 2px;
+  background: rgba(16, 12, 8, 0.92);
+  border: 1px solid #f0c14b;
+  color: #ffe27a;
+  pointer-events: none;
+}
+#btn-idle-army.alert {
+  border-color: #f0c14b;
+  color: #ffe27a;
+}
+.combat-alerts {
+  position: fixed;
+  top: calc(var(--top-h) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.combat-alert {
+  pointer-events: auto;
+  padding: 4px 10px;
+  font: 600 calc(12px * var(--ui-scale, 1))/1.25 system-ui, sans-serif;
+  background: rgba(24, 14, 12, 0.94);
+  border: 1.5px solid #ff9f43;
+  color: #ffe6c4;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.combat-alert.city {
+  border-color: #ff5b5b;
+  background: rgba(38, 12, 12, 0.95);
+  color: #ffd8d8;
+}
+.combat-alert small {
+  color: #cbbfa8;
+  font-weight: 500;
+}
+.quick-guide {
+  position: fixed;
+  left: 10px;
+  bottom: calc(var(--bar-h) + 42px);
+  width: min(260px, 34vw);
+  z-index: 4200;
+  padding: 8px 10px;
+  background: rgba(24, 18, 13, 0.92);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  font-size: calc(11px * var(--ui-scale, 1));
+}
+.qg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(201, 162, 74, 0.25);
+  color: var(--accent);
+}
+.qg-prog {
+  color: var(--muted);
+  font-weight: 500;
+  margin-left: 4px;
+}
+.qg-close {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.qg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qg-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.qg-step .qg-chk {
+  flex: 0 0 auto;
+  color: #c9a24a;
+  font-weight: 700;
+}
+.qg-step.done {
+  opacity: 0.65;
+}
+.qg-step.done .qg-chk {
+  color: #6fe07a;
+}
+.qg-step b {
+  display: block;
+  color: var(--text);
+}
+.qg-step small {
+  display: block;
+  color: var(--muted);
+}
+body.hc-ui .combat-alert,
+body.hc-ui .quick-guide {
+  border-width: 2px;
+}

@@ -15,6 +15,14 @@ const NODE_DOT: Record<NodeType, string> = {
   metal: '#8fb3d9',
 };
 
+export interface MinimapAlertPing {
+  x: number;
+  y: number;
+  kind: 'city' | 'army' | 'worker';
+  createdAt: number;
+  expiresAt: number;
+}
+
 export class Minimap {
   private base = document.createElement('canvas'); // terreno + recursos
   private fog = document.createElement('canvas'); // niebla: 1 px por casilla
@@ -122,7 +130,7 @@ export class Minimap {
     return true;
   }
 
-  draw(now: number): void {
+  draw(now: number, pings: readonly MinimapAlertPing[] = []): void {
     const dpr = renderDpr(this.maxDpr);
     const wantW = Math.round(this.W * dpr), wantH = Math.round(this.H * dpr);
     if (this.canvas.width !== wantW || this.canvas.height !== wantH) {
@@ -188,6 +196,19 @@ export class Minimap {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(p.mx, p.my, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Combat alert pings: expanding high-visibility ring at damage site.
+    for (let i = 0; i < pings.length; i++) {
+      const ping = pings[i];
+      const p = this.toMini(ping.x, ping.y);
+      const pulse = ((now - ping.createdAt) % 1000) / 1000;
+      const rad = 3 + pulse * 8;
+      ctx.strokeStyle = ping.kind === 'city' ? `rgba(255,82,82,${1 - pulse})` : `rgba(255,190,72,${1 - pulse})`;
+      ctx.lineWidth = ping.kind === 'city' ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(p.mx, p.my, rad, 0, Math.PI * 2);
       ctx.stroke();
     }
 

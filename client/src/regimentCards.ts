@@ -41,6 +41,7 @@ export interface RegimentCardData {
   shattered: boolean;
   shieldWall: boolean;
   guarding: boolean;
+  groupNumber: number | null;
   optional?: OptionalCombatStates;
 }
 
@@ -70,7 +71,7 @@ export function buildRegimentCardData(
   list: readonly UnitView[],
   state: RegimentCardStateSource,
   extraStates?: OptionalCombatStates,
-  opts?: { activeFormation?: string },
+  opts?: { activeFormation?: string; groupNumber?: number | null },
 ): RegimentCardData {
   const first = list[0];
   const st = state.statsOf(first.owner, first.type);
@@ -172,6 +173,7 @@ export function buildRegimentCardData(
     shattered,
     shieldWall,
     guarding,
+    groupNumber: opts?.groupNumber ?? null,
     ...(hasOptional ? { optional: { ...extraStates } } : {}),
   };
 }
@@ -204,12 +206,15 @@ export function buildRegimentTooltipHtml(card: RegimentCardData): string {
     if (card.optional.disrupted) rows.push(`<span>Order</span><b>Disrupted</b>`);
     if (card.optional.exhausted) rows.push(`<span>Endurance</span><b>Exhausted</b>`);
   }
+  if (card.groupNumber !== null) rows.push(`<span>Control group</span><b>${card.groupNumber}</b>`);
   rows.push(`</div>`);
   return rows.join('');
 }
 
 export function renderRegimentCardHtml(card: RegimentCardData, iconHtml: string): string {
   const rankBadges = card.rank > 0 ? `<span class="reg-rank" aria-label="Veteran rank ${card.rank}">${'▲'.repeat(Math.min(3, card.rank))}</span>` : '';
+  const grpBadge = card.groupNumber !== null ? `<span class="reg-grp" title="Control group ${card.groupNumber}">${card.groupNumber}</span>` : '';
+  const fatigued = card.fatigueFrac !== null && card.fatigueFrac < 0.25;
   const stateIcon = card.shattered
     ? '<span class="reg-badge bad" title="Shattered">✕</span>'
     : card.routing
@@ -220,7 +225,11 @@ export function renderRegimentCardHtml(card: RegimentCardData, iconHtml: string)
           ? '<span class="reg-badge ok" title="Guard">⚓</span>'
           : card.moraleFrac < 0.45
             ? '<span class="reg-badge warn" title="Wavering">⚠</span>'
-            : '';
+            : fatigued
+              ? '<span class="reg-badge warn" title="Exhausted">💧</span>'
+              : card.activeState === 'Engaged'
+                ? '<span class="reg-badge bad" title="Engaged">⚔</span>'
+                : '';
 
   const optionalBadges: string[] = [];
   if (card.optional) {
@@ -237,7 +246,7 @@ export function renderRegimentCardHtml(card: RegimentCardData, iconHtml: string)
 
   return `<div class="card reg ${card.warn ? 'warn' : ''}" data-id="${card.representativeId}" data-reg="${card.regimentId}" data-tip-html="${escHtml(tipHtml)}" aria-label="${escHtml(tipPlain)}" style="color:${escHtml(card.color)}">
     <div class="reg-head">${iconHtml}<span class="count">${card.soldiersRemaining}<small>/${card.regimentSize}</small></span></div>
-    ${rankBadges}${stateIcon}${optionalBadges.length ? `<div class="reg-extras">${optionalBadges.join('')}</div>` : ''}
+    ${rankBadges}${grpBadge}${stateIcon}${optionalBadges.length ? `<div class="reg-extras">${optionalBadges.join('')}</div>` : ''}
     <div class="reg-bars">${miniBar('hp', card.hpFrac)}${miniBar('mo', card.moraleFrac)}${card.fatigueFrac !== null ? miniBar('fa', card.fatigueFrac) : ''}${card.ammoFrac !== null ? miniBar('am', card.ammoFrac) : ''}</div>
   </div>`;
 }
