@@ -2,7 +2,8 @@
 //
 // Around each soldier there are four contact sectors relative to where it faces: front (0), left
 // flank (1), right flank (2) and rear (3). Each sector holds one melee enemy, and a flank or rear
-// sector where a comrade stands shoulder to shoulder is closed. A melee attacker must
+// sector is closed when a comrade stands there shoulder to shoulder or the ground that way cannot be
+// stood on. A melee attacker must
 // hold a slot on its victim to strike it; without one it deals no melee damage and must find
 // another enemy with a free slot, or wait. An attacker holds at most one slot and keeps it (in the
 // same sector) while it stays in melee reach of the same victim, so the front line does not flicker
@@ -17,6 +18,14 @@ import type { Unit, World } from './world.ts';
 export type Sector = 0 | 1 | 2 | 3;
 
 const FRONT_COS = Math.cos((CONTACT.frontHalfAngle * Math.PI) / 180);
+
+/** Unit vector from a soldier towards the middle of one of its flank or rear sectors. */
+export function sectorDirection(v: { fx: number; fy: number }, sector: Sector): [number, number] {
+  if (sector === 3) return [-v.fx, -v.fy];
+  if (sector === 2) return [-v.fy, v.fx];
+  if (sector === 1) return [v.fy, -v.fx];
+  return [v.fx, v.fy];
+}
 
 /** Sector of a victim (facing fx, fy) that an attacker standing at (ax, ay) occupies. */
 export function contactSector(v: { x: number; y: number; fx: number; fy: number }, ax: number, ay: number): Sector {

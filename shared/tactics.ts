@@ -20,6 +20,8 @@ export const CONTACT = {
   retargetRadius: 2,
   /** A comrade this close (tiles) on a flank or behind closes that sector: shoulder to shoulder. */
   coverRadius: 1.1,
+  /** A flank or the rear is also closed if the ground this far (tiles) that way cannot be stood on. */
+  terrainProbe: 0.7,
 } as const;
 
 /**
@@ -28,6 +30,20 @@ export const CONTACT = {
  * At the usual 0.9 spacing nobody slips between two such men (a cavalry charge still breaks through).
  */
 export const LINE = { blockRadius: 0.65, minCohesion: 60 } as const;
+
+/**
+ * Pace of a battle: melee blows aimed at a soldier come this many times slower than the unit's
+ * listed attack interval (damage per blow is unchanged). Arrows keep their pace (charging archers
+ * must stay as dangerous as before), and buildings, workers and engines are struck at
+ * the normal pace, so raids and sieges are not slowed.
+ */
+export const TEMPO = { soldierInterval: 1.8 } as const;
+
+/**
+ * A shield wall standing on its post holds its nerve: morale losses are divided by this. It does not
+ * help against blows to its flanks or back.
+ */
+export const SHIELD_WALL_RESOLVE = 1.5;
 
 /** What each formation trades (multipliers on the soldier that is in it). */
 export interface FormationEffect {
@@ -109,7 +125,7 @@ export const SITUATION = {
   /** Morale per second lost when no ally is within the radius and enemies are (isolated). */
   isolated: 3,
   /** Regiment casualties: per second, `casualties × lost share` while in danger… */
-  casualties: 14,
+  casualties: 11,
   /** …and the highest morale it can recover to is 100 − `casualtyCeiling × lost share`. */
   casualtyCeiling: 50,
 } as const;

@@ -18,8 +18,8 @@ import { clearLine, pathBudgetLeft, pathToPoint, pathToRect } from './pathfindin
 import { distanceToRect, type Building, type Point, type Unit, type World } from './world.ts';
 import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
-import { contactSector, contactSlots, type ContactSlots } from './contact.ts';
-import { COHESION, CONTACT } from '../../../shared/tactics.ts';
+import { contactSector, contactSlots, sectorDirection, type ContactSlots } from './contact.ts';
+import { COHESION, CONTACT, TEMPO } from '../../../shared/tactics.ts';
 import { inStrikeArc, turnToward, turnsSlowly } from './facing.ts';
 import { chargeSlope, cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
 
@@ -318,7 +318,7 @@ export function updateCombat(world: World, dt: number): void {
 
   const crowd = crowdMap(world);
   const slots = keepContacts(world);
-  slots.cover = comradeCover(world, grid);
+  slots.cover = closedSides(world, grid);
   // Regimientos con alguien peleando: los demás soldados del regimiento salen a ayudar (ver REGIMENT_JOIN).
   const regFight = new Set<number>();
   for (const u of world.units.values()) if (u.reg && u.hp > 0 && u.task?.kind === 'attack') regFight.add(u.reg);
@@ -395,7 +395,7 @@ export function updateCombat(world: World, dt: number): void {
       }
       if (face(u, centerOf(t), slots, dt) && u.cooldown <= 0) {
         strike(world, u.owner, stats.attack, stats.category, u, t, u);
-        u.cooldown = stats.attack.cooldown;
+        u.cooldown = interval(stats.attack, t.kind === 'unit' ? t.unit : null);
       }
       continue;
     }
@@ -410,7 +410,7 @@ export function updateCombat(world: World, dt: number): void {
         u.chaseGoal = null;
         if (face(u, blocker, slots, dt) && u.cooldown <= 0) {
           strike(world, u.owner, stats.attack, stats.category, u, { kind: 'unit', unit: blocker }, u);
-          u.cooldown = stats.attack.cooldown;
+          u.cooldown = interval(stats.attack, blocker);
         }
         continue;
       }
@@ -505,7 +505,7 @@ function marching(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World
     const [fx, fy] = [u.fx, u.fy];
     strike(world, u.owner, stats.attack, stats.category, u, t, u);
     [u.fx, u.fy] = [fx, fy]; // sigue mirando hacia donde marcha
-    u.cooldown = stats.attack.cooldown * (stats.category === 'cavalry' ? 1 : MOVING_FIRE_SLOW);
+    u.cooldown = interval(stats.attack, t.unit) * (stats.category === 'cavalry' ? 1 : MOVING_FIRE_SLOW);
     crowd.set(t.unit.id, (crowd.get(t.unit.id) ?? 0) + 1);
     return;
   }
@@ -596,19 +596,33 @@ function keepContacts(world: World): ContactSlots {
   return slots;
 }
 
-/** A comrade on its feet, shoulder to shoulder, closes that flank (or the rear) to the enemy. */
-function comradeCover(world: World, grid: UnitGrid): ContactSlots['cover'] {
-  return (v, sector) =>
-    sector !== 0 &&
-    grid.near(v.x, v.y, CONTACT.coverRadius).some((o) => {
-      if (o === v || o.owner !== v.owner || o.down > 0 || isRouting(o)) return false;
-      const c = world.statsOf(o).category;
-      return (c === 'infantry' || c === 'cavalry' || c === 'ranged') && contactSector(v, o.x, o.y) === sector;
-    });
+/** Seconds until the next blow or shot: melee between soldiers is slower (TEMPO). */
+function interval(attack: AttackDef, target: Unit | null): number {
+  return attack.cooldown * (attack.type === 'melee' && target && turnsSlowly(target) ? TEMPO.soldierInterval : 1);
 }
 
-/** Turns towards what it fights (slower if someone is fighting it); true once it can strike. */
+/**
+ * A flank (or the rear) is closed to the enemy when the ground that way cannot be stood on, or a
+ * comrade on its feet stands there shoulder to shoulder.
+ */
+export function closedSides(world: World, grid: UnitGrid): ContactSlots['cover'] {
+  return (v, sector) => {
+    if (sector === 0) return false;
+    const [dx, dy] = sectorDirection(v, sector);
+    world.setWalker(v);
+    if (!world.isWalkable(Math.floor(v.x + dx * CONTACT.terrainProbe), Math.floor(v.y + dy * CONTACT.terrainProbe))) return true;
+    return grid.near(v.x, v.y, CONTACT.coverRadius).some(
+      (o) => o !== v && o.owner === v.owner && o.down === 0 && !isRouting(o) && turnsSlowly(o) && contactSector(v, o.x, o.y) === sector,
+    );
+  };
+}
+
+/**
+ * Turns towards what it fights (slower if someone is fighting it); true once it can strike. A shield
+ * wall on its post keeps its front: it only turns for what its weapon cannot reach as it stands.
+ */
 function face(u: Unit, at: { x: number; y: number }, slots: ContactSlots, dt: number): boolean {
+  if (u.wall && (u.hold || u.guard) && inStrikeArc(u, at.x, at.y)) return true;
   turnToward(u, at.x - u.x, at.y - u.y, dt, slots.count(u.id) > 0);
   return inStrikeArc(u, at.x, at.y);
 }
@@ -625,7 +639,7 @@ function noSlot(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World['
     if (u.task?.kind === 'attack' && u.task.auto) assignAttack(u, other.id, true);
     if (face(u, other, slots, dt) && u.cooldown <= 0) {
       strike(world, u.owner, stats.attack, stats.category, u, { kind: 'unit', unit: other }, u);
-      u.cooldown = stats.attack.cooldown;
+      u.cooldown = interval(stats.attack, other);
     }
     return;
   }

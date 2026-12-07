@@ -30,14 +30,15 @@ import {
   TICK_RATE,
   UNIT_DEFS,
 } from '../../../shared/data.ts';
-import { UnitGrid } from './combat.ts';
+import { closedSides, UnitGrid } from './combat.ts';
+import { contactSector } from './contact.ts';
 import { isEnemy } from './diplomacy.ts';
 import { buffMoraleLoss, isHero, nearGeneral } from './general.ts';
 import { fatigueOf } from './fatigue.ts';
 import { pathToPoint } from './pathfinding.ts';
 import type { Unit, World } from './world.ts';
 import { logCombat } from './combatlog.ts';
-import { cohesionMoraleLoss } from './tactics.ts';
+import { cohesionMoraleLoss, steadiness } from './tactics.ts';
 
 /** Distancia (casillas) a la que un enemigo cuenta como "peligro cerca". */
 const DANGER_RADIUS = 6;
@@ -72,7 +73,7 @@ export function hitMorale(world: World, victim: Unit, dmg: number, side: 0 | 1 |
   const maxHp = world.statsOf(victim).hp;
   let loss = (dmg / maxHp) * MORALE_PER_HP + (side === 1 ? MORALE_FLANK : side === 2 ? MORALE_REAR : 0);
   if (melee) loss *= fearOf(world, attackerOwner);
-  loss /= resolveOf(world, victim.owner);
+  loss /= resolveOf(world, victim.owner) * (side === 0 ? steadiness(victim) : 1);
   loss *= buffMoraleLoss(victim);
   loss /= 1 + RANK_RESOLVE * rankOf(victim.kills); // los veteranos aguantan más
   loss *= fatigueOf(victim.stamina).morale; // los cansados, menos
@@ -91,7 +92,7 @@ export function deathMorale(world: World, dead: Unit): void {
     for (const u of world.units.values()) {
       if (u.owner !== dead.owner || !hasMorale(u) || u.routing > 0 || u.hp <= 0) continue;
       if ((u.x - dead.x) ** 2 + (u.y - dead.y) ** 2 > GENERAL_DEATH_RADIUS ** 2) continue;
-      u.morale -= GENERAL_DEATH_MORALE / resolveOf(world, u.owner);
+      u.morale -= GENERAL_DEATH_MORALE / (resolveOf(world, u.owner) * steadiness(u));
       if (u.morale <= 0) startRout(world, u);
     }
     return;
@@ -100,7 +101,7 @@ export function deathMorale(world: World, dead: Unit): void {
   for (const u of world.units.values()) {
     if (u === dead || u.owner !== dead.owner || !hasMorale(u) || u.routing > 0 || u.hp <= 0) continue;
     if ((u.x - dead.x) ** 2 + (u.y - dead.y) ** 2 > WITNESS_RADIUS ** 2) continue;
-    u.morale -= MORALE_ALLY_DEATH / resolveOf(world, u.owner);
+    u.morale -= MORALE_ALLY_DEATH / (resolveOf(world, u.owner) * steadiness(u));
     if (u.morale <= 0) startRout(world, u);
   }
 }
@@ -129,11 +130,16 @@ function nearHome(world: World, u: Unit): boolean {
   return false;
 }
 
-/** ¿Rodeado? Enemigos pegados por tres lados o más (cuadrantes alrededor del soldado). */
+/**
+ * ¿Rodeado? Enemigos pegados por tres lados o más (cuadrantes alrededor del soldado). Los que están
+ * del lado que cubren sus compañeros o el terreno no cuentan: no lo pueden atacar (Battle Engine 2.0).
+ */
 function surrounded(world: World, u: Unit, grid: UnitGrid): boolean {
   let quads = 0;
+  const closed = closedSides(world, grid);
   for (const o of grid.near(u.x, u.y, 1.6)) {
     if (o.hp <= 0 || !isEnemy(world, u.owner, o.owner) || UNIT_DEFS[o.type].category === 'worker') continue;
+    if (closed(u, contactSector(u, o.x, o.y))) continue;
     const q = (o.x >= u.x ? 1 : 0) + (o.y >= u.y ? 2 : 0);
     quads |= 1 << q;
   }
@@ -230,7 +236,7 @@ export function updateMorale(world: World, dt: number): void {
     if (danger && (world.tick + u.id) % DANGER_EVERY === 0) {
       grid ??= new UnitGrid(world);
       if (surrounded(world, u, grid)) {
-        u.morale -= (SURROUND_MORALE * DANGER_EVERY * dt) / resolveOf(world, u.owner);
+        u.morale -= (SURROUND_MORALE * DANGER_EVERY * dt) / (resolveOf(world, u.owner) * steadiness(u));
         if (u.morale <= 0) startRout(world, u);
       }
     }

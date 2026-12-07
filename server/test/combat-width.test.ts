@@ -2,7 +2,7 @@
 // (front, left flank, right flank, rear). Attackers without a free contact slot deal no melee damage.
 import { describe, expect, it } from 'vitest';
 import { contactSector, contactSlots } from '../src/sim/contact.ts';
-import { arena } from './lab/battle-lab.ts';
+import { arena, mountains } from './lab/battle-lab.ts';
 
 /** A tough victim at (32, 32) facing north, with `n` attackers in a ring at `r` tiles. */
 function ring(n: number, r = 0.7, order = true) {
@@ -62,6 +62,30 @@ describe('combat width (contact slots)', () => {
     expect(most([[31.1, 32], [32.9, 32], [32, 32.9]])).toBeLessThanOrEqual(1); // front only
   });
 
+  it('terrain closes a flank: no enemy can fight a soldier from the side where the mountain is', () => {
+    const most = (walled: boolean) => {
+      const a = arena();
+      const w = a.world;
+      if (walled) {
+        mountains(w, 31, 30, 32, 35);
+        mountains(w, 33, 30, 34, 35);
+      }
+      const v = w.addUnit('swordsman', 1, 32.5, 32.5);
+      [v.fx, v.fy, v.hp, v.hold, v.post, v.cooldown] = [0, -1, 5000, true, { x: 32.5, y: 32.5 }, 1e9];
+      const foes = [[32.5, 31.8], [32.05, 32.38], [32.95, 32.38]].map(([x, y]) => w.addUnit('swordsman', 2, x, y));
+      a.game.enqueue(2, { kind: 'attack', unitIds: foes.map((u) => u.id), targetId: v.id });
+      let max = 0;
+      for (let i = 0; i < 20; i++) {
+        v.morale = 100;
+        a.game.step();
+        max = Math.max(max, contactSlots(w).count(v.id));
+      }
+      return max;
+    };
+    expect(most(false)).toBe(3);
+    expect(most(true)).toBe(1);
+  });
+
   it('an attacker keeps its slot while it stays in contact (no flickering between attackers)', () => {
     const { a, attackers } = ring(6);
     for (let i = 0; i < 10; i++) a.game.step();
@@ -91,7 +115,7 @@ describe('combat width (contact slots)', () => {
     const b = w.addUnit('swordsman', 1, 32, 32);
     const r = w.addUnit('swordsman', 2, 32, 31.3);
     a.game.enqueue(2, { kind: 'attack', unitIds: [r.id], targetId: b.id });
-    for (let i = 0; i < 30; i++) a.game.step();
+    for (let i = 0; i < 60; i++) a.game.step(); // blows between soldiers are paced (TEMPO)
     expect(b.hp).toBeLessThan(70);
     expect(r.hp).toBeLessThan(70); // the victim answers back
   });

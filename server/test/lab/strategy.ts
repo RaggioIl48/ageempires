@@ -31,6 +31,9 @@ const nearest = (from: Unit[], to: Unit[]): Unit => {
 const standing = (a: Arena, us: Unit[]) => us.filter((u) => a.world.units.has(u.id) && u.hp > 0 && u.routing === 0);
 const avg = (us: Unit[], f: (u: Unit) => number) => (us.length ? us.reduce((s, u) => s + f(u), 0) / us.length : 0);
 
+/** An army (not a lone regiment) is beaten when only a fifth of it is still fighting. */
+export const ARMY_BREAK = 0.2;
+
 /** Size 1 — skirmish: one regiment of swordsmen against one. */
 export function skirmishSize(): LabResult {
   const a = arena();
@@ -69,12 +72,21 @@ function armyBattle(name: string, lines: number, reserveAt: number): LabResult {
       if (men.length && foes.length) charge(a, men, nearest(men, foes));
     }
   };
+  // Like a player would: every 10 s, soldiers left without anything to do are sent at the enemy.
+  const rally = (mine: typeof blue, foe: typeof blue) => {
+    const idle = standing(a, mine.all).filter((u) => u.task === null && u.state === 'idle');
+    const foes = standing(a, foe.all);
+    if (idle.length && foes.length) charge(a, idle, nearest(idle, foes));
+  };
   return fight(a, name, { 1: blue.all, 2: red.all }, 300, (tick) => {
     if (tick === reserveAt) {
       later(blue, red);
       later(red, blue);
+    } else if (tick > reserveAt && tick % 100 === 0) {
+      rally(blue, red);
+      rally(red, blue);
     }
-  });
+  }, true, ARMY_BREAK);
 }
 
 /** Size 2 — medium: 28 a side (3 infantry regiments, archers, cavalry). */
@@ -99,18 +111,24 @@ export function hammer(rear: boolean): LabResult {
 }
 
 /**
- * Favourable defence: 12 spearmen hold a 3-tile gorge uphill, with 6 archers behind them,
- * against `ratio` times as many swordsmen.
+ * Defence of a 3-tile gorge uphill with 12 infantry and 6 archers against `ratio` times as many
+ * swordsmen. `wall`: swordsmen in shield wall (favourable: same troops as the attacker, better
+ * ground and order). `spears`: spearmen, the wrong troops against blades (a counter matchup).
+ * `open` is the control: the same defenders on flat ground with nothing at their sides.
  */
-export function favourableDefence(ratio: 3 | 4): LabResult {
+export function favourableDefence(ratio: 3 | 4, line: 'wall' | 'spears' = 'wall', open = false): LabResult {
   const a = arena();
-  hill(a.world, 31, 30, 34, 40, 1);
-  mountains(a.world, 0, 28, 31, 36);
-  mountains(a.world, 34, 28, 64, 36);
-  const spears = regiment(a.world, 1, 'spearman', 6, 32.5, 31, 0, N, 3).concat(regiment(a.world, 1, 'spearman', 6, 32.5, 32.8, 0, N, 3));
+  if (!open) {
+    hill(a.world, 31, 30, 34, 40, 1);
+    mountains(a.world, 0, 28, 31, 36);
+    mountains(a.world, 34, 28, 64, 36);
+  }
+  const type: UnitType = line === 'wall' ? 'swordsman' : 'spearman';
+  const front = regiment(a.world, 1, type, 6, 32.5, 31, 0, N, 3).concat(regiment(a.world, 1, type, 6, 32.5, 32.8, 0, N, 3));
+  for (const u of front) u.wall = line === 'wall';
   const archers = regiment(a.world, 1, 'archer', 6, 32.5, 34.8, 0, N, 3);
-  holdPost([...spears, ...archers]);
-  const blue = [...spears, ...archers];
+  holdPost([...front, ...archers]);
+  const blue = [...front, ...archers];
   const red: Unit[] = [];
   const regs = Math.round((blue.length * ratio) / 6);
   const waves: Unit[][] = [];
@@ -126,7 +144,7 @@ export function favourableDefence(ratio: 3 | 4): LabResult {
       if (men.length && foes.length) charge(a, men, nearest(men, foes));
     }
   };
-  return fight(a, `D${ratio} spears in a pass vs ${ratio}x`, { 1: blue, 2: red }, 240, (tick) => {
+  return fight(a, `D${ratio} ${line === 'wall' ? 'shield wall' : 'spears'} ${open ? 'in the open' : 'in a pass'} vs ${ratio}x`, { 1: blue, 2: red }, 240, (tick) => {
     if (tick % 50 === 0) order();
   });
 }
@@ -191,7 +209,7 @@ export function withdraw(mode: 'stay' | 'walk' | 'run'): WithdrawResult {
 /** Every strategy scenario, in report order. */
 export function strategyScenarios() {
   return {
-    battles: [skirmishSize(), mediumSize(), largeSize(), hammer(true), hammer(false), favourableDefence(3), favourableDefence(4), relief(true), relief(false)],
+    battles: [skirmishSize(), mediumSize(), largeSize(), hammer(true), hammer(false), favourableDefence(3), favourableDefence(4), favourableDefence(3, 'spears'), favourableDefence(3, 'wall', true), relief(true), relief(false)],
     withdrawals: [withdraw('stay'), withdraw('walk'), withdraw('run')],
   };
 }

@@ -111,8 +111,10 @@ const soldier = (u: Unit) => !['worker'].includes(UNIT_DEFS[u.type].category);
 /**
  * Runs until one side has no steady soldier left (all dead or routing) or `maxSeconds` pass.
  * `each` runs before every step (for scripted events such as a General falling).
+ * With `breakAt` an army is beaten when no more than that share of it is still steady (a broken army
+ * with a few rallied stragglers does not keep the battle open).
  */
-export function fight(a: Arena, name: string, sides: Record<1 | 2, Unit[]>, maxSeconds = 120, each?: (tick: number) => void, untilDecided = true): LabResult {
+export function fight(a: Arena, name: string, sides: Record<1 | 2, Unit[]>, maxSeconds = 120, each?: (tick: number) => void, untilDecided = true, breakAt = 0): LabResult {
   const w = a.world;
   const ids: Record<1 | 2, Set<number>> = { 1: new Set(sides[1].map((u) => u.id)), 2: new Set(sides[2].map((u) => u.id)) };
   const steady = (s: 1 | 2) => [...ids[s]].filter((id) => {
@@ -126,8 +128,9 @@ export function fight(a: Arena, name: string, sides: Record<1 | 2, Unit[]>, maxS
     a.game.step();
     ms += performance.now() - t0;
     const s1 = steady(1), s2 = steady(2);
-    if (untilDecided && (s1 === 0 || s2 === 0)) {
-      winner = s1 > 0 ? 1 : s2 > 0 ? 2 : 0;
+    const out1 = s1 <= Math.floor(ids[1].size * breakAt), out2 = s2 <= Math.floor(ids[2].size * breakAt);
+    if (untilDecided && (out1 || out2)) {
+      winner = !out1 ? 1 : !out2 ? 2 : 0;
       steps++;
       break;
     }

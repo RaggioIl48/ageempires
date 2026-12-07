@@ -14,7 +14,7 @@
 
 import { TICK_RATE, UNIT_DEFS } from '../../../shared/data.ts';
 import { trainCount } from '../../../shared/stats.ts';
-import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SITUATION, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
+import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SHIELD_WALL_RESOLVE, SITUATION, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
 import { UnitGrid } from './combat.ts';
 import { isEnemy } from './diplomacy.ts';
 import { fatigueOf, tires } from './fatigue.ts';
@@ -38,6 +38,9 @@ export const isBraced = (u: Unit): boolean => u.brace >= 1;
 
 /** Disrupted: cohesion below COHESION.disrupted. */
 export const isDisrupted = (u: Unit): boolean => u.cohesion < COHESION.disrupted;
+
+/** Morale resolve of a shield wall on its post (see SHIELD_WALL_RESOLVE); 1 for everyone else. */
+export const steadiness = (u: Unit): number => (u.wall && (u.hold || u.guard) ? SHIELD_WALL_RESOLVE : 1);
 
 /** Is a blow or shot from (x, y) inside the front the soldier's shield wall covers? */
 export function wallCovers(u: Unit, x: number, y: number): boolean {
@@ -150,11 +153,11 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
   const share = lostShare(world, u, alive);
   const ceiling = 100 - SITUATION.casualtyCeiling * share;
   if (share > 0 && (flags & DANGER || u.morale > ceiling)) {
-    const drain = SITUATION.casualties * share * secs;
+    const drain = (SITUATION.casualties * share * secs) / steadiness(u);
     // Out of danger it only sinks back to the ceiling its losses allow.
     u.morale = flags & DANGER ? u.morale - drain : Math.max(ceiling, u.morale - drain);
   }
-  u.morale -= loss * secs;
+  u.morale -= (loss * secs) / steadiness(u);
   if (u.morale <= 0) startRout(world, u);
 }
 

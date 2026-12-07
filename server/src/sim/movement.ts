@@ -461,11 +461,16 @@ export function separateUnits(world: World): void {
         for (const o of others) {
           if (o === u || o.id < u.id) continue; // cada par una sola vez
           const co = UNIT_DEFS[o.type].category;
-          const min = ru + BODY_RADIUS[co];
+          // A formed line holds its ground: the enemy pushing against it is put back to the line's
+          // distance and takes the whole push.
+          const fu = isFirm(u), fo = isFirm(o);
+          const firmFoe = fu !== fo && isEnemy(world, u.owner, o.owner);
+          const body = ru + BODY_RADIUS[co];
+          const min = firmFoe ? Math.max(body, LINE.blockRadius) : body;
           let ox = u.x - o.x, oy = u.y - o.y;
           let d = Math.hypot(ox, oy);
           if (d >= min) continue;
-          const overlap = (min - Math.min(d, min)) * 0.45;
+          const overlap = (min - Math.min(d, min)) * (firmFoe ? 1 : 0.45);
           if (d < 1e-4) {
             // Exactamente encima: separar en una dirección fija según los ids.
             const ang = (u.id * 2.39996) % (Math.PI * 2);
@@ -477,11 +482,10 @@ export function separateUnits(world: World): void {
           // El liviano cede más; el que camina, un poco menos.
           let su = (mo / (mu + mo)) * (u.path.length ? 0.6 : 1);
           let so = (mu / (mu + mo)) * (o.path.length ? 0.6 : 1);
-          // A formed line holds its ground: the enemy pushing against it takes the whole push.
-          const fu = isFirm(u), fo = isFirm(o);
-          if (fu !== fo && isEnemy(world, u.owner, o.owner)) [su, so] = fu ? [0, 1] : [1, 0];
-          nudge(world, u, (ox / d) * overlap * su, (oy / d) * overlap * su);
-          nudge(world, o, (-ox / d) * overlap * so, (-oy / d) * overlap * so);
+          if (firmFoe) [su, so] = fu ? [0, 1] : [1, 0];
+          // Against a wall or a mountain the one put back slides along it instead of staying put.
+          nudge(world, u, (ox / d) * overlap * su, (oy / d) * overlap * su, firmFoe);
+          nudge(world, o, (-ox / d) * overlap * so, (-oy / d) * overlap * so, firmFoe);
         }
       }
   }
@@ -499,12 +503,16 @@ function isFirm(u: Unit): boolean {
   );
 }
 
-function nudge(world: World, u: Unit, dx: number, dy: number): void {
+function nudge(world: World, u: Unit, dx: number, dy: number, slide = false): void {
+  if (!dx && !dy) return;
   const nx = u.x + dx, ny = u.y + dy;
   world.setWalker(u);
   if (stepOk(world, u.x, u.y, nx, ny)) {
     u.x = nx;
     u.y = ny;
+  } else if (slide) {
+    if (stepOk(world, u.x, u.y, u.x, ny)) u.y = ny;
+    else if (stepOk(world, u.x, u.y, nx, u.y)) u.x = nx;
   }
 }
 
