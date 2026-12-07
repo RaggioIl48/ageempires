@@ -5,9 +5,12 @@
 import { BUILD_MENU, BUILDING_DEFS, PLAYER_COLORS, type FactionId, type UnitType } from '../../shared/data.ts';
 import type { UnitView } from '../../shared/protocol.ts';
 import { artUrl, drawDyingUnit, drawSpriteUnit, forceSheet, loadArt, preloadGame, setLod } from './art.ts';
+import { buildBenchScene, stepBenchScene } from './benchScene.ts';
+import { Minimap } from './minimap.ts';
+import { Renderer } from './render.ts';
 import { drawBuilding, setWallLookup } from './sprites.ts';
 import { wallLine } from '../../shared/wall.ts';
-import { worldToPx } from './view.ts';
+import { Camera, renderDpr, worldToPx } from './view.ts';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -207,8 +210,126 @@ async function buildings(faction: FactionId): Promise<void> {
   requestAnimationFrame(draw);
 }
 
+async function sceneStress(): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const units = Math.max(10, Number(q.get('units')) || 300);
+  const mapSize = Math.max(32, Number(q.get('map')) || 64);
+  const fog = q.get('fog') !== '0';
+  const zoom = Math.min(2.5, Math.max(0.4, Number(q.get('zoom')) || 0.85));
+  const pan = q.get('pan') === '1';
+  document.querySelector('header')!.innerHTML = '<b>Scene benchmark</b> <span id="stats">loading…</span>';
+  await loadArt();
+  const scene = buildBenchScene({ units, mapSize, fog });
+  const players = [...scene.state.players.values()].map((p) => ({ faction: p.faction, color: p.color }));
+  await preloadGame(players, () => {}, ctx);
+
+  const dpr = renderDpr();
+  const width = document.documentElement.clientWidth;
+  const height = Math.max(240, innerHeight - 40);
+  canvas.width = Math.round(width * dpr);
+  canvas.height = Math.round(height * dpr);
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
+
+  const cam = new Camera();
+  cam.width = width;
+  cam.height = height;
+  cam.mapSize = mapSize;
+  cam.zoom = zoom;
+  cam.centerOn(mapSize / 2, mapSize / 2);
+
+  const renderer = new Renderer();
+  const bakeStart = performance.now();
+  renderer.setMap(scene.state);
+  const terrainBakeMs = performance.now() - bakeStart;
+
+  const miniCanvas = document.createElement('canvas');
+  miniCanvas.style.cssText = 'position:fixed;right:10px;bottom:10px;width:192px;height:96px;border:1px solid #8a6a3f;background:#0c0f13;';
+  document.body.appendChild(miniCanvas);
+  const minimap = new Minimap(miniCanvas, cam, scene.state, renderer, { commandAt: () => {} } as never);
+  minimap.reset();
+
+  const sel = {
+    units: new Set<number>([...scene.state.units.keys()].slice(0, 12)),
+    building: null,
+    node: null,
+  };
+
+  const times: number[] = [];
+  let frames = 0;
+  let since = performance.now();
+  let last = -1;
+  let worst = 0;
+  let stutters = 0;
+  let lastStep = performance.now();
+  let lastMini = 0;
+  const start = performance.now();
+
+  const loop = (now: number) => {
+    if (last >= 0) {
+      const gap = now - last;
+      worst = Math.max(worst, gap);
+      if (gap > 100) stutters++;
+    }
+    last = now;
+    if (now - lastStep >= 100) {
+      stepBenchScene(scene, now);
+      lastStep = now;
+    }
+    if (pan) {
+      const phase = (now - start) / 1000;
+      cam.centerOn(mapSize / 2 + Math.cos(phase * 0.7) * 8, mapSize / 2 + Math.sin(phase * 0.5) * 6);
+    }
+
+    const t0 = performance.now();
+    renderer.draw(ctx, dpr, cam, scene.state, sel, [], null, now, null);
+    if (now - lastMini > 100) {
+      minimap.draw(now);
+      lastMini = now;
+    }
+    const drawMs = performance.now() - t0;
+    if (now - start > 1000) times.push(drawMs);
+    frames++;
+
+    if (now - since >= 500) {
+      const sorted = [...times].sort((a, b) => a - b);
+      const avg = sorted.length ? sorted.reduce((a, b) => a + b, 0) / sorted.length : drawMs;
+      const median = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : drawMs;
+      const p95 = sorted.length ? sorted[Math.floor(sorted.length * 0.95)] : drawMs;
+      const fps = Math.round((frames * 1000) / (now - since));
+      const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+      const heapMb = mem ? Math.round((mem.usedJSHeapSize / 1048576) * 10) / 10 : null;
+      const bench = {
+        units,
+        mapSize,
+        fog,
+        zoom,
+        fps,
+        avgMs: Number(avg.toFixed(2)),
+        medianMs: Number(median.toFixed(2)),
+        p95Ms: Number(p95.toFixed(2)),
+        worstMs: Number(worst.toFixed(1)),
+        stutters,
+        terrainBakeMs: Number(terrainBakeMs.toFixed(1)),
+        samples: sorted.length,
+        heapMb,
+        timings: Object.fromEntries(Object.entries(renderer.timings).map(([k, v]) => [k, Number(v.toFixed(2))])),
+      };
+      (window as unknown as { __BENCH__: typeof bench }).__BENCH__ = bench;
+      const text = `scene units=${units} zoom=${zoom} fps=${fps} avg=${bench.avgMs}ms med=${bench.medianMs}ms p95=${bench.p95Ms}ms bake=${bench.terrainBakeMs}ms${heapMb !== null ? ` heap=${heapMb}MB` : ''}`;
+      document.getElementById('stats')!.textContent = text;
+      document.title = text;
+      frames = 0;
+      since = now;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
 const params = new URLSearchParams(location.search);
 if (params.get('lod') === '0') setLod(false);
-if (params.get('buildings')) void buildings((params.get('faction') ?? 'romans') as FactionId);
+if (params.get('scene')) void sceneStress();
+else if (params.get('buildings')) void buildings((params.get('faction') ?? 'romans') as FactionId);
 else if (params.get('stress')) void stress(Number(params.get('stress')) || 300, params.get('art') ?? '3d');
 else void main();
