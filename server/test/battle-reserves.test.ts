@@ -12,6 +12,13 @@ describe('relieving tired troops', () => {
     expect(relieved.veterans).toBeGreaterThanOrEqual(4);
     expect(stayed.veterans).toBeLessThanOrEqual(2);
   });
+
+  // Saving them is only half of it: the relief pays on the field when the rested men go back in.
+  it('costs the enemy more when the rested veterans return than when they never do, or never left', () => {
+    const returned = relief(true, 300);
+    expect(returned.sides[2].dead).toBeGreaterThan(relieved.sides[2].dead);
+    expect(returned.sides[2].dead).toBeGreaterThan(stayed.sides[2].dead);
+  });
 });
 
 describe('an ordered withdrawal', () => {

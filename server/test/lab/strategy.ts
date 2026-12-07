@@ -154,8 +154,9 @@ export function favourableDefence(ratio: 3 | 4, line: 'wall' | 'spears' = 'wall'
  * `relieve` walks the tired regiment out when the reserve goes in; otherwise it stays in the fight.
  * `veterans`: how many of the tired regiment are alive 40 s into the battle (the relief itself);
  * what happens later depends on the whole fight.
+ * `returnAt` (tick, 0 = never) sends the rested veterans back in, as a player rotating troops would.
  */
-export function relief(relieve: boolean): LabResult & { veterans: number } {
+export function relief(relieve: boolean, returnAt = 0): LabResult & { veterans: number } {
   const a = arena();
   const tired = reg(a, 1, 'swordsman', 32, 33, N), fresh = reg(a, 1, 'swordsman', 32, 37, N);
   const red = reg(a, 2, 'swordsman', 32, 31.4, S), redMore = reg(a, 2, 'swordsman', 32, 25, S);
@@ -165,11 +166,16 @@ export function relief(relieve: boolean): LabResult & { veterans: number } {
   charge(a, red, nearest(red, tired));
   const living = () => tired.filter((u) => a.world.units.has(u.id) && u.hp > 0).length;
   let veterans = -1;
-  const r = fight(a, relieve ? 'R1 tired regiment relieved' : 'R2 tired regiment stays', { 1: [...tired, ...fresh], 2: [...red, ...redMore] }, 200, (tick) => {
+  const name = !relieve ? 'R2 tired regiment stays' : returnAt ? 'R3 relieved, then back in rested' : 'R1 tired regiment relieved';
+  const r = fight(a, name, { 1: [...tired, ...fresh], 2: [...red, ...redMore] }, 200, (tick) => {
     if (tick === 400) veterans = living();
     if (tick === 20) {
       if (relieve && standing(a, tired).length) move(a, standing(a, tired), 32, 43, true);
       charge(a, fresh, nearest(fresh, red));
+    }
+    if (returnAt && tick === returnAt) {
+      const men = standing(a, tired), foes = standing(a, [...red, ...redMore]);
+      if (men.length && foes.length) charge(a, men, nearest(men, foes));
     }
     if (tick === 150) {
       if (standing(a, redMore).length && standing(a, [...tired, ...fresh]).length) charge(a, redMore, nearest(redMore, [...tired, ...fresh]));
@@ -222,7 +228,7 @@ export function withdraw(mode: 'stay' | 'walk' | 'run'): WithdrawResult {
 /** Every strategy scenario, in report order. */
 export function strategyScenarios() {
   return {
-    battles: [skirmishSize(), mediumSize(), largeSize(), hammer(true), hammer(false), favourableDefence(3), favourableDefence(4), favourableDefence(3, 'spears'), favourableDefence(3, 'wall', true), relief(true), relief(false)],
+    battles: [skirmishSize(), mediumSize(), largeSize(), hammer(true), hammer(false), favourableDefence(3), favourableDefence(4), favourableDefence(3, 'spears'), favourableDefence(3, 'wall', true), relief(true), relief(false), relief(true, 300)],
     withdrawals: [withdraw('stay'), withdraw('walk'), withdraw('run')],
   };
 }
