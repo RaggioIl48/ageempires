@@ -1,0 +1,107 @@
+// Battle Engine 2.0 — every tactical modifier added by the new battle engine, in one place.
+//
+// Older combat constants (flank and rear damage, elevation, fatigue tiers, charge bonus, shield
+// wall speed…) stay in data.ts, where the rest of the game already reads them. Everything new lives
+// here so balance can be tuned without hunting for magic numbers across the simulation.
+// Rates are per second; morale and cohesion run from 0 to 100.
+
+import type { Formation } from './protocol.ts';
+
+/** Combat width: melee contact slots around each soldier (see server/src/sim/contact.ts). */
+export const CONTACT = {
+  /** Enemies that can fight one soldier in melee from each sector (front, left, right, rear). */
+  slotsPerSector: 1,
+  /** Half-angle (degrees) of the front sector; the rear sector is the same size, the flanks share the rest. */
+  frontHalfAngle: 60,
+} as const;
+
+/** What each formation trades (multipliers on the soldier that is in it). */
+export interface FormationEffect {
+  /** Damage taken from arrows, javelins and bullets. */
+  rangedTaken: number;
+  /** Damage taken in melee. */
+  meleeTaken: number;
+  /** Fatigue from marching. */
+  fatigue: number;
+  /** Highest cohesion the formation can keep. */
+  cohesionMax: number;
+  /** Spearmen in it can brace against cavalry. */
+  canBrace: boolean;
+}
+
+export const FORMATION_EFFECTS: Record<Formation, FormationEffect> = {
+  /** Balanced: the reference for frontal combat. */
+  line: { rangedTaken: 1, meleeTaken: 1, fatigue: 1, cohesionMax: 100, canBrace: true },
+  /** Fast and tidy on the march and in narrow places, but a deep, dense target with a 3-man front. */
+  column: { rangedTaken: 1.15, meleeTaken: 1.1, fatigue: 0.8, cohesionMax: 100, canBrace: false },
+  /** Spread out: arrows miss more, but the men cannot hold together against a determined attack. */
+  loose: { rangedTaken: 0.7, meleeTaken: 1.15, fatigue: 1, cohesionMax: 70, canBrace: false },
+};
+
+/** Spear brace: spearmen standing still, in order and facing the enemy stop a cavalry charge. */
+export const BRACE = {
+  /** Seconds standing still (not moving, not knocked down) to set the spears. */
+  seconds: 2,
+  /** Minimum cohesion to stay braced. */
+  minCohesion: 60,
+} as const;
+
+/** Shield wall: its extra armour and arrow cover only work towards the front. */
+export const SHIELD_WALL_FRONT = {
+  /** Half-angle (degrees) around where the wall faces that it protects. */
+  halfAngle: 75,
+} as const;
+
+/** Cohesion: how well a regiment holds its order (see server/src/sim/tactics.ts). */
+export const COHESION = {
+  /** Lost when a cavalry charge lands on the soldier / when it is trampled by one. */
+  chargeHit: 30,
+  trampled: 15,
+  /** Lost per melee hit from a flank / from behind (attacked from several angles). */
+  flankHit: 4,
+  rearHit: 8,
+  /** Lost per second running (not walking) within reach of the enemy (disorganised movement). */
+  runNearEnemy: 6,
+  /** Lost per second while moving through a forest (lines break among the trees). */
+  forestMove: 5,
+  /** Lost once when ordered to re-form (a new move order) with the enemy close (reorganising under pressure). */
+  reformUnderPressure: 10,
+  /** Recovered per second out of melee contact, standing / marching in order. */
+  regenStill: 8,
+  regenMoving: 3,
+  /** Below this the soldier is Disrupted. */
+  disrupted: 50,
+  /** At cohesion 0, melee damage taken and morale lost are multiplied by (1 + these). */
+  meleeTakenAtZero: 0.3,
+  moraleLossAtZero: 0.5,
+} as const;
+
+/** Morale from the local situation, checked every few steps (see server/src/sim/tactics.ts). */
+export const SITUATION = {
+  /** Radius (tiles) of the "local" fight: who is around this soldier. */
+  radius: 4,
+  /** Morale per second lost for each extra enemy per ally nearby (local numbers)… */
+  outnumbered: 1.5,
+  /** …but never more than this per second (a strong position must stay holdable). */
+  outnumberedCap: 3,
+  /** Morale per second lost per routing ally in the radius, at most `routingCap`. */
+  routingAlly: 1,
+  routingCap: 3,
+  /** Morale per second lost when no ally is within the radius and enemies are (isolated). */
+  isolated: 3,
+  /** Regiment casualties: per second, `casualties × lost share` while in danger… */
+  casualties: 8,
+  /** …and the highest morale it can recover to is 100 − `casualtyCeiling × lost share`. */
+  casualtyCeiling: 50,
+} as const;
+
+/** Terrain and tactical physics. */
+export const TERRAIN = {
+  /** Charge bonus multiplier per level the rider is above (+) or below (−) its target. */
+  chargePerLevel: 0.2,
+  /** Limits of that multiplier (downhill at most, uphill at least). */
+  chargeMax: 1.3,
+  chargeMin: 0.6,
+  /** In a forest the highest cohesion a formation can keep. */
+  forestCohesionMax: 70,
+} as const;

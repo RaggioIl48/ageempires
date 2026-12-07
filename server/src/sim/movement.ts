@@ -8,6 +8,7 @@ import { formationLayout, rankOf } from '../../../shared/formation.ts';
 import { clearLine, pathToPoint } from './pathfinding.ts';
 import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
+import { formationOf } from './tactics.ts';
 
 /** Avanza cada unidad por su camino. `dt` en segundos. */
 export function moveUnits(world: World, dt: number): void {
@@ -102,7 +103,7 @@ export function moveUnits(world: World, dt: number): void {
     } else if (world.onWall(u) === 0) u.climb = 0;
     // Cansancio: por lo recorrido; al paso en formación, menos; cuesta arriba, más.
     const done = walked - Math.max(0, budget);
-    if (done > 0) spend(u, done * FATIGUE_PER_TILE * (u.speedCap > 0 ? FATIGUE_FORMATION : 1) * (u.routing > 0 ? 1.4 : 1) * (pace < 1 ? WALK_FATIGUE : 1) / slope);
+    if (done > 0) spend(u, done * FATIGUE_PER_TILE * (u.speedCap > 0 ? FATIGUE_FORMATION : 1) * (u.routing > 0 ? 1.4 : 1) * (pace < 1 ? WALK_FATIGUE : 1) * formationOf(u).fatigue / slope);
     if (u.path.length === 0 && u.state === 'moving') {
       u.state = 'idle';
       u.speedCap = 0;
@@ -226,6 +227,7 @@ export function moveGroup(
     // En formación, al llegar todos miran al frente (importa para los flancos).
     u.arriveFace = plan ? [plan.face.x, plan.face.y] : null;
     const soldier = UNIT_DEFS[u.type].category !== 'worker';
+    if (soldier) u.formation = formation; // Battle Engine 2.0: the formation has consequences (tactics.ts)
     u.walking = soldier && !run;
     u.hold = plan !== null && soldier;
     if (u.guard || u.hold) u.post = { ...spot };

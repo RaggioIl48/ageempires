@@ -20,6 +20,7 @@ import { diplo, isEnemy, updateDiplomacy } from './diplomacy.ts';
 import { assignField, assignGather, fieldFull, isOwnField, stopWork, updateGatherers } from './gather.ts';
 import { generateWorld, type MapOptions } from './mapgen.ts';
 import { manWalls, moveGroup, moveUnits, separateUnits } from './movement.ts';
+import { updateTactics } from './tactics.ts';
 import { updateHealing } from './healing.ts';
 import { cancelQueued, queueTech, queueUnit, setRally, updateProduction } from './production.ts';
 import { trade } from './market.ts';
@@ -80,6 +81,7 @@ export class Game {
     updateHealing(w, dt);
     moveUnits(w, dt);
     updateFatigue(w, dt);
+    updateTactics(w, dt);
     updateGatherers(w, dt);
     updateBuilders(w, dt);
     removeDead(w);

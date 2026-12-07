@@ -50,14 +50,14 @@ export function outnumberedPlain(): LabResult {
 }
 
 /**
- * 3. The same 12 swordsmen holding a 4-tile gap between mountains against 36. The gap is the only
- * way through, so the attackers must funnel into it.
+ * 3. The same 12 swordsmen holding a 3-tile gorge (x 31–34, y 28–36) against 36. The defenders
+ * fill it wall to wall (4 wide, 3 deep), so the only way past them is through their front.
  */
 export function narrowPass(): LabResult {
   const a = arena();
-  mountains(a.world, 0, 30, 30, 34);
-  mountains(a.world, 34, 30, 64, 34);
-  const blue = army(a, 1, 'swordsman', 2, 32, 32.5, N, 4); // 4 wide, 3 deep in the gap
+  mountains(a.world, 0, 28, 31, 36);
+  mountains(a.world, 34, 28, 64, 36);
+  const blue = regiment(a.world, 1, 'swordsman', 12, 32.5, 31, 0, N, 4);
   holdPost(blue);
   const red = army(a, 2, 'swordsman', 6, 32, 20, S);
   charge(a, red, nearest(red, blue));

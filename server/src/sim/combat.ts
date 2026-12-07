@@ -18,6 +18,8 @@ import { clearLine, pathBudgetLeft, pathToPoint, pathToRect } from './pathfindin
 import { distanceToRect, type Building, type Point, type Unit, type World } from './world.ts';
 import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
+import { contactSlots, type ContactSlots } from './contact.ts';
+import { formationOf, isBraced, wallCovers } from './tactics.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
 
@@ -145,7 +147,9 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
   if (t.kind === 'unit') {
     // Sobre la propia muralla, las almenas cubren de las flechas.
     const cover = attack.type === 'ranged' && world.onWall(t.unit) === 1 ? WALL_COVER : 0;
-    const extra = buffArmor(t.unit) + Math.max(0, rankOf(t.unit.kills) - 1) + cover + (t.unit.wall && attack.type === 'melee' ? SHIELD_WALL_ARMOR : 0);
+    // Muro de escudos: armadura extra cuerpo a cuerpo, solo hacia su frente (Battle Engine 2.0).
+    const wall = attack.type === 'melee' && wallCovers(t.unit, from.x, from.y) ? SHIELD_WALL_ARMOR : 0;
+    const extra = buffArmor(t.unit) + Math.max(0, rankOf(t.unit.kills) - 1) + cover + wall;
     if (extra) armor = { melee: armor.melee + extra, ranged: armor.ranged + extra };
   }
   const as = attacker ? world.statsOf(attacker) : undefined;
@@ -178,7 +182,10 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
   // Flancos (Attila): cuerpo a cuerpo de costado o por la espalda hace más daño; el que huye recibe más.
   if (t.kind === 'unit') {
     if (attack.type === 'melee') dmg = Math.round(dmg * (side === 2 ? REAR_DAMAGE : side === 1 ? FLANK_DAMAGE : 1));
+    if (attack.type === 'melee' && side) logCombat(world, `hit.${owner}.${side === 2 ? 'rear' : 'flank'}`);
     if (isRouting(t.unit)) dmg = Math.round(dmg * ROUTING_DAMAGE);
+    // Formación: cuánto recibe cuerpo a cuerpo (Battle Engine 2.0, shared/tactics.ts).
+    if (attack.type === 'melee') dmg = Math.max(1, Math.round(dmg * formationOf(t.unit).meleeTaken));
   }
   if (attacker) {
     // Quien golpea mira a su objetivo.
@@ -191,8 +198,8 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
   const forest = attacker && t.kind === 'unit' && (inForest(world, attacker.x, attacker.y) || inForest(world, t.unit.x, t.unit.y));
   if (attacker && !forest && cat === 'cavalry' && attack.type === 'melee' && world.tick - attacker.lastStrike >= CHARGE_READY_SEC * TICK_RATE) {
     spend(attacker, FATIGUE_CHARGE);
-    if (tw === 'spear' && side === 0) {
-      // De frente contra las lanzas: la carga se clava. Sin bonificación, y el jinete sale herido.
+    if (tw === 'spear' && side === 0 && t.kind === 'unit' && isBraced(t.unit)) {
+      // De frente contra las lanzas preparadas (quietas, en orden, mirando al enemigo): la carga se clava. Sin bonificación, y el jinete sale herido.
       attacker.hp -= SPEAR_BRACE_DAMAGE;
       logCombat(world, `charge.${owner}.braced`);
       world.events.push({ k: 'hit', x: attacker.x, y: attacker.y });
@@ -301,6 +308,7 @@ export function updateCombat(world: World, dt: number): void {
   const grid = new UnitGrid(world);
 
   const crowd = crowdMap(world);
+  const slots = keepContacts(world);
   // Regimientos con alguien peleando: los demás soldados del regimiento salen a ayudar (ver REGIMENT_JOIN).
   const regFight = new Set<number>();
   for (const u of world.units.values()) if (u.reg && u.hp > 0 && u.task?.kind === 'attack') regFight.add(u.reg);
@@ -370,6 +378,11 @@ export function updateCombat(world: World, dt: number): void {
     if (inAttackRange(u.x, u.y, withHeight(world, stats.attack, u, t), t)) {
       u.path = [];
       u.chaseGoal = null;
+      // Combat width: melee needs a free contact slot on the victim (contact.ts).
+      if (stats.attack.type === 'melee' && t.kind === 'unit' && !slots.claim(u, t.unit)) {
+        noSlot(world, grid, u, stats, hitsAir, onlyBuildings, slots, crowd);
+        continue;
+      }
       if (u.cooldown <= 0) {
         strike(world, u.owner, stats.attack, stats.category, u, t, u);
         u.cooldown = stats.attack.cooldown;
@@ -380,8 +393,8 @@ export function updateCombat(world: World, dt: number): void {
     // traba con lo que tiene delante) en vez de quedarse parado contra la línea. Si el objetivo lo eligió
     // el jugador, lo conserva: cuando el de delante cae o se aparta, sigue hacia él.
     if (stats.attack.type === 'melee' && !onlyBuildings) {
-      const blocker = contactEnemy(world, grid, u, hitsAir);
-      if (blocker) {
+      const blocker = contactEnemy(world, grid, u, hitsAir, slots);
+      if (blocker && slots.claim(u, blocker)) {
         if (u.task.auto) assignAttack(u, blocker.id, true);
         u.path = [];
         u.chaseGoal = null;
@@ -392,6 +405,9 @@ export function updateCombat(world: World, dt: number): void {
         continue;
       }
     }
+    // Spear wall (Battle Engine 2.0): braced spearmen holding their line wait for the enemy to reach
+    // them instead of stepping out (moving would break the brace). A direct order still sends them.
+    if (holding && u.task.auto && isBraced(u)) continue;
     chase(world, u, t);
   }
 
@@ -560,11 +576,47 @@ function chargeThrough(world: World, rider: Unit, target: Unit): void {
   rider.passUntil = world.tick + Math.ceil(((len + CHARGE_THROUGH_TILES) / speed) * TICK_RATE);
 }
 
+/**
+ * Combat width: the match's contact slots, minus those of attackers that stopped fighting that
+ * enemy in melee reach since the last step (see contact.ts).
+ */
+function keepContacts(world: World): ContactSlots {
+  const slots = contactSlots(world);
+  slots.prune(world, MELEE_REACH, (u) => u.task?.kind === 'attack' && !isRouting(u) && u.down === 0);
+  return slots;
+}
+
+/**
+ * In reach of its target but every slot on that side is taken: it deals no melee damage. It fights
+ * another enemy in reach that has room, or (if it chose the target itself) looks for a free enemy
+ * nearby; otherwise it waits where it is instead of pushing into the melee.
+ */
+function noSlot(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World['statsOf']>, hitsAir: boolean, onlyBuildings: boolean, slots: ContactSlots, crowd: Map<number, number>): void {
+  logCombat(world, 'contact.denied');
+  const other = onlyBuildings ? null : contactEnemy(world, grid, u, hitsAir, slots);
+  if (other && slots.claim(u, other)) {
+    if (u.task?.kind === 'attack' && u.task.auto) assignAttack(u, other.id, true);
+    if (u.cooldown <= 0) {
+      strike(world, u.owner, stats.attack, stats.category, u, { kind: 'unit', unit: other }, u);
+      u.cooldown = stats.attack.cooldown;
+    }
+    return;
+  }
+  if (u.task?.kind === 'attack' && u.task.auto && (world.tick + u.id) % SCAN_EVERY === 0) {
+    const next = findTarget(world, grid, u.owner, u.x, u.y, stats.sight, false, hitsAir, onlyBuildings, crowd);
+    if (next && next.kind === 'unit' && next.unit.id !== u.task.targetId) {
+      assignAttack(u, next.unit.id, true);
+      crowd.set(next.unit.id, (crowd.get(next.unit.id) ?? 0) + 1);
+    }
+  }
+}
+
 /** El enemigo más cercano en contacto (al alcance del cuerpo a cuerpo), o null. */
-function contactEnemy(world: World, grid: UnitGrid, u: Unit, hitsAir: boolean): Unit | null {
+function contactEnemy(world: World, grid: UnitGrid, u: Unit, hitsAir: boolean, slots?: ContactSlots): Unit | null {
   let best: Unit | null = null, bd = MELEE_REACH * MELEE_REACH;
   for (const o of grid.near(u.x, u.y, MELEE_REACH)) {
     if (o === u || !isEnemy(world, u.owner, o.owner)) continue;
+    if (slots && !slots.free(o, u)) continue; // no room to fight this one
     if (!hitsAir && world.statsOf(o).flies) continue;
     const d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
     if (d <= bd) [bd, best] = [d, o];

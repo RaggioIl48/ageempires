@@ -240,10 +240,14 @@ describe('shield wall, forests, shattered and surrounded troops', () => {
     return hp0 - foe.hp;
   }
 
-  it('a shield wall takes much less damage from arrows', () => {
-    const open = arrowDamage(() => {});
-    const wall = arrowDamage((_, foe) => (foe.wall = true));
+  it('a shield wall takes much less damage from arrows (towards its front only)', () => {
+    // Battle Engine 2.0: the wall covers its front. Facing the archer:
+    const face = (foe: { fx: number; fy: number }) => ([foe.fx, foe.fy] = [-1, 0]);
+    const open = arrowDamage((_, foe) => face(foe));
+    const wall = arrowDamage((_, foe) => (face(foe), (foe.wall = true)));
     expect(wall).toBeLessThan(open);
+    // With its back to the archer the wall does not help.
+    expect(arrowDamage((_, foe) => (foe.wall = true))).toBe(arrowDamage(() => {}));
   });
 
   it('the shield wall order only applies to shield-bearers, and they march slower', () => {

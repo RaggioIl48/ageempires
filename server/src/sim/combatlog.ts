@@ -6,6 +6,7 @@
 //   charge.<owner>.hit | braced                               charges landed / stopped by braced spears
 //   rout.<owner>, rally.<owner>, general.fallen.<owner>       morale events
 //   terrain.forestCover, terrain.elevUp, terrain.elevDown     terrain modifiers that changed a hit
+//   hit.<owner>.flank | rear                                  melee hits landed on a flank / the back
 //   ranged.blocked                                            arrows stopped by a facing shield
 //   contact.denied                                            melee strikes refused for lack of a contact slot
 

@@ -33,6 +33,7 @@ import {
 import { isEnemy } from './diplomacy.ts';
 import { hitMorale } from './morale.ts';
 import { logCombat } from './combatlog.ts';
+import { formationOf, wallCovers } from './tactics.ts';
 import type { Unit, World } from './world.ts';
 
 /** ¿Lleva escudo? (ver shieldBearer en data.ts). */
@@ -100,7 +101,9 @@ export function updateProjectiles(world: World): void {
       dmg = Math.max(1, Math.round(dmg * FOREST_COVER));
       logCombat(world, 'terrain.forestCover');
     }
-    if (victim.wall) dmg = Math.max(1, Math.round(dmg * SHIELD_WALL_RANGED));
+    // Muro de escudos: solo cubre hacia su frente. Formación: suelta esquiva, columna recibe más.
+    if (wallCovers(victim, p.fromX, p.fromY)) dmg = Math.max(1, Math.round(dmg * SHIELD_WALL_RANGED));
+    dmg = Math.max(1, Math.round(dmg * formationOf(victim).rangedTaken));
     // Escudo: si mira hacia de donde viene el tiro, para buena parte.
     let blocked = false;
     if (hasShield(victim.type) && victim.routing === 0) {

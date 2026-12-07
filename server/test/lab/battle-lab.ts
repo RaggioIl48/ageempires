@@ -87,6 +87,9 @@ export interface SideResult {
   dmg: Record<'melee' | 'ranged' | 'charge' | 'trample' | 'splash', number>;
   charges: number;
   braced: number;
+  /** Melee hits this side landed on an enemy flank / back. */
+  flankHits: number;
+  rearHits: number;
 }
 
 export interface LabResult {
@@ -147,6 +150,8 @@ export function fight(a: Arena, name: string, sides: Record<1 | 2, Unit[]>, maxS
       dmg: { melee: c(`dmg.${s}.melee`), ranged: c(`dmg.${s}.ranged`), charge: c(`dmg.${s}.charge`), trample: c(`dmg.${s}.trample`), splash: c(`dmg.${s}.splash`) },
       charges: c(`charge.${s}.hit`),
       braced: c(`charge.${s}.braced`),
+      flankHits: c(`hit.${s}.flank`),
+      rearHits: c(`hit.${s}.rear`),
     };
   };
   return {
