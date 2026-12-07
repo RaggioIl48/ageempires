@@ -20,7 +20,7 @@ import { diplo, isEnemy, updateDiplomacy } from './diplomacy.ts';
 import { assignField, assignGather, fieldFull, isOwnField, stopWork, updateGatherers } from './gather.ts';
 import { generateWorld, type MapOptions } from './mapgen.ts';
 import { manWalls, moveGroup, moveUnits, separateUnits } from './movement.ts';
-import { updateTactics } from './tactics.ts';
+import { tacticalFlags, updateTactics } from './tactics.ts';
 import { updateHealing } from './healing.ts';
 import { cancelQueued, queueTech, queueUnit, setRally, updateProduction } from './production.ts';
 import { trade } from './market.ts';
@@ -492,6 +492,11 @@ function unitView(u: Unit, tick: number): UnitView {
   if (u.down > 0) v.dn = 1;
   if (u.wall) v.sw = 1;
   if (u.routs >= SHATTER_AFTER) v.sh = 1;
+  // Battle Engine 2.0: cohesion (in steps of 10, so it does not resend the unit every step), flags and formation.
+  if (u.cohesion < 100) v.co = Math.max(0, Math.floor(u.cohesion / 10) * 10);
+  const tf = tacticalFlags(u);
+  if (tf) v.tf = tf;
+  if (u.formation !== 'line') v.fm = u.formation;
   if (isHero(u)) v.cd = [Math.max(0, Math.ceil((u.ready.inspire - tick) / TICK_RATE)), Math.max(0, Math.ceil((u.ready.hold - tick) / TICK_RATE))];
   return v;
 }

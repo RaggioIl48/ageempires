@@ -86,6 +86,12 @@ export interface UnitView {
   sw?: 1;
   /** 1 = destrozado (huyó varias veces: solo se reagrupa en su ciudad). */
   sh?: 1;
+  /** Battle Engine 2.0 — cohesion 0–100 in steps of 10 (absent = 100: in perfect order). */
+  co?: number;
+  /** Battle Engine 2.0 — tactical flags (TACTICAL_FLAGS in shared/tactics.ts: braced, disrupted, exhausted). */
+  tf?: number;
+  /** Battle Engine 2.0 — formation the regiment keeps (absent = 'line'). */
+  fm?: Formation;
   /** Solo en el cliente: velocidad real (casillas/s), para animar el paso. */
   sp?: number;
   /** Solo en el cliente: destello al recibir un golpe (1 = recién golpeado … 0). */

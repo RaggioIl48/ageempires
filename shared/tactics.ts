@@ -95,6 +95,19 @@ export const SITUATION = {
   casualtyCeiling: 50,
 } as const;
 
+/**
+ * Visual contract (UnitView.tf): bit flags with the soldier's tactical state, for the client's
+ * badges and cards. Absent = none of them. Cohesion itself travels as UnitView.co (0–100).
+ */
+export const TACTICAL_FLAGS = {
+  /** Spearmen with their spears set: a frontal charge is stopped (see BRACE). */
+  braced: 1,
+  /** Cohesion below COHESION.disrupted: takes more melee damage and loses more morale. */
+  disrupted: 2,
+  /** In the lowest fatigue tier ('Exhausted' in FATIGUE_TIERS). */
+  exhausted: 4,
+} as const;
+
 /** Terrain and tactical physics. */
 export const TERRAIN = {
   /** Charge bonus multiplier per level the rider is above (+) or below (−) its target. */

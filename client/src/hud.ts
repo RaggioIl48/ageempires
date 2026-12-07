@@ -597,9 +597,9 @@ export class Hud {
     if (own.length > 0) {
       const soldiers = own.length - workers.length;
       const F: [Input['formation'], string, string][] = [
-        ['line', '▤ Line', 'Rows: infantry in front, ranged behind, cavalry on the flanks. Everyone marches at the pace of the slowest.'],
-        ['column', '▥ Column', 'Narrow column, 3 wide: good for roads and gaps in walls.'],
-        ['loose', '⁘ Loose', 'No formation: everyone at full speed.'],
+        ['line', '▤ Line', 'Rows: infantry in front, ranged behind, cavalry on the flanks. Everyone marches at the pace of the slowest. Spearmen standing still in line brace against cavalry.'],
+        ['column', '▥ Column', 'Narrow column, 3 wide: good for roads and gaps in walls. Tires less on the march, but takes more damage and cannot brace.'],
+        ['loose', '⁘ Loose', 'Spread out at full speed: arrows hit less, but it takes more melee damage and keeps less order.'],
       ];
       const formation =
         soldiers >= 2

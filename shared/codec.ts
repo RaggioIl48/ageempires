@@ -5,7 +5,7 @@
 // funciones (el servidor entrega el cliente, así que siempre son la misma versión).
 
 import { BUILDING_DEFS, NODE_DEFS, RESOURCE_TYPES, TECH_DEFS, UNIT_DEFS, type BuildingType, type TechId, type UnitType } from './data.ts';
-import type { BuildingView, GameEvent, UnitState, UnitView } from './protocol.ts';
+import { FORMATIONS, type BuildingView, type GameEvent, type UnitState, type UnitView } from './protocol.ts';
 
 export const UNIT_TYPES = Object.keys(UNIT_DEFS) as UnitType[];
 export const BUILDING_TYPES = Object.keys(BUILDING_DEFS) as BuildingType[];
@@ -23,7 +23,9 @@ export const q = (v: number): number => Math.round(v * 100);
 export const dq = (v: number): number => v / 100;
 
 // ---------- Unidades ----------
-// [id, owner, tipo, x, y, vida, estado, camina, tarea, tipoCarga, carga, objetivo, cuadrilla, moral, huye, efecto, espera1, espera2, rango, guardia, aguante, trepa, acoplada, mira, últimoGolpe]
+// [id, owner, tipo, x, y, vida, estado, camina, tarea, tipoCarga, carga, objetivo, cuadrilla, moral, huye, efecto, espera1, espera2, rango, guardia, aguante, trepa, acoplada, mira, últimoGolpe,
+//  regimiento, munición, derribado, muroDeEscudos, destrozado, cohesión, banderasTácticas, formación]
+// Los últimos tres (Battle Engine 2.0) son opcionales al decodificar: una tupla de 30 campos sigue valiendo.
 export type UnitTuple = number[];
 export const U_X = 3;
 export const U_Y = 4;
@@ -60,6 +62,9 @@ export function encodeUnit(u: UnitView): UnitTuple {
     u.dn ? 1 : 0,
     u.sw ? 1 : 0,
     u.sh ? 1 : 0,
+    u.co ?? 100,
+    u.tf ?? 0,
+    u.fm ? FORMATIONS.indexOf(u.fm) : 0,
   ];
 }
 
@@ -97,6 +102,9 @@ export function decodeUnit(t: UnitTuple): UnitView {
   if (t[27]) v.dn = 1;
   if (t[28]) v.sw = 1;
   if (t[29]) v.sh = 1;
+  if (t[30] !== undefined && t[30] >= 0 && t[30] < 100) v.co = t[30];
+  if (t[31]) v.tf = t[31];
+  if (t[32] > 0 && FORMATIONS[t[32]]) v.fm = FORMATIONS[t[32]];
   return v;
 }
 

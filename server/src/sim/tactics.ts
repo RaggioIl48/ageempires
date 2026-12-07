@@ -14,9 +14,10 @@
 
 import { UNIT_DEFS } from '../../../shared/data.ts';
 import { trainCount } from '../../../shared/stats.ts';
-import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SITUATION, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
+import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SITUATION, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
 import { UnitGrid } from './combat.ts';
 import { isEnemy } from './diplomacy.ts';
+import { fatigueOf, tires } from './fatigue.ts';
 import { hasMorale, startRout } from './morale.ts';
 import { inForest } from './projectiles.ts';
 import type { Unit, World } from './world.ts';
@@ -43,6 +44,15 @@ export function wallCovers(u: Unit, x: number, y: number): boolean {
   if (!u.wall) return false;
   const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
   return d < 1e-6 || (dx * u.fx + dy * u.fy) / d >= WALL_FRONT_COS;
+}
+
+/** Tactical flags for the client (TACTICAL_FLAGS): braced, disrupted, exhausted. */
+export function tacticalFlags(u: Unit): number {
+  let f = 0;
+  if (isBraced(u)) f |= TACTICAL_FLAGS.braced;
+  if (isDisrupted(u)) f |= TACTICAL_FLAGS.disrupted;
+  if (tires(u) && fatigueOf(u.stamina).name === 'Exhausted') f |= TACTICAL_FLAGS.exhausted;
+  return f;
 }
 
 /** Multiplier on melee damage taken and on morale lost, from low cohesion. */
