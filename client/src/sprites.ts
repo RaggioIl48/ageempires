@@ -217,11 +217,17 @@ export function whiteFlag(ctx: CanvasRenderingContext2D, x: number, y: number, n
 // ---------- Terreno y recursos ----------
 
 export function drawMountain(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  const h = 22 + r * 18;
+  const h = 24 + r * 18;
   const ax = x + (r - 0.5) * 10;
-  poly(ctx, [x - 32, y, ax, y - h, x, y + 16], '#8d8577');
-  poly(ctx, [ax, y - h, x + 32, y, x, y + 16], '#6b6459');
-  if (r > 0.6) poly(ctx, [ax, y - h, ax - 7, y - h + 9, ax + 6, y - h + 8], '#eef2f5'); // nieve
+  ellipse(ctx, x + 4, y + 3, 30, 14, 'rgba(0,0,0,0.2)');
+  poly(ctx, [x - 32, y, ax, y - h, x, y + 16], '#978e7f');
+  poly(ctx, [ax, y - h, x + 32, y, x, y + 16], '#665f54');
+  // Secondary ridge highlight on sunlit left slope
+  poly(ctx, [x - 22, y + 2, ax - 3, y - h * 0.72, x - 3, y + 13], '#a69d8e');
+  if (r > 0.55) {
+    poly(ctx, [ax, y - h, ax - 8, y - h + 10, ax + 1, y - h + 7], '#f3f6f8');
+    poly(ctx, [ax, y - h, ax + 1, y - h + 7, ax + 7, y - h + 9], '#cfd8e0');
+  }
 }
 
 export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, y: number): void {
@@ -234,6 +240,7 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       const t = n0 ? treeSprite(Math.floor(r * n0), stage, x, y, 0.78) : null;
       if (t) {
         artFrameStats.buildingDraws++;
+        ellipse(ctx, x + 4, y + 2, 13, 5.5, 'rgba(12,18,8,0.24)');
         ctx.drawImage(t.img, t.x, t.y, t.w, t.h);
         break;
       }
@@ -256,11 +263,11 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       break;
     }
     case 'berries':
-      ellipse(ctx, x + 2, y + 1, 11, 4, 'rgba(0,0,0,0.2)');
+      ellipse(ctx, x + 2, y + 1, 11, 4, 'rgba(0,0,0,0.22)');
       ellipse(ctx, x, y - 7, 10, 8, '#3f7c35');
       ellipse(ctx, x - 6, y - 4, 6, 5, '#4a8a3e');
       ellipse(ctx, x + 6, y - 5, 6, 5, '#468637');
-      ctx.fillStyle = '#d23a48';
+      ctx.fillStyle = '#d83a48';
       for (let i = 0; i < 7; i++) {
         const a = hash(n.id, i) * Math.PI * 2, d = 3 + hash(i, n.id) * 6;
         ctx.beginPath();
@@ -269,20 +276,26 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       }
       break;
     case 'stone':
-      ellipse(ctx, x + 2, y + 1, 13, 5, 'rgba(0,0,0,0.25)');
-      rock(ctx, x - 5, y - 1, 9, 12, '#b3b3ad', '#85857f');
-      rock(ctx, x + 6, y + 1, 7, 9, '#a6a6a0', '#7a7a74');
+      // Pale limestone quarry blocks with flat chiseled facets (clearly distinct from dark metallic ore)
+      ellipse(ctx, x + 3, y + 2, 15, 6, 'rgba(0,0,0,0.26)');
+      ellipse(ctx, x, y + 1, 13, 5, 'rgba(218,212,196,0.35)');
+      rock(ctx, x - 5, y - 1, 9, 12, '#dedad0', '#999489');
+      rock(ctx, x + 6, y + 1, 7.5, 9, '#d0ccc2', '#878278');
+      poly(ctx, [x - 8, y - 8, x - 3, y - 11, x - 1, y - 6, x - 6, y - 4], '#f0ede4');
       break;
     case 'metal':
-      ellipse(ctx, x + 2, y + 1, 13, 5, 'rgba(0,0,0,0.25)');
-      rock(ctx, x - 4, y - 1, 9, 13, '#5f6776', '#434a56');
-      rock(ctx, x + 7, y + 1, 7, 9, '#58606e', '#3d434e');
-      ctx.fillStyle = '#d9913f'; // vetas de óxido
-      ctx.fillRect(x - 7, y - 8, 3, 2);
-      ctx.fillRect(x + 5, y - 4, 3, 2);
-      ctx.fillStyle = '#dfe8f2'; // brillo metálico
-      ctx.fillRect(x - 2, y - 11, 2, 2);
-      ctx.fillRect(x + 8, y - 6, 2, 1);
+      // Dark iron-slate ore crags with gleaming amber-gold & steel veins
+      ellipse(ctx, x + 3, y + 2, 15, 6, 'rgba(0,0,0,0.3)');
+      rock(ctx, x - 4, y - 1, 9.5, 13.5, '#4a5464', '#262d38');
+      rock(ctx, x + 7, y + 1, 7.5, 9.5, '#3e4654', '#202630');
+      ctx.fillStyle = '#f0b23a';
+      ctx.fillRect(x - 8, y - 9, 4, 2.2);
+      ctx.fillRect(x + 4, y - 5, 4, 2.2);
+      ctx.fillStyle = '#ffe282';
+      ctx.fillRect(x - 6, y - 9, 2, 1.4);
+      ctx.fillStyle = '#c4dcf2';
+      ctx.fillRect(x - 2, y - 12, 2.5, 2.5);
+      ctx.fillRect(x + 8, y - 7, 2.2, 1.6);
       break;
   }
 }

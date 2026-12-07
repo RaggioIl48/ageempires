@@ -99,8 +99,22 @@ export function markDirtyChunksForWorldRect(chunks: readonly TerrainChunkMeta[],
   return marked;
 }
 
+function smoothNoise(x: number, y: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const fx = x - xi;
+  const fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = hash(xi, yi);
+  const b = hash(xi + 1, yi);
+  const c = hash(xi, yi + 1);
+  const d = hash(xi + 1, yi + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
 /** Builds flat per-texel terrain texture (used by minimap and chunk baker). */
-export function buildTerrainTexture(state: ClientState, tex = TEX): HTMLCanvasElement {
+export function buildTerrainTexture(state: ClientState, tex = TEX, details = true): HTMLCanvasElement {
   const n = state.size;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n * tex;
@@ -109,59 +123,152 @@ export function buildTerrainTexture(state: ClientState, tex = TEX): HTMLCanvasEl
   const d = img.data;
   const kindAt = (x: number, y: number) => (x < 0 || y < 0 || x >= n || y >= n ? -1 : state.tile(x, y));
 
+  // Purely visual ground hints from initial resource deposits (forest floor & rocky scree).
+  const forestHint = new Float32Array(n * n);
+  const rockyHint = new Float32Array(n * n);
+  for (const node of state.nodes.values()) {
+    const rad = node.type === 'tree' ? 1 : 1;
+    const target = node.type === 'tree' ? forestHint : node.type === 'stone' || node.type === 'metal' ? rockyHint : null;
+    if (!target) continue;
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const tx = node.tx + dx;
+        const ty = node.ty + dy;
+        if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+        const w = dx === 0 && dy === 0 ? 1 : 0.45;
+        const idx = ty * n + tx;
+        if (w > target[idx]) target[idx] = w;
+      }
+    }
+  }
+
   for (let ty = 0; ty < n; ty++) {
     for (let tx = 0; tx < n; tx++) {
       const kind = state.tile(tx, ty);
-      const tileNoise = hash(tx >> 2, ty >> 2) * 0.5 + hash(tx, ty) * 0.5;
       const waterN = kindAt(tx, ty - 1) === TILE_WATER;
       const waterS = kindAt(tx, ty + 1) === TILE_WATER;
       const waterW = kindAt(tx - 1, ty) === TILE_WATER;
       const waterE = kindAt(tx + 1, ty) === TILE_WATER;
+      const waterNW = kindAt(tx - 1, ty - 1) === TILE_WATER;
+      const waterNE = kindAt(tx + 1, ty - 1) === TILE_WATER;
+      const waterSW = kindAt(tx - 1, ty + 1) === TILE_WATER;
+      const waterSE = kindAt(tx + 1, ty + 1) === TILE_WATER;
+
       const landN = !waterN && kindAt(tx, ty - 1) >= 0;
       const landS = !waterS && kindAt(tx, ty + 1) >= 0;
       const landW = !waterW && kindAt(tx - 1, ty) >= 0;
       const landE = !waterE && kindAt(tx + 1, ty) >= 0;
+      const landNW = kindAt(tx - 1, ty - 1) !== TILE_WATER && kindAt(tx - 1, ty - 1) >= 0;
+      const landNE = kindAt(tx + 1, ty - 1) !== TILE_WATER && kindAt(tx + 1, ty - 1) >= 0;
+      const landSW = kindAt(tx - 1, ty + 1) !== TILE_WATER && kindAt(tx - 1, ty + 1) >= 0;
+      const landSE = kindAt(tx + 1, ty + 1) !== TILE_WATER && kindAt(tx + 1, ty + 1) >= 0;
+
+      const fHint = forestHint[ty * n + tx];
+      const rHint = rockyHint[ty * n + tx];
 
       for (let v = 0; v < tex; v++) {
+        const fv = (v + 0.5) / tex;
         for (let u = 0; u < tex; u++) {
+          const fu = (u + 0.5) / tex;
+          const wx = tx + fu;
+          const wy = ty + fv;
           const gx = tx * tex + u;
           const gy = ty * tex + v;
           const r = hash(gx, gy);
+          const macro = smoothNoise(wx * 0.22, wy * 0.22);
+          const micro = details ? smoothNoise(wx * 0.85, wy * 0.85) : 0.5;
           let rCol: number;
           let gCol: number;
           let bCol: number;
+
           if (kind === TILE_WATER) {
-            const edge = (landN && v < 2) || (landS && v >= tex - 2) || (landW && u < 2) || (landE && u >= tex - 2);
-            if (edge) {
-              rCol = 72; gCol = 140; bCol = 186;
-            } else if (r > 0.97) {
-              rCol = 110; gCol = 165; bCol = 210;
+            let shoreDist = 2;
+            if (landN) shoreDist = Math.min(shoreDist, fv);
+            if (landS) shoreDist = Math.min(shoreDist, 1 - fv);
+            if (landW) shoreDist = Math.min(shoreDist, fu);
+            if (landE) shoreDist = Math.min(shoreDist, 1 - fu);
+            if (landNW) shoreDist = Math.min(shoreDist, Math.hypot(fu, fv));
+            if (landNE) shoreDist = Math.min(shoreDist, Math.hypot(1 - fu, fv));
+            if (landSW) shoreDist = Math.min(shoreDist, Math.hypot(fu, 1 - fv));
+            if (landSE) shoreDist = Math.min(shoreDist, Math.hypot(1 - fu, 1 - fv));
+
+            if (shoreDist < 0.16) {
+              // Soft shoreline foam & sunlit shallow sand shelf
+              const foam = details && r > 0.68 ? 22 : 0;
+              rCol = 98 + foam + macro * 14;
+              gCol = 166 + foam + macro * 14;
+              bCol = 192 + foam + macro * 10;
+            } else if (shoreDist < 0.55) {
+              const t = (shoreDist - 0.16) / 0.39;
+              rCol = 76 * (1 - t) + 42 * t + macro * 10;
+              gCol = 144 * (1 - t) + 104 * t + macro * 14;
+              bCol = 182 * (1 - t) + 162 * t + macro * 10;
             } else {
-              rCol = 44 + tileNoise * 10;
-              gCol = 98 + tileNoise * 14;
-              bCol = 160 + tileNoise * 12;
+              const ripple = details ? (micro - 0.5) * 14 : 0;
+              rCol = 34 + macro * 12 + ripple * 0.5;
+              gCol = 84 + macro * 18 + ripple * 0.8;
+              bCol = 144 + macro * 18 + ripple;
+              if (details && r > 0.978) {
+                rCol += 44;
+                gCol += 42;
+                bCol += 32;
+              }
             }
           } else if (kind === TILE_MOUNTAIN) {
-            rCol = 112 + r * 18;
-            gCol = 104 + r * 14;
-            bCol = 92 + r * 12;
+            const vein = micro * 18;
+            rCol = 104 + vein + r * 14;
+            gCol = 97 + vein + r * 12;
+            bCol = 88 + vein + r * 10;
           } else {
-            const beach = (waterN && v < 2) || (waterS && v >= tex - 2) || (waterW && u < 2) || (waterE && u >= tex - 2);
-            if (beach) {
-              rCol = 196 + r * 12;
-              gCol = 182 + r * 10;
-              bCol = 124 + r * 10;
+            let beachDist = 2;
+            if (waterN) beachDist = Math.min(beachDist, fv);
+            if (waterS) beachDist = Math.min(beachDist, 1 - fv);
+            if (waterW) beachDist = Math.min(beachDist, fu);
+            if (waterE) beachDist = Math.min(beachDist, 1 - fu);
+            if (waterNW) beachDist = Math.min(beachDist, Math.hypot(fu, fv));
+            if (waterNE) beachDist = Math.min(beachDist, Math.hypot(1 - fu, fv));
+            if (waterSW) beachDist = Math.min(beachDist, Math.hypot(fu, 1 - fv));
+            if (waterSE) beachDist = Math.min(beachDist, Math.hypot(1 - fu, 1 - fv));
+
+            const z = state.height.at(wx, wy);
+            // Rich historical meadow palette: lush olive-green valleys, warmer dry grass on hills
+            let gr = 74 + macro * 28 + micro * 12 + r * 8 + z * 11;
+            let gg = 124 + macro * 26 + micro * 14 + r * 10 + z * 5;
+            let gb = 52 + macro * 14 + micro * 8 + r * 5 + z * 2;
+
+            if (fHint > 0) {
+              const ft = fHint * (0.45 + micro * 0.4);
+              gr = gr * (1 - ft) + (68 + r * 10) * ft;
+              gg = gg * (1 - ft) + (102 + r * 10) * ft;
+              gb = gb * (1 - ft) + (44 + r * 6) * ft;
+            }
+            if (rHint > 0) {
+              const rt = rHint * 0.38;
+              gr = gr * (1 - rt) + (122 + r * 12) * rt;
+              gg = gg * (1 - rt) + (116 + r * 10) * rt;
+              gb = gb * (1 - rt) + (98 + r * 8) * rt;
+            }
+
+            if (beachDist < 0.58) {
+              const wet = beachDist < 0.14 ? 0.84 : 1;
+              const sandT = Math.max(0, Math.min(1, 1 - beachDist / 0.58));
+              const sr = (196 + r * 12) * wet;
+              const sg = (180 + r * 10) * wet;
+              const sb = (126 + r * 10) * wet;
+              rCol = gr * (1 - sandT) + sr * sandT;
+              gCol = gg * (1 - sandT) + sg * sandT;
+              bCol = gb * (1 - sandT) + sb * sandT;
             } else {
-              const lv = state.height.level(tx, ty);
-              rCol = 78 + tileNoise * 26 + r * 10 + lv * 16;
-              gCol = 132 + tileNoise * 26 + r * 12 + lv * 7;
-              bCol = 56 + tileNoise * 14 + r * 6 + lv * 2;
+              rCol = gr;
+              gCol = gg;
+              bCol = gb;
             }
           }
+
           const i = (gy * n * tex + gx) * 4;
-          d[i] = rCol;
-          d[i + 1] = gCol;
-          d[i + 2] = bCol;
+          d[i] = Math.max(0, Math.min(255, rCol));
+          d[i + 1] = Math.max(0, Math.min(255, gCol));
+          d[i + 2] = Math.max(0, Math.min(255, bCol));
           d[i + 3] = 255;
         }
       }
@@ -214,11 +321,12 @@ function bakeRangeIntoImageData(
 
       const gxh = h.at(x + 0.5, y) - h.at(x - 0.5, y);
       const gyh = h.at(x, y + 0.5) - h.at(x, y - 0.5);
-      let shade = Math.min(1.35, Math.max(0.55, 1 + 0.7 * gxh - 0.45 * gyh)) * (1 + 0.04 * z);
+      const slope = Math.hypot(gxh, gyh);
+      let shade = Math.min(1.36, Math.max(0.52, 1 + 0.72 * gxh - 0.48 * gyh)) * (1 + 0.045 * z);
       const lvl = Math.round(z);
       const gx2 = h.at(x + 1 / tex, y);
       const gy2 = h.at(x, y + 1 / tex);
-      if (Math.round(gx2) !== lvl || Math.round(gy2) !== lvl) shade *= 0.8;
+      if (Math.round(gx2) !== lvl || Math.round(gy2) !== lvl) shade *= 0.78;
       const drop = Math.max(0, (z - h.at(x + 1 / tex, y + 1 / tex)) * ELEV_PX * bakeScale);
 
       const x0 = Math.max(0, Math.floor(cx - hw));
@@ -229,9 +337,19 @@ function bakeRangeIntoImageData(
       if (y1 < y0) continue;
 
       const si = (gy * T + gx) * 4;
-      const r = Math.min(255, src[si] * shade);
-      const g = Math.min(255, src[si + 1] * shade);
-      const b = Math.min(255, src[si + 2] * shade);
+      let r = src[si] * shade;
+      let g = src[si + 1] * shade;
+      let b = src[si + 2] * shade;
+      // Steep slope rocky strata tint for clear elevation/ramp reading
+      if (slope > 0.36 && z > 0.08) {
+        const rockMix = Math.min(0.42, (slope - 0.36) * 0.7);
+        r = r * (1 - rockMix) + 124 * shade * rockMix;
+        g = g * (1 - rockMix) + 114 * shade * rockMix;
+        b = b * (1 - rockMix) + 92 * shade * rockMix;
+      }
+      r = Math.min(255, r);
+      g = Math.min(255, g);
+      b = Math.min(255, b);
 
       for (let py = y0; py <= y1; py++) {
         const row = py * bw;
@@ -280,7 +398,7 @@ export class TerrainCache {
     const t0 = performance.now();
     this.state = state;
     this.tex = config.terrainTex;
-    this.flat = buildTerrainTexture(state, this.tex);
+    this.flat = buildTerrainTexture(state, this.tex, config.terrainDetails);
     const flatCtx = this.flat.getContext('2d')!;
     this.flatData = flatCtx.getImageData(0, 0, this.flat.width, this.flat.height).data;
     this.grid = computeChunkGrid(state.size, config.terrainBakeScale, TERRAIN_CHUNK_PX);
