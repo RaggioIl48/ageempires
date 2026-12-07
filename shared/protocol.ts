@@ -194,6 +194,8 @@ export interface RoomSettings {
   diplomacy: 'free' | 'locked';
   /** Chat entre jugadores (el profesor puede apagarlo). */
   chat: boolean;
+  /** Defaults to true when absent, including older room settings. */
+  allowLateJoin?: boolean;
   /** Modo pruebas: la clave de recursos (ver TEST_KEY en room.ts) funciona para todos. */
   testMode?: boolean;
   /** Niebla de guerra: cada uno ve solo lo que ven sus tropas y las de sus aliados. */
@@ -239,6 +241,7 @@ export interface RoomView {
   paused: boolean;
   settings: RoomSettings;
   members: MemberView[];
+  slotsAvailable?: number;
 }
 
 /** Resumen de una sala para la lista del profesor. */
@@ -409,7 +412,8 @@ export type Command =
 
 export type ClientMessage =
   // Estudiante
-  | { t: 'join'; code: string; name: string; token?: string }
+  | { t: 'roomLookup'; code: string }
+  | { t: 'join'; code: string; name: string; token?: string; faction?: FactionId }
   | { t: 'leave' }
   | { t: 'choose'; faction?: FactionId; color?: string }
   | { t: 'cmd'; cmd: Command }
@@ -417,6 +421,7 @@ export type ClientMessage =
   | { t: 'teacher'; pin?: string }
   | { t: 'createRoom'; settings: RoomSettings }
   | { t: 'setSettings'; code: string; settings: RoomSettings }
+  | { t: 'setLateJoin'; code: string; on: boolean }
   | { t: 'kick'; code: string; memberId: number }
   /** `pin`: el profesor probando como estudiante en otro computador (inicia desde la sala de espera). */
   | { t: 'start'; code: string; pin?: string }
@@ -504,7 +509,9 @@ export interface DeltaMessage {
 }
 
 export type ServerMessage =
-  | { t: 'error'; message: string }
+  | { t: 'error'; message: string; reason?: 'invalidSession' | 'sessionReplaced' }
+  | { t: 'roomLookupResult'; code: string; phase: RoomPhase | 'missing'; allowLateJoin?: boolean }
+  | { t: 'lateJoinNotice'; code: string; message: string }
   /**
    * El estudiante entró a una sala. Guarda el token para poder volver.
    * `host`: está en el computador del servidor (el del profesor) y puede iniciar la partida.
@@ -603,6 +610,7 @@ function parseSettings(v: unknown): RoomSettings | null {
   if (!Number.isInteger(s.durationMin) || (s.durationMin as number) < 0 || (s.durationMin as number) > 240) return null;
   if (s.diplomacy !== undefined && s.diplomacy !== 'free' && s.diplomacy !== 'locked') return null;
   if (s.chat !== undefined && typeof s.chat !== 'boolean') return null;
+  if (s.allowLateJoin !== undefined && typeof s.allowLateJoin !== 'boolean') return null;
   if (s.fog !== undefined && typeof s.fog !== 'boolean') return null;
   if (s.testMode !== undefined && typeof s.testMode !== 'boolean') return null;
   if (s.battlePause !== undefined && (!Number.isInteger(s.battlePause) || (s.battlePause as number) < 0 || (s.battlePause as number) > 60)) return null;
@@ -632,6 +640,7 @@ function parseSettings(v: unknown): RoomSettings | null {
     maxEra: (s.maxEra as 2 | 4 | undefined) ?? 2,
     quiz: (s.quiz as QuizMode | undefined) ?? 'history',
     ...(s.testMode === true ? { testMode: true } : {}),
+    ...(typeof s.allowLateJoin === 'boolean' ? { allowLateJoin: s.allowLateJoin } : {}),
     ...(questions?.length ? { questions } : {}),
   };
 }
@@ -659,9 +668,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'join': {
       const name = cleanName(m.name);
       if (!isCode(m.code) || !name) return null;
-      const token = typeof m.token === 'string' && /^[0-9a-f]{32}$/.test(m.token) ? m.token : undefined;
-      return token ? { t: 'join', code: m.code, name, token } : { t: 'join', code: m.code, name };
+      const { token, faction } = m;
+      if (token !== undefined && (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token))) return null;
+      if (faction !== undefined && !isKey(FACTIONS, faction)) return null;
+      return { t: 'join', code: m.code, name, ...(token !== undefined ? { token } : {}), ...(faction !== undefined ? { faction } : {}) };
     }
+    case 'roomLookup':
+      return isCode(m.code) ? { t: 'roomLookup', code: m.code } : null;
+    case 'setLateJoin':
+      return isCode(m.code) && typeof m.on === 'boolean' ? { t: 'setLateJoin', code: m.code, on: m.on } : null;
     case 'leave':
       return { t: 'leave' };
     case 'unwatch':

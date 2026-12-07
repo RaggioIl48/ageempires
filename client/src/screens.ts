@@ -5,7 +5,7 @@ import { BUILDING_DEFS, FACTIONS, FACTION_ORDER, PLAYER_COLORS, UNIT_DEFS, uniqu
 import { artVersion, prefetchFaction, unitPortrait } from './art.ts';
 import { flagSvg } from './flags.ts';
 import { PEOPLE_HISTORY, parseQuizText } from '../../shared/lessons.ts';
-import { CODE_LENGTH, type BotLevel, type ClientMessage, type QuizMode, type RoomSettings, type RoomSummary, type RoomView, type TunnelView } from '../../shared/protocol.ts';
+import { CODE_ALPHABET, CODE_LENGTH, type BotLevel, type ClientMessage, type QuizMode, type RoomPhase, type RoomSettings, type RoomSummary, type RoomView, type TunnelView } from '../../shared/protocol.ts';
 
 export function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -72,31 +72,90 @@ export function teacherPin(): string | null {
 // ---------- Inicio ----------
 
 export class StartScreen {
-  constructor(onJoin: (name: string, code: string) => void) {
-    const name = el<HTMLInputElement>('in-name');
-    const code = el<HTMLInputElement>('in-code');
-    // El código puede venir en el enlace que comparte el profesor (?c=KBTR).
+  private readonly code = el<HTMLInputElement>('in-code');
+  private readonly name = el<HTMLInputElement>('in-name');
+  private readonly faction = el<HTMLSelectElement>('join-faction');
+  private lookingUp: string | null = null;
+  private readyCode: string | null = null;
+  private lookupTimer?: number;
+
+  constructor(
+    onJoin: (name: string, code: string, faction?: FactionId) => void,
+    onLookup: (code: string) => void,
+  ) {
     const fromUrl = new URLSearchParams(location.search).get('c');
-    if (fromUrl) code.value = fromUrl.toUpperCase();
+    if (fromUrl) this.code.value = fromUrl.toUpperCase();
     try {
-      name.value = localStorage.getItem('rts.name') ?? '';
+      this.name.value = localStorage.getItem('rts.name') ?? '';
     } catch {
-      /* almacenamiento no disponible: no pasa nada */
+      /* The form works without browser storage. */
     }
-    code.addEventListener('input', () => (code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '')));
+    this.faction.replaceChildren(...FACTION_ORDER.map((id) => new Option(FACTIONS[id].name, id)));
+    this.code.addEventListener('input', () => {
+      this.code.value = this.code.value.toUpperCase().replace(/[^A-Z]/g, '');
+      window.clearTimeout(this.lookupTimer);
+      this.lookingUp = null;
+      this.readyCode = null;
+      this.showDetails(false, false);
+      el('join-status').textContent = '';
+      this.error('');
+    });
     el('form-join').addEventListener('submit', (e) => {
       e.preventDefault();
-      const n = name.value.trim(), c = code.value.trim().toUpperCase();
-      if (!n) return this.error('Type your name.');
-      if (c.length !== CODE_LENGTH) return this.error(`The code has ${CODE_LENGTH} letters.`);
-      try {
-        localStorage.setItem('rts.name', n);
-      } catch {
-        /* sin almacenamiento */
-      }
+      const code = this.code.value.trim().toUpperCase();
+      if (code.length !== CODE_LENGTH || [...code].some((letter) => !CODE_ALPHABET.includes(letter)))
+        return this.error(`Enter the ${CODE_LENGTH}-letter game code from your teacher.`);
       this.error('');
-      onJoin(n, c);
+      if (this.readyCode !== code) {
+        if (this.lookingUp === code) return;
+        this.lookingUp = code;
+        el('join-status').textContent = 'Checking the game…';
+        // Older servers ignore the additive lookup. Their ordinary join still works.
+        this.lookupTimer = window.setTimeout(() => this.roomStatus(code), 900);
+        onLookup(code);
+        return;
+      }
+      const name = this.name.value.trim();
+      if (!name) return this.error('Type your name.');
+      try {
+        localStorage.setItem('rts.name', name);
+      } catch {
+        /* The form works without browser storage. */
+      }
+      onJoin(name, code, this.faction.disabled ? undefined : this.faction.value as FactionId);
     });
+  }
+
+  roomStatus(code: string, phase?: RoomPhase | 'missing', allowLateJoin?: boolean): void {
+    if (code !== this.lookingUp && code !== this.readyCode) return;
+    window.clearTimeout(this.lookupTimer);
+    this.lookingUp = null;
+    if (phase === 'missing') {
+      this.readyCode = null;
+      this.showDetails(false, false);
+      el('join-status').textContent = '';
+      this.error('No game exists with that code. Check the letters or ask your teacher.');
+      return;
+    }
+    this.readyCode = code;
+    const playing = phase === 'playing';
+    el('join-status').textContent = playing
+      ? allowLateJoin === false
+        ? 'Match in progress. Returning players can rejoin. The teacher has disabled late join.'
+        : 'Match in progress. Choose your civilization to join, or enter your name to return to your existing seat.'
+      : phase === 'ended'
+        ? 'This match has ended. Returning players can view their results.'
+        : '';
+    this.showDetails(true, playing && allowLateJoin !== false);
+    this.name.focus();
+  }
+
+  private showDetails(show: boolean, chooseFaction: boolean): void {
+    el('join-details').classList.toggle('hidden', !show);
+    el('join-faction-row').classList.toggle('hidden', !chooseFaction);
+    this.name.disabled = !show;
+    this.faction.disabled = !chooseFaction;
+    el('join-button').textContent = show ? 'Join game' : 'Continue';
   }
 
   error(text: string): void {
@@ -104,8 +163,7 @@ export class StartScreen {
   }
 
   focus(): void {
-    const name = el<HTMLInputElement>('in-name');
-    (name.value ? el<HTMLInputElement>('in-code') : name).focus();
+    this.code.focus();
   }
 }
 
@@ -301,7 +359,11 @@ export class TeacherScreen {
       if (copy) void navigator.clipboard?.writeText(copy.dataset.copy ?? '').then(() => (copy.textContent = '✔ Copied'));
     });
     el('teacher-rooms').addEventListener('change', (e) => {
-      const sel = e.target as HTMLSelectElement;
+      const sel = e.target as HTMLInputElement | HTMLSelectElement;
+      if (sel instanceof HTMLInputElement && sel.dataset.lateJoin !== undefined) {
+        this.send({ t: 'setLateJoin', code: sel.dataset.code!, on: sel.checked });
+        return;
+      }
       if (sel.dataset.team !== undefined)
         this.send({ t: 'setTeam', code: sel.dataset.code!, memberId: Number(sel.dataset.id), team: Number(sel.value) });
     });
@@ -428,7 +490,14 @@ export class TeacherScreen {
   }
 
   private roomHtml(r: RoomView): string {
-    const status = r.phase === 'playing' && r.paused ? 'Paused' : PHASE_TEXT[r.phase];
+    const status = r.phase === 'playing' ? (r.paused ? 'Match in progress · Paused' : 'Match in progress') : PHASE_TEXT[r.phase];
+    const people = r.members.filter((member) => !member.bot);
+    const connected = people.filter((member) => member.connected).length;
+    const admission = r.slotsAvailable === undefined || r.phase === 'ended' ? '' : `
+      <p class="muted">Connected players ${connected} · Disconnected players ${people.length - connected}
+        · Available player slots ${r.slotsAvailable}</p>
+      <label><input type="checkbox" data-late-join data-code="${r.code}" ${r.settings.allowLateJoin !== false ? 'checked' : ''} />
+        Allow late join</label>`;
     const links = this.urls.map((u) => `<code>${esc(joinLink(u, r.code))}</code>`).join(' ');
     const members = r.members
       .map(
@@ -470,6 +539,7 @@ export class TeacherScreen {
           <span class="muted">Students join at:</span> ${links}</div>
       </div>
       <div class="members">${members || '<span class="muted">Nobody has joined yet.</span>'}</div>
+      ${admission}
       <div class="room-actions">${actions}</div>
     </div>`;
   }
