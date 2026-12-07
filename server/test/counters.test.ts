@@ -46,6 +46,7 @@ describe('weapons of the Medieval Age', () => {
     const knight = w.addUnit('knight', 1, 19.6, 20.5);
     // El lancero mira al jinete (de frente).
     [spear.fx, spear.fy] = [-1, 0];
+    spear.brace = 1; // Battle Engine 2.0: braced (stood still in order); see formations-v2.test.ts
     knight.lastStrike = -999;
     w.tick = 100;
     const st = w.statsOf(knight);

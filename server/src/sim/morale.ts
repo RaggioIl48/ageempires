@@ -30,12 +30,15 @@ import {
   TICK_RATE,
   UNIT_DEFS,
 } from '../../../shared/data.ts';
-import { UnitGrid } from './combat.ts';
+import { closedSides, UnitGrid } from './combat.ts';
+import { contactSector, type Sector } from './contact.ts';
 import { isEnemy } from './diplomacy.ts';
 import { buffMoraleLoss, isHero, nearGeneral } from './general.ts';
 import { fatigueOf } from './fatigue.ts';
 import { pathToPoint } from './pathfinding.ts';
 import type { Unit, World } from './world.ts';
+import { logCombat } from './combatlog.ts';
+import { cohesionMoraleLoss, steadiness } from './tactics.ts';
 
 /** Distancia (casillas) a la que un enemigo cuenta como "peligro cerca". */
 const DANGER_RADIUS = 6;
@@ -70,10 +73,11 @@ export function hitMorale(world: World, victim: Unit, dmg: number, side: 0 | 1 |
   const maxHp = world.statsOf(victim).hp;
   let loss = (dmg / maxHp) * MORALE_PER_HP + (side === 1 ? MORALE_FLANK : side === 2 ? MORALE_REAR : 0);
   if (melee) loss *= fearOf(world, attackerOwner);
-  loss /= resolveOf(world, victim.owner);
+  loss /= resolveOf(world, victim.owner) * steadiness(victim, side === 0);
   loss *= buffMoraleLoss(victim);
   loss /= 1 + RANK_RESOLVE * rankOf(victim.kills); // los veteranos aguantan más
   loss *= fatigueOf(victim.stamina).morale; // los cansados, menos
+  loss *= cohesionMoraleLoss(victim); // los desordenados, también (Battle Engine 2.0)
   if (nearGeneral(world, victim)) loss /= GENERAL_AURA_RESOLVE;
   victim.morale -= loss;
   if (victim.morale <= 0) startRout(world, victim);
@@ -84,10 +88,11 @@ export function deathMorale(world: World, dead: Unit): void {
   if (isHero(dead)) {
     // ¡Cayó el General! Los suyos que lo ven se desmoralizan.
     world.notify(dead.owner, 'Your General has fallen! Train a new one at the Town Center');
+    logCombat(world, `general.fallen.${dead.owner}`);
     for (const u of world.units.values()) {
       if (u.owner !== dead.owner || !hasMorale(u) || u.routing > 0 || u.hp <= 0) continue;
       if ((u.x - dead.x) ** 2 + (u.y - dead.y) ** 2 > GENERAL_DEATH_RADIUS ** 2) continue;
-      u.morale -= GENERAL_DEATH_MORALE / resolveOf(world, u.owner);
+      u.morale -= GENERAL_DEATH_MORALE / (resolveOf(world, u.owner) * steadiness(u));
       if (u.morale <= 0) startRout(world, u);
     }
     return;
@@ -96,7 +101,7 @@ export function deathMorale(world: World, dead: Unit): void {
   for (const u of world.units.values()) {
     if (u === dead || u.owner !== dead.owner || !hasMorale(u) || u.routing > 0 || u.hp <= 0) continue;
     if ((u.x - dead.x) ** 2 + (u.y - dead.y) ** 2 > WITNESS_RADIUS ** 2) continue;
-    u.morale -= MORALE_ALLY_DEATH / resolveOf(world, u.owner);
+    u.morale -= MORALE_ALLY_DEATH / (resolveOf(world, u.owner) * steadiness(u));
     if (u.morale <= 0) startRout(world, u);
   }
 }
@@ -125,23 +130,43 @@ function nearHome(world: World, u: Unit): boolean {
   return false;
 }
 
-/** ¿Rodeado? Enemigos pegados por tres lados o más (cuadrantes alrededor del soldado). */
+/**
+ * ¿Rodeado? Enemigos pegados por tres lados o más (cuadrantes alrededor del soldado). Los que están
+ * del lado que cubren sus compañeros o el terreno no cuentan: no lo pueden atacar (Battle Engine 2.0).
+ */
 function surrounded(world: World, u: Unit, grid: UnitGrid): boolean {
+  const near = grid
+    .near(u.x, u.y, 1.6)
+    .filter((o) => o.hp > 0 && isEnemy(world, u.owner, o.owner) && UNIT_DEFS[o.type].category !== 'worker');
+  if (quadrants(u, near) < 3) return false; // not even by position: no need to look at its sides
+  const closed = closedSides(world, grid);
+  const shut = new Map<Sector, boolean>();
+  return (
+    quadrants(
+      u,
+      near.filter((o) => {
+        const sector = contactSector(u, o.x, o.y);
+        let c = shut.get(sector);
+        if (c === undefined) shut.set(sector, (c = closed(u, sector)));
+        return !c;
+      }),
+    ) >= 3
+  );
+}
+
+/** In how many of the four quadrants around the soldier is there someone? */
+function quadrants(u: Unit, others: Unit[]): number {
   let quads = 0;
-  for (const o of grid.near(u.x, u.y, 1.6)) {
-    if (o.hp <= 0 || !isEnemy(world, u.owner, o.owner) || UNIT_DEFS[o.type].category === 'worker') continue;
-    const q = (o.x >= u.x ? 1 : 0) + (o.y >= u.y ? 2 : 0);
-    quads |= 1 << q;
-  }
-  let n = 0;
-  for (let q = 0; q < 4; q++) if (quads & (1 << q)) n++;
-  return n >= 3;
+  for (const o of others) quads |= 1 << ((o.x >= u.x ? 1 : 0) + (o.y >= u.y ? 2 : 0));
+  return (quads & 1) + ((quads >> 1) & 1) + ((quads >> 2) & 1) + ((quads >> 3) & 1);
 }
 
 /** La tropa se quiebra y huye hacia su ciudad. */
 export function startRout(world: World, u: Unit): void {
   u.morale = 0;
+  u.cohesion = 0;
   u.routs++;
+  logCombat(world, `rout.${u.owner}`);
   u.wall = false;
   if (u.routs === SHATTER_AFTER) notifyShattered(world, u);
   u.routing = ROUT_MIN_SECONDS * TICK_RATE;
@@ -210,6 +235,7 @@ export function updateMorale(world: World, dt: number): void {
       else if (u.morale >= ROUT_RALLY && !danger && (!isShattered(u) || nearHome(world, u))) {
         // A salvo y con ánimo: se reagrupa donde está.
         u.routing = 0;
+        logCombat(world, `rally.${u.owner}`);
         u.path = [];
         u.state = 'idle';
         continue;
@@ -223,7 +249,7 @@ export function updateMorale(world: World, dt: number): void {
     if (danger && (world.tick + u.id) % DANGER_EVERY === 0) {
       grid ??= new UnitGrid(world);
       if (surrounded(world, u, grid)) {
-        u.morale -= (SURROUND_MORALE * DANGER_EVERY * dt) / resolveOf(world, u.owner);
+        u.morale -= (SURROUND_MORALE * DANGER_EVERY * dt) / (resolveOf(world, u.owner) * steadiness(u));
         if (u.morale <= 0) startRout(world, u);
       }
     }

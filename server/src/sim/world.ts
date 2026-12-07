@@ -27,7 +27,7 @@ import {
   MARKET_START,
   WALL_LEVELS,
 } from '../../../shared/data.ts';
-import type { BattleResultView, ChronicleEntry, ChronicleKind, GameEvent, HistorySample, UnitState } from '../../../shared/protocol.ts';
+import type { BattleResultView, ChronicleEntry, ChronicleKind, Formation, GameEvent, HistorySample, UnitState } from '../../../shared/protocol.ts';
 import type { PendingWar, Proposal } from './diplomacy.ts';
 import { HeightField } from '../../../shared/terrain.ts';
 import { createRng } from '../../../shared/rng.ts';
@@ -167,6 +167,14 @@ export interface Unit {
   /** Último golpe recibido: hacia dónde iba (0–15, -1 = ninguno) y si fue brutal (carga, jinete, máquina). */
   hitFrom: number;
   hitHeavy: boolean;
+  /** Battle Engine 2.0 (see tactics.ts): formation it was last ordered into. */
+  formation: Formation;
+  /** Spear brace progress (0–1; 1 = braced against cavalry). */
+  brace: number;
+  /** Under an ordered withdrawal: moving away from the enemy on a move order (Battle Engine 2.0). */
+  withdrawing: boolean;
+  /** Cohesion (0–100): how well it keeps its place in the formation. */
+  cohesion: number;
 }
 
 /** Proyectil en vuelo: el daño se decide al caer, donde esté el objetivo en ese momento. */
@@ -279,6 +287,8 @@ export class World {
   projectiles: Projectile[] = [];
   /** Azar del combate (desvío de los tiros), con semilla: las pruebas se repiten igual. */
   rand: () => number = createRng(0x5eed);
+  /** Battle laboratory counters (tests only; null in real games). See combatlog.ts. */
+  lab: Map<string, number> | null = null;
   readonly nodes = new Map<number, ResourceNode>();
   readonly buildings = new Map<number, Building>();
   readonly players = new Map<number, Player>();
@@ -629,9 +639,13 @@ export class World {
       down: 0,
       ammo: ammoFor(type),
       wall: false,
+      withdrawing: false,
       routs: 0,
       hitFrom: -1,
       hitHeavy: false,
+      formation: 'line',
+      brace: 0,
+      cohesion: 100,
     };
     this.units.set(u.id, u);
     return u;

@@ -1,6 +1,7 @@
 // Caballos con peso (Total War): arrancan de a poco, giran en arco y la carga atraviesa la línea.
 import { describe, expect, it } from 'vitest';
 import { CAV_START_SPEED, CAV_TURN_DEG, TICK_RATE } from '../../shared/data.ts';
+import { BRACE } from '../../shared/tactics.ts';
 import { flatGame, run, runUntil } from './helpers.ts';
 
 describe('cavalry with weight', () => {
@@ -67,6 +68,12 @@ describe('cavalry with weight', () => {
     spear.fx = -1;
     spear.fy = 0;
     spear.cooldown = 999;
+    spear.hold = true; // holds its post in the line (does not run out to meet the rider)
+    spear.post = { x: spear.x, y: spear.y };
+    k.hold = true; // the rider waits for the order (no early charge while the spears set)
+    k.post = { x: k.x, y: k.y };
+    run(g, BRACE.seconds + 0.2); // Battle Engine 2.0: spears need time standing still to brace
+    expect(spear.brace).toBe(1);
     g.enqueue(1, { kind: 'attack', unitIds: [k.id], targetId: spear.id });
     const hp0 = spear.hp, kh0 = k.hp;
     runUntil(g, () => spear.hp < hp0 || k.hp < kh0, 10);

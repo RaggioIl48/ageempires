@@ -8,12 +8,23 @@ import { formationLayout, rankOf } from '../../../shared/formation.ts';
 import { clearLine, pathToPoint } from './pathfinding.ts';
 import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
+import { LINE, WITHDRAWAL, COHESION } from '../../../shared/tactics.ts';
+import { formationOf, inDanger, shake } from './tactics.ts';
+import { turnToward, turnsSlowly } from './facing.ts';
+import { contactSlots } from './contact.ts';
 
 /** Avanza cada unidad por su camino. `dt` en segundos. */
 export function moveUnits(world: World, dt: number): void {
   const bodies = bucketBodies(world);
+  const slots = contactSlots(world);
   for (const u of world.units.values()) {
     if (u.path.length === 0 || u.down > 0) {
+      // Standing and ordered to face somewhere: it turns over a few steps (not while fighting).
+      if (u.arriveFace && u.path.length === 0 && u.down === 0 && u.task?.kind !== 'attack') {
+        const [fx, fy] = u.arriveFace;
+        turnToward(u, fx, fy, dt, slots.count(u.id) > 0);
+        if (u.fx * fx + u.fy * fy > 0.99999) u.arriveFace = null;
+      }
       // Parado (o derribado): pierde el impulso en ~0,6 s (salvo en medio del choque de una carga).
       if (u.momentum > 0 && !(u.passUntil > world.tick)) u.momentum = u.down > 0 ? 0 : Math.max(0, u.momentum - dt / 0.6);
       continue;
@@ -22,7 +33,7 @@ export function moveUnits(world: World, dt: number): void {
     const horse = UNIT_DEFS[u.type].category === 'cavalry' && !stats.flies;
     world.setWalker(u);
     // En formación, todos marchan al paso del más lento.
-    const speed = u.routing > 0 ? stats.speed * 1.2 : u.state === 'moving' && u.speedCap > 0 ? Math.min(stats.speed, u.speedCap) : stats.speed;
+    const speed = u.routing > 0 ? stats.speed * 1.2 : u.withdrawing && !u.walking ? stats.speed * WITHDRAWAL.runSpeed : u.state === 'moving' && u.speedCap > 0 ? Math.min(stats.speed, u.speedCap) : stats.speed;
     const slope = stats.flies ? 1 : uphill(world, u);
     const wallMode = world.onWall(u);
     const wallSpeed = wallMode === 1 || wallMode === 3 ? WALL_SPEED_DEFENDER : wallMode === 2 ? WALL_SPEED_CLIMBER : 1;
@@ -56,6 +67,7 @@ export function moveUnits(world: World, dt: number): void {
       }
     }
     const walked = budget;
+    let walkX = 0, walkY = 0;
     while (budget > 0 && u.path.length > 0) {
       const wp = u.path[0];
       const d = Math.hypot(wp.x - u.x, wp.y - u.y);
@@ -87,7 +99,11 @@ export function moveUnits(world: World, dt: number): void {
         rerouteBlocked(world, u);
         break;
       }
-      if (step > 1e-6 && heading === null) [u.fx, u.fy] = [(nx - u.x) / step, (ny - u.y) / step]; // mira hacia donde camina
+      // Mira hacia donde camina (soldiers turn over time, see facing.ts).
+      if (step > 1e-6 && heading === null) {
+        walkX = (nx - u.x) / step;
+        walkY = (ny - u.y) / step;
+      }
       u.x = nx;
       u.y = ny;
       budget -= step;
@@ -95,6 +111,11 @@ export function moveUnits(world: World, dt: number): void {
       else if (step < Math.min(d, budget + step) - 1e-6) break; // rodeó o se frenó: sigue el próximo paso
     }
     if (heading !== null) [u.fx, u.fy] = [Math.cos(heading), Math.sin(heading)];
+    else if (walkX || walkY) {
+      // Walking back in order, it keeps its front to the enemy.
+      const back = u.withdrawing && u.walking ? -1 : 1;
+      turnToward(u, walkX * back, walkY * back, dt, slots.count(u.id) > 0);
+    }
     // Sube a una muralla enemiga desde el suelo: con escalas tarda; por una torre acoplada, no.
     if (!wasOnWall && world.onWall(u) >= 2) {
       const i = Math.floor(u.y) * world.size + Math.floor(u.x);
@@ -102,11 +123,11 @@ export function moveUnits(world: World, dt: number): void {
     } else if (world.onWall(u) === 0) u.climb = 0;
     // Cansancio: por lo recorrido; al paso en formación, menos; cuesta arriba, más.
     const done = walked - Math.max(0, budget);
-    if (done > 0) spend(u, done * FATIGUE_PER_TILE * (u.speedCap > 0 ? FATIGUE_FORMATION : 1) * (u.routing > 0 ? 1.4 : 1) * (pace < 1 ? WALK_FATIGUE : 1) / slope);
+    if (done > 0) spend(u, done * FATIGUE_PER_TILE * (u.speedCap > 0 ? FATIGUE_FORMATION : 1) * (u.routing > 0 ? 1.4 : 1) * (pace < 1 ? WALK_FATIGUE : 1) * formationOf(u).fatigue / slope);
     if (u.path.length === 0 && u.state === 'moving') {
       u.state = 'idle';
       u.speedCap = 0;
-      if (u.arriveFace) {
+      if (u.arriveFace && !turnsSlowly(u)) {
         [u.fx, u.fy] = u.arriveFace;
         u.arriveFace = null;
       }
@@ -141,7 +162,8 @@ function blockerAt(world: World, bodies: Map<number, Unit[]>, u: Unit, x: number
       for (const o of list) {
         if (o === u) continue;
         if (o.path.length > 0 && !isEnemy(world, u.owner, o.owner)) continue;
-        const min = (ru + BODY_RADIUS[UNIT_DEFS[o.type].category]) * 0.9;
+        const body = (ru + BODY_RADIUS[UNIT_DEFS[o.type].category]) * 0.9;
+        const min = isFirm(o) && isEnemy(world, u.owner, o.owner) ? Math.max(body, LINE.blockRadius) : body;
         const dn = Math.hypot(x - o.x, y - o.y);
         if (dn < min && dn < Math.hypot(u.x - o.x, u.y - o.y) - 1e-4) return o;
       }
@@ -226,10 +248,13 @@ export function moveGroup(
     // En formación, al llegar todos miran al frente (importa para los flancos).
     u.arriveFace = plan ? [plan.face.x, plan.face.y] : null;
     const soldier = UNIT_DEFS[u.type].category !== 'worker';
+    if (soldier) u.formation = formation; // Battle Engine 2.0: the formation has consequences (tactics.ts)
+    // Re-forming with the enemy close costs order (Battle Engine 2.0).
+    if (soldier && plan && inDanger(world, u)) shake(u, COHESION.reformUnderPressure);
     u.walking = soldier && !run;
     u.hold = plan !== null && soldier;
     if (u.guard || u.hold) u.post = { ...spot };
-    if (plan && u.state === 'idle') [u.fx, u.fy] = u.arriveFace!;
+    if (plan && u.state === 'idle' && !turnsSlowly(u)) [u.fx, u.fy] = u.arriveFace!;
   }
   // En formación, todos al paso del más lento (los aviones y el asedio van aparte).
   if (ranked) {
@@ -440,11 +465,16 @@ export function separateUnits(world: World): void {
         for (const o of others) {
           if (o === u || o.id < u.id) continue; // cada par una sola vez
           const co = UNIT_DEFS[o.type].category;
-          const min = ru + BODY_RADIUS[co];
+          // A formed line holds its ground: the enemy pushing against it is put back to the line's
+          // distance and takes the whole push.
+          const fu = isFirm(u), fo = isFirm(o);
+          const firmFoe = fu !== fo && isEnemy(world, u.owner, o.owner);
+          const body = ru + BODY_RADIUS[co];
+          const min = firmFoe ? Math.max(body, LINE.blockRadius) : body;
           let ox = u.x - o.x, oy = u.y - o.y;
           let d = Math.hypot(ox, oy);
           if (d >= min) continue;
-          const overlap = (min - Math.min(d, min)) * 0.45;
+          const overlap = (min - Math.min(d, min)) * (firmFoe ? 1 : 0.45);
           if (d < 1e-4) {
             // Exactamente encima: separar en una dirección fija según los ids.
             const ang = (u.id * 2.39996) % (Math.PI * 2);
@@ -454,21 +484,39 @@ export function separateUnits(world: World): void {
           }
           const mu = MASS[cu], mo = MASS[co];
           // El liviano cede más; el que camina, un poco menos.
-          const su = (mo / (mu + mo)) * (u.path.length ? 0.6 : 1);
-          const so = (mu / (mu + mo)) * (o.path.length ? 0.6 : 1);
-          nudge(world, u, (ox / d) * overlap * su, (oy / d) * overlap * su);
-          nudge(world, o, (-ox / d) * overlap * so, (-oy / d) * overlap * so);
+          let su = (mo / (mu + mo)) * (u.path.length ? 0.6 : 1);
+          let so = (mu / (mu + mo)) * (o.path.length ? 0.6 : 1);
+          if (firmFoe) [su, so] = fu ? [0, 1] : [1, 0];
+          // Against a wall or a mountain the one put back slides along it instead of staying put.
+          nudge(world, u, (ox / d) * overlap * su, (oy / d) * overlap * su, firmFoe);
+          nudge(world, o, (-ox / d) * overlap * so, (-oy / d) * overlap * so, firmFoe);
         }
       }
   }
 }
 
-function nudge(world: World, u: Unit, dx: number, dy: number): void {
+/** A foot soldier standing on its post in good order (see LINE): enemies cannot push through it. */
+function isFirm(u: Unit): boolean {
+  return (
+    (u.hold || u.guard) &&
+    u.path.length === 0 &&
+    u.down === 0 &&
+    u.routing === 0 &&
+    u.cohesion >= LINE.minCohesion &&
+    UNIT_DEFS[u.type].category === 'infantry'
+  );
+}
+
+function nudge(world: World, u: Unit, dx: number, dy: number, slide = false): void {
+  if (!dx && !dy) return;
   const nx = u.x + dx, ny = u.y + dy;
   world.setWalker(u);
   if (stepOk(world, u.x, u.y, nx, ny)) {
     u.x = nx;
     u.y = ny;
+  } else if (slide) {
+    if (stepOk(world, u.x, u.y, u.x, ny)) u.y = ny;
+    else if (stepOk(world, u.x, u.y, nx, u.y)) u.x = nx;
   }
 }
 

@@ -1,0 +1,708 @@
+{
+  "battles": [
+    {
+      "name": "S1 skirmish 6 v 6",
+      "seconds": 25.8,
+      "winner": 0,
+      "sides": {
+        "1": {
+          "start": 6,
+          "alive": 6,
+          "dead": 0,
+          "steady": 0,
+          "routing": 6,
+          "routs": 6,
+          "rallies": 0,
+          "dmg": {
+            "melee": 288,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 0,
+          "rearHits": 0
+        },
+        "2": {
+          "start": 6,
+          "alive": 6,
+          "dead": 0,
+          "steady": 0,
+          "routing": 6,
+          "routs": 6,
+          "rallies": 0,
+          "dmg": {
+            "melee": 288,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 0,
+          "rearHits": 0
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 0,
+      "simMs": 39.8,
+      "msPerStep": 0.154
+    },
+    {
+      "name": "S2 medium 28 v 28",
+      "seconds": 61.2,
+      "winner": 1,
+      "sides": {
+        "1": {
+          "start": 28,
+          "alive": 12,
+          "dead": 16,
+          "steady": 7,
+          "routing": 5,
+          "routs": 23,
+          "rallies": 4,
+          "dmg": {
+            "melee": 867,
+            "ranged": 615,
+            "charge": 118,
+            "trample": 64,
+            "splash": 0
+          },
+          "charges": 9,
+          "braced": 0,
+          "flankHits": 6,
+          "rearHits": 11
+        },
+        "2": {
+          "start": 28,
+          "alive": 10,
+          "dead": 18,
+          "steady": 5,
+          "routing": 5,
+          "routs": 22,
+          "rallies": 3,
+          "dmg": {
+            "melee": 822,
+            "ranged": 674,
+            "charge": 101,
+            "trample": 39,
+            "splash": 0
+          },
+          "charges": 8,
+          "braced": 0,
+          "flankHits": 12,
+          "rearHits": 5
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 96,
+      "contactDenied": 14,
+      "simMs": 223.1,
+      "msPerStep": 0.365
+    },
+    {
+      "name": "S3 large 68 v 68",
+      "seconds": 64.2,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 68,
+          "alive": 29,
+          "dead": 39,
+          "steady": 13,
+          "routing": 16,
+          "routs": 51,
+          "rallies": 2,
+          "dmg": {
+            "melee": 1859,
+            "ranged": 1256,
+            "charge": 232,
+            "trample": 68,
+            "splash": 0
+          },
+          "charges": 13,
+          "braced": 1,
+          "flankHits": 38,
+          "rearHits": 27
+        },
+        "2": {
+          "start": 68,
+          "alive": 35,
+          "dead": 33,
+          "steady": 16,
+          "routing": 19,
+          "routs": 50,
+          "rallies": 4,
+          "dmg": {
+            "melee": 1795,
+            "ranged": 1296,
+            "charge": 329,
+            "trample": 66,
+            "splash": 0
+          },
+          "charges": 18,
+          "braced": 0,
+          "flankHits": 30,
+          "rearHits": 19
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 206,
+      "contactDenied": 383,
+      "simMs": 266.7,
+      "msPerStep": 0.415
+    },
+    {
+      "name": "H1 second regiment in the rear",
+      "seconds": 14.2,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 6,
+          "alive": 6,
+          "dead": 0,
+          "steady": 0,
+          "routing": 6,
+          "routs": 6,
+          "rallies": 0,
+          "dmg": {
+            "melee": 150,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 0,
+          "rearHits": 0
+        },
+        "2": {
+          "start": 12,
+          "alive": 12,
+          "dead": 0,
+          "steady": 12,
+          "routing": 0,
+          "routs": 0,
+          "rallies": 0,
+          "dmg": {
+            "melee": 294,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 2,
+          "rearHits": 12
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 0,
+      "simMs": 12.6,
+      "msPerStep": 0.089
+    },
+    {
+      "name": "H2 second regiment in the front",
+      "seconds": 23.2,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 6,
+          "alive": 6,
+          "dead": 0,
+          "steady": 0,
+          "routing": 6,
+          "routs": 6,
+          "rallies": 0,
+          "dmg": {
+            "melee": 258,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 0,
+          "rearHits": 0
+        },
+        "2": {
+          "start": 12,
+          "alive": 12,
+          "dead": 0,
+          "steady": 12,
+          "routing": 0,
+          "routs": 0,
+          "rallies": 0,
+          "dmg": {
+            "melee": 308,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 3,
+          "rearHits": 0
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 722,
+      "simMs": 17.2,
+      "msPerStep": 0.074
+    },
+    {
+      "name": "D3 shield wall in a pass vs 3x",
+      "seconds": 40.2,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 18,
+          "alive": 9,
+          "dead": 9,
+          "steady": 0,
+          "routing": 9,
+          "routs": 18,
+          "rallies": 0,
+          "dmg": {
+            "melee": 427,
+            "ranged": 586,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 19,
+          "rearHits": 5
+        },
+        "2": {
+          "start": 54,
+          "alive": 47,
+          "dead": 7,
+          "steady": 16,
+          "routing": 31,
+          "routs": 37,
+          "rallies": 0,
+          "dmg": {
+            "melee": 909,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 50,
+          "rearHits": 9
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 144,
+        "elevDown": 94
+      },
+      "blocked": 66,
+      "contactDenied": 2115,
+      "simMs": 302.6,
+      "msPerStep": 0.753
+    },
+    {
+      "name": "D4 shield wall in a pass vs 4x",
+      "seconds": 37.7,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 18,
+          "alive": 8,
+          "dead": 10,
+          "steady": 0,
+          "routing": 8,
+          "routs": 18,
+          "rallies": 0,
+          "dmg": {
+            "melee": 321,
+            "ranged": 529,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 6,
+          "rearHits": 1
+        },
+        "2": {
+          "start": 72,
+          "alive": 67,
+          "dead": 5,
+          "steady": 53,
+          "routing": 14,
+          "routs": 18,
+          "rallies": 0,
+          "dmg": {
+            "melee": 1036,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 60,
+          "rearHits": 5
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 150,
+        "elevDown": 107
+      },
+      "blocked": 64,
+      "contactDenied": 2804,
+      "simMs": 351,
+      "msPerStep": 0.931
+    },
+    {
+      "name": "D3 spears in a pass vs 3x",
+      "seconds": 22.5,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 18,
+          "alive": 5,
+          "dead": 13,
+          "steady": 0,
+          "routing": 5,
+          "routs": 15,
+          "rallies": 0,
+          "dmg": {
+            "melee": 72,
+            "ranged": 223,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 5,
+          "rearHits": 2
+        },
+        "2": {
+          "start": 54,
+          "alive": 54,
+          "dead": 0,
+          "steady": 53,
+          "routing": 1,
+          "routs": 1,
+          "rallies": 0,
+          "dmg": {
+            "melee": 959,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 24,
+          "rearHits": 8
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 59,
+        "elevDown": 55
+      },
+      "blocked": 41,
+      "contactDenied": 607,
+      "simMs": 116.9,
+      "msPerStep": 0.52
+    },
+    {
+      "name": "D3 shield wall in the open vs 3x",
+      "seconds": 26.6,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 18,
+          "alive": 8,
+          "dead": 10,
+          "steady": 0,
+          "routing": 8,
+          "routs": 18,
+          "rallies": 0,
+          "dmg": {
+            "melee": 272,
+            "ranged": 343,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 7,
+          "rearHits": 0
+        },
+        "2": {
+          "start": 54,
+          "alive": 52,
+          "dead": 2,
+          "steady": 51,
+          "routing": 1,
+          "routs": 1,
+          "rallies": 0,
+          "dmg": {
+            "melee": 951,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 61,
+          "rearHits": 5
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 28,
+      "contactDenied": 1629,
+      "simMs": 121.5,
+      "msPerStep": 0.457
+    },
+    {
+      "name": "R1 tired regiment relieved",
+      "seconds": 130.4,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 12,
+          "alive": 0,
+          "dead": 12,
+          "steady": 0,
+          "routing": 0,
+          "routs": 8,
+          "rallies": 2,
+          "dmg": {
+            "melee": 359,
+            "ranged": 114,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 2,
+          "rearHits": 1
+        },
+        "2": {
+          "start": 12,
+          "alive": 11,
+          "dead": 1,
+          "steady": 11,
+          "routing": 0,
+          "routs": 6,
+          "rallies": 6,
+          "dmg": {
+            "melee": 591,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 8,
+          "rearHits": 8
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 183,
+      "simMs": 115.4,
+      "msPerStep": 0.088,
+      "veterans": 6
+    },
+    {
+      "name": "R2 tired regiment stays",
+      "seconds": 49.8,
+      "winner": 2,
+      "sides": {
+        "1": {
+          "start": 12,
+          "alive": 6,
+          "dead": 6,
+          "steady": 0,
+          "routing": 6,
+          "routs": 12,
+          "rallies": 0,
+          "dmg": {
+            "melee": 560,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 15,
+          "rearHits": 0
+        },
+        "2": {
+          "start": 12,
+          "alive": 8,
+          "dead": 4,
+          "steady": 6,
+          "routing": 2,
+          "routs": 8,
+          "rallies": 2,
+          "dmg": {
+            "melee": 716,
+            "ranged": 0,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 9,
+          "rearHits": 11
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 690,
+      "simMs": 40.1,
+      "msPerStep": 0.081,
+      "veterans": 1
+    },
+    {
+      "name": "R3 relieved, then back in rested",
+      "seconds": 96.9,
+      "winner": 1,
+      "sides": {
+        "1": {
+          "start": 12,
+          "alive": 6,
+          "dead": 6,
+          "steady": 6,
+          "routing": 0,
+          "routs": 8,
+          "rallies": 2,
+          "dmg": {
+            "melee": 636,
+            "ranged": 63,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 10,
+          "rearHits": 23
+        },
+        "2": {
+          "start": 12,
+          "alive": 6,
+          "dead": 6,
+          "steady": 0,
+          "routing": 6,
+          "routs": 19,
+          "rallies": 7,
+          "dmg": {
+            "melee": 603,
+            "ranged": 60,
+            "charge": 0,
+            "trample": 0,
+            "splash": 0
+          },
+          "charges": 0,
+          "braced": 0,
+          "flankHits": 8,
+          "rearHits": 8
+        }
+      },
+      "terrain": {
+        "forestCover": 0,
+        "elevUp": 0,
+        "elevDown": 0
+      },
+      "blocked": 0,
+      "contactDenied": 355,
+      "simMs": 73.9,
+      "msPerStep": 0.076,
+      "veterans": 6
+    }
+  ],
+  "withdrawals": [
+    {
+      "mode": "stay",
+      "alive": 6,
+      "steady": 0,
+      "routs": 6,
+      "morale": 12,
+      "stamina": 20,
+      "turnedHits": 8
+    },
+    {
+      "mode": "walk",
+      "alive": 6,
+      "steady": 6,
+      "routs": 0,
+      "morale": 46,
+      "stamina": 53,
+      "turnedHits": 0
+    },
+    {
+      "mode": "run",
+      "alive": 6,
+      "steady": 6,
+      "routs": 0,
+      "morale": 43,
+      "stamina": 69,
+      "turnedHits": 7
+    }
+  ]
+}

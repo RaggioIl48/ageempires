@@ -91,3 +91,22 @@ describe('Phase 4 messages', () => {
     expect(m?.t === 'chat' && m.text.length).toBe(140);
   });
 });
+
+describe('legacy tactical-pause setting (Battle Engine 2.0)', () => {
+  const create = (extra: Record<string, unknown>) =>
+    parseClientMessage(JSON.stringify({ t: 'createRoom', settings: { maxPlayers: 2, mapSize: 'small', durationMin: 0, ...extra } }));
+
+  it('an old config that still sends battlePause creates the room and the field is ignored', () => {
+    for (const battlePause of [0, 15, 60, 999, -3, 'x', 2.5, null]) {
+      const m = create({ battlePause });
+      expect(m, `battlePause=${String(battlePause)}`).not.toBeNull();
+      if (m?.t !== 'createRoom') throw new Error('expected createRoom');
+      expect('battlePause' in m.settings).toBe(false);
+    }
+  });
+
+  it('a config without the field still works', () => {
+    const m = create({});
+    expect(m?.t).toBe('createRoom');
+  });
+});

@@ -277,7 +277,7 @@ function onMessage(msg: ServerMessage): void {
       return;
     case 'paused':
       paused = msg.paused;
-      showPause(msg.paused, msg.secs, msg.battle === 1);
+      showPause(msg.paused);
       if (game.hud.spectator) game.hud.spectator.paused = paused;
       game.hud.update();
       return;
@@ -337,26 +337,12 @@ function showQuizResult(ok: boolean, answer: string, fact?: string, wait?: numbe
   };
 }
 
-let pauseTimer = 0;
-/** Pausa táctica: se pueden dar órdenes; arrancan todas juntas al reanudar. */
-function showPause(on: boolean, secs?: number, battle = false): void {
+/** Teacher pause (the only pause left: battles run in real time). Orders given now start on resume. */
+function showPause(on: boolean): void {
   const box = el('paused');
-  window.clearInterval(pauseTimer);
   box.classList.toggle('hidden', !on);
   if (!on) return;
-  const title = battle ? '⚔ Battle! Tactical pause' : '⏸ Tactical pause';
-  const tip = 'Give your orders now: they start when the game resumes';
-  if (!secs) {
-    box.innerHTML = `${title}<small>${tip} (the teacher resumes it)</small>`;
-    return;
-  }
-  const end = Date.now() + secs * 1000;
-  const draw = () => {
-    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-    box.innerHTML = `${title} · ${left} s<small>${tip}</small>`;
-  };
-  draw();
-  pauseTimer = window.setInterval(draw, 250);
+  box.innerHTML = '⏸ The teacher paused the game<small>Give your orders now: they start when the teacher resumes it</small>';
 }
 
 /** Resultados al terminar la partida. */

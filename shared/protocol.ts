@@ -86,6 +86,12 @@ export interface UnitView {
   sw?: 1;
   /** 1 = destrozado (huyó varias veces: solo se reagrupa en su ciudad). */
   sh?: 1;
+  /** Battle Engine 2.0 — cohesion 0–100 in steps of 10 (absent = 100: in perfect order). */
+  co?: number;
+  /** Battle Engine 2.0 — tactical flags (TACTICAL_FLAGS in shared/tactics.ts: braced, disrupted, exhausted). */
+  tf?: number;
+  /** Battle Engine 2.0 — formation the regiment keeps (absent = 'line'). */
+  fm?: Formation;
   /** Solo en el cliente: velocidad real (casillas/s), para animar el paso. */
   sp?: number;
   /** Solo en el cliente: destello al recibir un golpe (1 = recién golpeado … 0). */
@@ -200,8 +206,11 @@ export interface RoomSettings {
   testMode?: boolean;
   /** Niebla de guerra: cada uno ve solo lo que ven sus tropas y las de sus aliados. */
   fog: boolean;
-  /** Pausa táctica automática al empezar cada batalla (segundos; 0 = no). */
-  battlePause: number;
+  /**
+   * @deprecated Battle Engine 2.0 removed the automatic tactical pause: battles run in real time.
+   * Old configs may still send it; the server accepts and ignores it (never stored, never applied).
+   */
+  battlePause?: number;
   /**
    * Última era de la partida: 2 = la Edad Media (por defecto, donde está la jugabilidad de Total War);
    * 4 = también la Industrial y la Moderna.
@@ -535,7 +544,7 @@ export type ServerMessage =
     }
   | { t: 'players'; players: PlayerView[] }
   | DeltaMessage
-  | { t: 'paused'; paused: boolean; /** Pausa táctica automática: segundos que dura. */ secs?: number; /** 1 si la causó una batalla que empieza. */ battle?: 1 }
+  | { t: 'paused'; paused: boolean; /** @deprecated never sent since the automatic battle pause was removed. */ secs?: number; /** @deprecated never sent (see secs). */ battle?: 1 }
   /** Respuesta a un ping: `ms` = cuánto tarda el servidor en cada paso de esta partida (promedio). */
   | { t: 'pong'; n: number; ms: number; mx?: number }
   /** Pregunta para avanzar de era (las opciones ya vienen mezcladas). */
@@ -613,7 +622,7 @@ function parseSettings(v: unknown): RoomSettings | null {
   if (s.allowLateJoin !== undefined && typeof s.allowLateJoin !== 'boolean') return null;
   if (s.fog !== undefined && typeof s.fog !== 'boolean') return null;
   if (s.testMode !== undefined && typeof s.testMode !== 'boolean') return null;
-  if (s.battlePause !== undefined && (!Number.isInteger(s.battlePause) || (s.battlePause as number) < 0 || (s.battlePause as number) > 60)) return null;
+  // `battlePause` (legacy tactical pause) is deliberately not validated: any old value is ignored.
   if (s.maxEra !== undefined && s.maxEra !== 2 && s.maxEra !== 4) return null;
   if (s.quiz !== undefined && s.quiz !== 'off' && s.quiz !== 'history' && s.quiz !== 'custom') return null;
   let questions: QuizQuestion[] | undefined;
@@ -636,7 +645,6 @@ function parseSettings(v: unknown): RoomSettings | null {
     diplomacy: (s.diplomacy as RoomSettings['diplomacy'] | undefined) ?? 'free',
     chat: (s.chat as boolean | undefined) ?? true,
     fog: (s.fog as boolean | undefined) ?? true,
-    battlePause: (s.battlePause as number | undefined) ?? 15,
     maxEra: (s.maxEra as 2 | 4 | undefined) ?? 2,
     quiz: (s.quiz as QuizMode | undefined) ?? 'history',
     ...(s.testMode === true ? { testMode: true } : {}),
