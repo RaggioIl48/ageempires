@@ -8,7 +8,7 @@ import { formationLayout, rankOf } from '../../../shared/formation.ts';
 import { clearLine, pathToPoint } from './pathfinding.ts';
 import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
-import { LINE, COHESION } from '../../../shared/tactics.ts';
+import { LINE, WITHDRAWAL, COHESION } from '../../../shared/tactics.ts';
 import { formationOf, inDanger, shake } from './tactics.ts';
 import { turnToward, turnsSlowly } from './facing.ts';
 import { contactSlots } from './contact.ts';
@@ -33,7 +33,7 @@ export function moveUnits(world: World, dt: number): void {
     const horse = UNIT_DEFS[u.type].category === 'cavalry' && !stats.flies;
     world.setWalker(u);
     // En formación, todos marchan al paso del más lento.
-    const speed = u.routing > 0 ? stats.speed * 1.2 : u.state === 'moving' && u.speedCap > 0 ? Math.min(stats.speed, u.speedCap) : stats.speed;
+    const speed = u.routing > 0 ? stats.speed * 1.2 : u.withdrawing && !u.walking ? stats.speed * WITHDRAWAL.runSpeed : u.state === 'moving' && u.speedCap > 0 ? Math.min(stats.speed, u.speedCap) : stats.speed;
     const slope = stats.flies ? 1 : uphill(world, u);
     const wallMode = world.onWall(u);
     const wallSpeed = wallMode === 1 || wallMode === 3 ? WALL_SPEED_DEFENDER : wallMode === 2 ? WALL_SPEED_CLIMBER : 1;
@@ -111,7 +111,11 @@ export function moveUnits(world: World, dt: number): void {
       else if (step < Math.min(d, budget + step) - 1e-6) break; // rodeó o se frenó: sigue el próximo paso
     }
     if (heading !== null) [u.fx, u.fy] = [Math.cos(heading), Math.sin(heading)];
-    else if (walkX || walkY) turnToward(u, walkX, walkY, dt, slots.count(u.id) > 0);
+    else if (walkX || walkY) {
+      // Walking back in order, it keeps its front to the enemy.
+      const back = u.withdrawing && u.walking ? -1 : 1;
+      turnToward(u, walkX * back, walkY * back, dt, slots.count(u.id) > 0);
+    }
     // Sube a una muralla enemiga desde el suelo: con escalas tarda; por una torre acoplada, no.
     if (!wasOnWall && world.onWall(u) >= 2) {
       const i = Math.floor(u.y) * world.size + Math.floor(u.x);

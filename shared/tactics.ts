@@ -37,13 +37,22 @@ export const LINE = { blockRadius: 0.65, minCohesion: 60 } as const;
  * must stay as dangerous as before), and buildings, workers and engines are struck at
  * the normal pace, so raids and sieges are not slowed.
  */
-export const TEMPO = { soldierInterval: 1.8 } as const;
+export const TEMPO = { soldierInterval: 2 } as const;
 
 /**
  * A shield wall standing on its post holds its nerve: morale losses are divided by this. It does not
  * help against blows to its flanks or back.
  */
 export const SHIELD_WALL_RESOLVE = 1.5;
+
+/**
+ * An ordered withdrawal (a move order that leads away from the nearest enemy): the soldiers are under
+ * control, so their morale losses are divided by `resolve` and they do not brood over their losses,
+ * and this lasts after arriving until an enemy reaches them or they get a new order. Walking, they
+ * keep their front to the enemy; running, they turn their backs but move at `runSpeed` times their
+ * speed (as fast as men in rout), enough to break away.
+ */
+export const WITHDRAWAL = { resolve: 1.5, runSpeed: 1.2 } as const;
 
 /** What each formation trades (multipliers on the soldier that is in it). */
 export interface FormationEffect {

@@ -73,7 +73,7 @@ export function hitMorale(world: World, victim: Unit, dmg: number, side: 0 | 1 |
   const maxHp = world.statsOf(victim).hp;
   let loss = (dmg / maxHp) * MORALE_PER_HP + (side === 1 ? MORALE_FLANK : side === 2 ? MORALE_REAR : 0);
   if (melee) loss *= fearOf(world, attackerOwner);
-  loss /= resolveOf(world, victim.owner) * (side === 0 ? steadiness(victim) : 1);
+  loss /= resolveOf(world, victim.owner) * steadiness(victim, side === 0);
   loss *= buffMoraleLoss(victim);
   loss /= 1 + RANK_RESOLVE * rankOf(victim.kills); // los veteranos aguantan más
   loss *= fatigueOf(victim.stamina).morale; // los cansados, menos

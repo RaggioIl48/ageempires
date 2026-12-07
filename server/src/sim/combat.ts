@@ -511,17 +511,19 @@ function marching(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World
   }
   if ((world.tick + u.id) % SCAN_EVERY !== 0) return;
   const r = nearRadius(stats);
+  const to = u.path[u.path.length - 1];
   let foe: Unit | null = null, best = r * r;
   for (const o of grid.near(u.x, u.y, r)) {
     if (!isEnemy(world, u.owner, o.owner) || o.type === 'worker' || isRouting(o)) continue;
     if (!hitsAir && world.statsOf(o).flies) continue;
+    // An enemy it is being ordered away from: it does not turn back to fight it (Battle Engine 2.0).
+    if (to && (to.x - u.x) * (o.x - u.x) + (to.y - u.y) * (o.y - u.y) < 0) continue;
     const d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
     if (d < best) [best, foe] = [d, o];
   }
   if (!foe) return;
-  const dest = u.path[u.path.length - 1];
   assignAttack(u, foe.id, true);
-  u.resume = dest ? { x: dest.x, y: dest.y } : null;
+  u.resume = to ? { x: to.x, y: to.y } : null;
   crowd.set(foe.id, (crowd.get(foe.id) ?? 0) + 1);
 }
 

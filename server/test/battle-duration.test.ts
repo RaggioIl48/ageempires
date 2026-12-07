@@ -7,7 +7,8 @@ import { largeSize, mediumSize, skirmishSize } from './lab/strategy.ts';
 describe('battle durations', () => {
   it('a skirmish (one regiment each) lasts 15 to 30 seconds', () => {
     const r = skirmishSize();
-    expect(r.winner).not.toBe(0);
+    // It ends by itself: a side breaks (in a mirror match both regiments may break together).
+    expect(Math.min(r.sides[1].steady, r.sides[2].steady)).toBe(0);
     expect(r.seconds).toBeGreaterThanOrEqual(15);
     expect(r.seconds).toBeLessThanOrEqual(30);
   });

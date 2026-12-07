@@ -171,6 +171,8 @@ export interface Unit {
   formation: Formation;
   /** Spear brace progress (0–1; 1 = braced against cavalry). */
   brace: number;
+  /** Under an ordered withdrawal: moving away from the enemy on a move order (Battle Engine 2.0). */
+  withdrawing: boolean;
   /** Cohesion (0–100): how well it keeps its place in the formation. */
   cohesion: number;
 }
@@ -637,6 +639,7 @@ export class World {
       down: 0,
       ammo: ammoFor(type),
       wall: false,
+      withdrawing: false,
       routs: 0,
       hitFrom: -1,
       hitHeavy: false,

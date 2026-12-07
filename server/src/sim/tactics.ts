@@ -14,7 +14,7 @@
 
 import { TICK_RATE, UNIT_DEFS } from '../../../shared/data.ts';
 import { trainCount } from '../../../shared/stats.ts';
-import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SHIELD_WALL_RESOLVE, SITUATION, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
+import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SHIELD_WALL_RESOLVE, SITUATION, WITHDRAWAL, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
 import { UnitGrid } from './combat.ts';
 import { isEnemy } from './diplomacy.ts';
 import { fatigueOf, tires } from './fatigue.ts';
@@ -39,8 +39,9 @@ export const isBraced = (u: Unit): boolean => u.brace >= 1;
 /** Disrupted: cohesion below COHESION.disrupted. */
 export const isDisrupted = (u: Unit): boolean => u.cohesion < COHESION.disrupted;
 
-/** Morale resolve of a shield wall on its post (see SHIELD_WALL_RESOLVE); 1 for everyone else. */
-export const steadiness = (u: Unit): number => (u.wall && (u.hold || u.guard) ? SHIELD_WALL_RESOLVE : 1);
+/** Morale resolve: a shield wall on its post (against what comes from the front) or an ordered withdrawal. */
+export const steadiness = (u: Unit, front = true): number =>
+  u.withdrawing ? WITHDRAWAL.resolve : front && u.wall && (u.hold || u.guard) ? SHIELD_WALL_RESOLVE : 1;
 
 /** Is a blow or shot from (x, y) inside the front the soldier's shield wall covers? */
 export function wallCovers(u: Unit, x: number, y: number): boolean {
@@ -126,6 +127,7 @@ function lostShare(world: World, u: Unit, strength: Map<number, number>): number
  */
 function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, alive: Map<number, number>, secs: number): void {
   let enemies = 0, allies = 0, routing = 0, flags = 0; // enemies = those who can actually fight
+  let threat: Unit | null = null, threatD2 = Infinity;
   const since = world.tick - SITUATION.fightingMemory * TICK_RATE;
   for (const o of grid.near(u.x, u.y, SITUATION.radius)) {
     if (o === u || !ordered(o)) continue;
@@ -133,6 +135,7 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
     if (isEnemy(world, u.owner, o.owner)) {
       if (o.routing > 0) continue; // a fleeing enemy is no threat
       flags |= DANGER;
+      if (d2 < threatD2) [threat, threatD2] = [o, d2];
       const adjacent = d2 <= CONTACT_RADIUS * CONTACT_RADIUS;
       if (adjacent) flags |= CONTACT;
       if (adjacent || o.lastStrike >= since) enemies++;
@@ -143,6 +146,8 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
   }
   if (inForest(world, u.x, u.y)) flags |= FOREST;
   seen.set(u.id, world.tick * LOOK_TICK + flags);
+  const rested = u.withdrawing && u.path.length === 0 && u.task === null && !(flags & CONTACT);
+  u.withdrawing = (threat !== null && leadsAway(u, threat)) || rested;
   if (!hasMorale(u) || u.routing > 0) return;
   let loss = 0;
   // Local numbers: only when clearly outnumbered, and capped (a good position must stay holdable).
@@ -152,13 +157,21 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
   loss += Math.min(SITUATION.routingCap, SITUATION.routingAlly * routing);
   const share = lostShare(world, u, alive);
   const ceiling = 100 - SITUATION.casualtyCeiling * share;
-  if (share > 0 && (flags & DANGER || u.morale > ceiling)) {
+  // Pulling out under orders, it does not brood over its losses.
+  if (share > 0 && !u.withdrawing && (flags & DANGER || u.morale > ceiling)) {
     const drain = (SITUATION.casualties * share * secs) / steadiness(u);
     // Out of danger it only sinks back to the ceiling its losses allow.
     u.morale = flags & DANGER ? u.morale - drain : Math.max(ceiling, u.morale - drain);
   }
   u.morale -= (loss * secs) / steadiness(u);
   if (u.morale <= 0) startRout(world, u);
+}
+
+/** Is it under a plain move order that takes it away from that enemy? */
+function leadsAway(u: Unit, enemy: Unit): boolean {
+  const to = u.path[u.path.length - 1];
+  if (u.state !== 'moving' || u.task !== null || u.amove !== null || !to) return false;
+  return (to.x - u.x) * (enemy.x - u.x) + (to.y - u.y) * (enemy.y - u.y) < 0;
 }
 
 /** Cohesion for one step, from the soldier's last look at its surroundings. */
@@ -200,6 +213,7 @@ export function updateTactics(world: World, dt: number): void {
       }
       updateCohesion(u, last % LOOK_TICK, dt);
     }
+    if (u.withdrawing && (u.task !== null || u.routing > 0)) u.withdrawing = false;
     if (canBrace(u)) u.brace = Math.min(1, u.brace + dt / BRACE.seconds);
     else u.brace = 0;
   }

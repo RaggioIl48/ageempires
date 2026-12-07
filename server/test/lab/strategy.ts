@@ -152,6 +152,8 @@ export function favourableDefence(ratio: 3 | 4, line: 'wall' | 'spears' = 'wall'
 /**
  * Relief: 6 tired Blue swordsmen are fighting 6 fresh Red ones, with 6 fresh Blue behind.
  * `relieve` walks the tired regiment out when the reserve goes in; otherwise it stays in the fight.
+ * `veterans`: how many of the tired regiment are alive 40 s into the battle (the relief itself);
+ * what happens later depends on the whole fight.
  */
 export function relief(relieve: boolean): LabResult & { veterans: number } {
   const a = arena();
@@ -161,7 +163,10 @@ export function relief(relieve: boolean): LabResult & { veterans: number } {
   holdPost(fresh);
   charge(a, tired, nearest(tired, red));
   charge(a, red, nearest(red, tired));
+  const living = () => tired.filter((u) => a.world.units.has(u.id) && u.hp > 0).length;
+  let veterans = -1;
   const r = fight(a, relieve ? 'R1 tired regiment relieved' : 'R2 tired regiment stays', { 1: [...tired, ...fresh], 2: [...red, ...redMore] }, 200, (tick) => {
+    if (tick === 400) veterans = living();
     if (tick === 20) {
       if (relieve && standing(a, tired).length) move(a, standing(a, tired), 32, 43, true);
       charge(a, fresh, nearest(fresh, red));
@@ -170,12 +175,14 @@ export function relief(relieve: boolean): LabResult & { veterans: number } {
       if (standing(a, redMore).length && standing(a, [...tired, ...fresh]).length) charge(a, redMore, nearest(redMore, [...tired, ...fresh]));
     }
   });
-  return { ...r, veterans: tired.filter((u) => a.world.units.has(u.id) && u.hp > 0).length };
+  return { ...r, veterans: veterans < 0 ? living() : veterans };
 }
 
 export interface WithdrawResult {
   mode: 'stay' | 'walk' | 'run';
   alive: number;
+  /** Alive and under control (not routing) 25 s after the order. */
+  steady: number;
   routs: number;
   /** Average morale and stamina of the survivors 25 s after the order. */
   morale: number;
@@ -184,11 +191,16 @@ export interface WithdrawResult {
   turnedHits: number;
 }
 
-/** A shaken, tired regiment in contact with a stronger one: stay, walk back or run back. */
+/**
+ * A shaken, tired regiment in contact with a fresh one, with a friendly regiment holding 11 tiles
+ * behind it: stay, walk back or run back to it. Same troops in all three; only the order changes.
+ * The figures are those of the shaken regiment.
+ */
 export function withdraw(mode: 'stay' | 'walk' | 'run'): WithdrawResult {
   const a = arena();
   const blue = reg(a, 1, 'swordsman', 32, 33, N), red = reg(a, 2, 'swordsman', 32, 31.4, S);
   for (const u of blue) [u.stamina, u.morale] = [40, 55];
+  holdPost(reg(a, 1, 'swordsman', 32, 44, N));
   charge(a, blue, nearest(blue, red));
   charge(a, red, nearest(red, blue));
   for (let t = 0; t < 270; t++) {
@@ -199,7 +211,8 @@ export function withdraw(mode: 'stay' | 'walk' | 'run'): WithdrawResult {
   return {
     mode,
     alive: alive.length,
-    routs: a.world.lab!.get('rout.1') ?? 0,
+    steady: alive.filter((u) => u.routing === 0).length,
+    routs: blue.reduce((s, u) => s + u.routs, 0),
     morale: Math.round(avg(alive, (u) => u.morale)),
     stamina: Math.round(avg(alive, (u) => u.stamina)),
     turnedHits: (a.world.lab!.get('hit.2.flank') ?? 0) + (a.world.lab!.get('hit.2.rear') ?? 0),
