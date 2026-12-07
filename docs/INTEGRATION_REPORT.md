@@ -78,7 +78,7 @@ Ran `node tools/bench-client.mjs --quality=medium --json` and `node tools/bench-
 
 The UX column is a new run from `feature/performance-ux` at `eea6a36` with the same presets and fixture. The UX report’s historical post-polish run recorded 50 FPS at 600 units and 42 FPS at 1,000 units. The 22 FPS in the new UX 600-unit pass and 60 FPS in the RC pass illustrate the variation in headless Chrome across independent launches.
 
-Three additional alternating CPU runs from UX and RC reproduced a modest difference at 600 units. The median of run averages was 2.57 ms for UX and 3.13 ms for RC. At 1,000 units the same figures were 5.23 and 4.29 ms, with the faster revision varying across runs. The 600-unit result is a remaining performance cost in the synthetic CPU benchmark. The Chrome measurements and the stable comparison provide the rasterization and release-baseline context.
+Three additional alternating CPU runs from UX and RC reproduced a modest difference at 600 units. The median of run averages was 2.57 ms for UX and 3.13 ms for RC. At 1,000 units the same figures were 4.91 and 4.29 ms, with the faster revision varying across runs. The 600-unit result is a remaining performance cost in the synthetic CPU benchmark. The Chrome measurements and the stable comparison provide the rasterization and release-baseline context.
 
 The candidate recorded zero `getTransform()` calls per measured frame in every Node scenario. The stable case recorded 583.3 calls per frame at 600 units and 981.3 at 1,000 units. The 600-unit zoom-in pan averaged 9.42 ms on stable and 12.45 ms on the candidate in Chrome, with both at 60 FPS. These are single passes on this host. They establish the observed cost, and hardware and scheduling variance still apply.
 
