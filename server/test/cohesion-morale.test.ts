@@ -6,12 +6,13 @@ import { strike } from '../src/sim/combat.ts';
 import { startRout } from '../src/sim/morale.ts';
 import { updateTactics } from '../src/sim/tactics.ts';
 import type { Unit, World } from '../src/sim/world.ts';
-import { arena, forest, regiment } from './lab/battle-lab.ts';
+import { arena, forest, mountains, regiment } from './lab/battle-lab.ts';
 
-/** Advances only the tactical layer (no combat, no regular morale regeneration). */
-function tactics(w: World, seconds: number): void {
+/** Advances only the tactical layer (no combat, no regular morale regeneration). `fighting` struck just now. */
+function tactics(w: World, seconds: number, fighting: Unit[] = []): void {
   for (let i = 0; i < seconds * 10; i++) {
     w.tick++;
+    for (const u of fighting) u.lastStrike = w.tick;
     updateTactics(w, 0.1);
   }
 }
@@ -111,7 +112,7 @@ describe('morale from the local situation', () => {
     const enemies = [];
     for (let i = 0; i < foes; i++) enemies.push(w.addUnit('swordsman', 2, 30 + (i % 5) * 0.9, 29.5 - Math.floor(i / 5) * 0.8));
     still([me, ...friends, ...enemies]);
-    return { w, me };
+    return { w, me, enemies };
   }
 
   it('even numbers nearby cost no morale', () => {
@@ -122,16 +123,28 @@ describe('morale from the local situation', () => {
 
   it('being outnumbered locally costs morale, but never more than the cap per second', () => {
     const three = situation(2, 9); // 9 against 3
-    tactics(three.w, 2);
+    tactics(three.w, 2, three.enemies);
     const ten = situation(2, 30); // 30 against 3: far worse, but the drain is capped
-    tactics(ten.w, 2);
+    tactics(ten.w, 2, ten.enemies);
     expect(three.me.morale).toBeLessThan(100);
     expect(100 - ten.me.morale).toBeLessThanOrEqual(2 * SITUATION.outnumberedCap + 0.01);
   });
 
+  it('enemies who cannot fight yet (queuing behind their own line, or behind a mountain) are no pressure', () => {
+    const queue = situation(2, 30); // 30 enemies near, none of them fighting
+    for (const e of queue.enemies) [e.x, e.y] = [e.x, e.y - 0.6]; // none adjacent
+    tactics(queue.w, 3);
+    expect(queue.me.morale).toBe(100);
+    const walled = situation(0, 0);
+    mountains(walled.w, 28, 30, 37, 31);
+    for (let i = 0; i < 6; i++) still([walled.w.addUnit('swordsman', 2, 30.5 + i, 29.3)]);
+    tactics(walled.w, 3);
+    expect(walled.me.morale).toBe(100);
+  });
+
   it('a soldier with no friend nearby and enemies close feels isolated', () => {
     const alone = situation(0, 1);
-    tactics(alone.w, 2);
+    tactics(alone.w, 2, alone.enemies);
     // Morale is charged at each look (every half second), so up to one look interval may not be charged yet.
     const lost = 100 - alone.me.morale;
     expect(lost).toBeLessThanOrEqual(2 * SITUATION.isolated + 0.01);

@@ -5,14 +5,14 @@
 // formation take from arrows?") and keeps each soldier's tactical state up to date:
 //
 // - Situation (every SITUATION_EVERY steps, staggered by unit id, through the UnitGrid): who is
-//   around the soldier within SITUATION.radius — enemies, allies, routing allies — and whether it
+//   around the soldier within SITUATION.radius — enemies that can fight, allies, routing allies — and whether it
 //   is in melee contact, in danger or in a forest. Morale drains from local numbers (capped),
 //   isolation, routing allies (capped) and its regiment's casualties (dead and wounded) apply here.
 // - Cohesion (every step, from the stored situation): lost running near the enemy or moving
 //   through woods, regained out of contact up to what the formation (and the terrain) can keep.
 // - Brace (every step): spearmen set their spears after standing still for BRACE.seconds.
 
-import { UNIT_DEFS } from '../../../shared/data.ts';
+import { TICK_RATE, UNIT_DEFS } from '../../../shared/data.ts';
 import { trainCount } from '../../../shared/stats.ts';
 import { BRACE, COHESION, FORMATION_EFFECTS, SHIELD_WALL_FRONT, SITUATION, TACTICAL_FLAGS, TERRAIN, type FormationEffect } from '../../../shared/tactics.ts';
 import { UnitGrid } from './combat.ts';
@@ -122,15 +122,17 @@ function lostShare(world: World, u: Unit, strength: Map<number, number>): number
  * `secs` seconds since its last look.
  */
 function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, alive: Map<number, number>, secs: number): void {
-  let enemies = 0, allies = 0, routing = 0, flags = 0;
+  let enemies = 0, allies = 0, routing = 0, flags = 0; // enemies = those who can actually fight
+  const since = world.tick - SITUATION.fightingMemory * TICK_RATE;
   for (const o of grid.near(u.x, u.y, SITUATION.radius)) {
     if (o === u || !ordered(o)) continue;
     const d2 = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
     if (isEnemy(world, u.owner, o.owner)) {
       if (o.routing > 0) continue; // a fleeing enemy is no threat
-      enemies++;
       flags |= DANGER;
-      if (d2 <= CONTACT_RADIUS * CONTACT_RADIUS) flags |= CONTACT;
+      const adjacent = d2 <= CONTACT_RADIUS * CONTACT_RADIUS;
+      if (adjacent) flags |= CONTACT;
+      if (adjacent || o.lastStrike >= since) enemies++;
     } else if (o.owner === u.owner || world.relation(u.owner, o.owner) === 'ally') {
       if (o.routing > 0) routing++;
       else allies++;

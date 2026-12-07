@@ -85,7 +85,12 @@ export const COHESION = {
 export const SITUATION = {
   /** Radius (tiles) of the "local" fight: who is around this soldier. */
   radius: 4,
-  /** Morale per second lost for each extra enemy per ally nearby (local numbers)… */
+  /**
+   * Only enemies that can fight press on morale: those adjacent, or who struck or shot in the last
+   * `fightingMemory` seconds. Men queuing behind their own line or behind terrain do not count.
+   */
+  fightingMemory: 5,
+  /** Morale per second lost for each extra such enemy per ally nearby (local numbers)… */
   outnumbered: 1.5,
   /** …but never more than this per second (a strong position must stay holdable). */
   outnumberedCap: 3,
