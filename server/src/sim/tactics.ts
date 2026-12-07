@@ -157,11 +157,12 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
   loss += Math.min(SITUATION.routingCap, SITUATION.routingAlly * routing);
   const share = lostShare(world, u, alive);
   const ceiling = 100 - SITUATION.casualtyCeiling * share;
-  // Pulling out under orders, it does not brood over its losses.
-  if (share > 0 && !u.withdrawing && (flags & DANGER || u.morale > ceiling)) {
-    const drain = (SITUATION.casualties * share * secs) / steadiness(u);
-    // Out of danger it only sinks back to the ceiling its losses allow.
-    u.morale = flags & DANGER ? u.morale - drain : Math.max(ceiling, u.morale - drain);
+  // Pulling out under orders, it does not brood over its losses (but they still cap its recovery).
+  const brooding = (flags & DANGER) !== 0 && !u.withdrawing;
+  if (share > 0 && (brooding || u.morale > ceiling)) {
+    const drain = SITUATION.casualties * share * secs;
+    // Otherwise it only sinks back to the ceiling its losses allow.
+    u.morale = brooding ? u.morale - drain / steadiness(u) : Math.max(ceiling, u.morale - drain);
   }
   u.morale -= (loss * secs) / steadiness(u);
   if (u.morale <= 0) startRout(world, u);

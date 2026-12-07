@@ -167,6 +167,18 @@ describe('morale from the local situation', () => {
     expect(reg[0].morale).toBeLessThanOrEqual(100 - SITUATION.casualtyCeiling * 0.5 + 0.01);
   });
 
+  it('a regiment that has withdrawn is not rested back past what its losses allow', () => {
+    const a = arena();
+    const w = a.world;
+    const reg = regiment(w, 1, 'swordsman', 6, 32, 34, 0, -1);
+    for (const u of reg.slice(3)) w.units.delete(u.id); // 3 of 6 fell
+    reg[0].withdrawing = true; // pulled out, now standing safe
+    for (let i = 0; i < 300; i++) a.game.step(); // 30 s of rest, with normal morale recovery
+    expect(reg[0].withdrawing).toBe(true);
+    // The ceiling is applied at each look (half a second), so up to 2 points of recovery sit on top of it.
+    expect(reg[0].morale).toBeLessThanOrEqual(100 - SITUATION.casualtyCeiling * 0.5 + 2.01);
+  });
+
   it('one soldier running away does not make a whole army flee', () => {
     const a = arena();
     const w = a.world;
