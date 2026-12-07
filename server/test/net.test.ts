@@ -140,6 +140,45 @@ describe('server over the network', () => {
     expect(d.u!.some((u) => u[1] === first.you)).toBe(true); // sees their own units
   });
 
+  it('keeps one seat and unmodified assets when two sockets reconnect at once', async () => {
+    const s = await startServer();
+    const { teacher, code } = await teacherWithRoom(s.port, 4);
+    const original = await connect(s.port);
+    original.send({ t: 'join', code, name: 'Ana' });
+    const { token, memberId } = await original.next('joined');
+    const other = await connect(s.port);
+    other.send({ t: 'join', code, name: 'Bruno' });
+    await other.next('joined');
+    teacher.send({ t: 'start', code });
+    await Promise.all([original.next('welcome'), other.next('welcome')]);
+    const room = s.lobby.rooms.get(code)!;
+    const world = room.game!.world;
+    const player = world.players.get(memberId)!;
+    const resources = { ...player.resources };
+    const units = [...world.units.keys()];
+    const buildings = [...world.buildings.keys()];
+    const slots = room.view().slotsAvailable;
+
+    const attempts = await Promise.all([connect(s.port), connect(s.port)]);
+    for (const client of attempts) client.send({ t: 'join', code, name: 'Ana', token });
+    const joins = await Promise.all(attempts.map((client) => client.next('joined')));
+    expect(joins.map((reply) => reply.memberId)).toEqual([memberId, memberId]);
+    expect(joins.every((reply) => reply.token === token)).toBe(true);
+    await expect.poll(() => attempts.filter((client) => client.ws.readyState === WebSocket.CLOSED).length).toBe(1);
+    await expect.poll(() => original.ws.readyState).toBe(WebSocket.CLOSED);
+    const survivor = attempts.find((client) => client.ws.readyState === WebSocket.OPEN)!;
+    const replaced = attempts.find((client) => client !== survivor)!;
+    expect(replaced.inbox.some((msg) => msg.t === 'error' && msg.reason === 'sessionReplaced')).toBe(true);
+    expect((await survivor.next('welcome')).you).toBe(memberId);
+    expect(world.players.get(memberId)).toBe(player);
+    expect(player.connected).toBe(true);
+    expect(player.resources).toEqual(resources);
+    expect([...world.units.keys()]).toEqual(units);
+    expect([...world.buildings.keys()]).toEqual(buildings);
+    expect(room.view().members).toHaveLength(2);
+    expect(room.view().slotsAvailable).toBe(slots);
+  });
+
   it('admits two late clients over WebSocket, including the legacy join via forwarded proxy', async () => {
     const s = await startServer();
     const { teacher, code } = await teacherWithRoom(s.port);

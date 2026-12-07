@@ -27,6 +27,7 @@ export class Lobby {
   constructor(private readonly opts: LobbyOptions) {}
 
   handle(conn: Conn, msg: ClientMessage): void {
+    if (conn.role === 'superseded') return;
     switch (msg.t) {
       // ---------- Estudiantes ----------
       case 'roomLookup': {

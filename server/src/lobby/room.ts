@@ -108,7 +108,7 @@ export class Room {
   private syncs = new Map<Conn, ClientSync>();
   private nextMemberId = 1;
   private preferredStart?: Point;
-  private readonly sessions = new WeakMap<Conn, Member | null>();
+  private readonly sessions = new WeakMap<Conn, Member>();
   private ended: { reason: string; summary: PlayerSummary[]; winners: number[]; history?: HistorySample[]; chronicle?: ChronicleEntry[] } | null = null;
 
   constructor(
@@ -123,8 +123,8 @@ export class Room {
 
   /** Entrar (o volver) a la sala. Devuelve un mensaje de error o null. */
   join(conn: Conn, name: string, token?: string, faction?: FactionId): string | null {
+    if (conn.role === 'superseded') return SESSION_REPLACED;
     const previous = this.sessions.get(conn);
-    if (previous === null) return SESSION_REPLACED;
     const known = token === undefined ? undefined : this.members.find((m) => m.token === token);
     if (token !== undefined && !known) return INVALID_SESSION;
     const current = this.memberOf(conn);
@@ -134,9 +134,8 @@ export class Room {
       if (this.phase !== 'lobby' && previous && previous !== known) return INVALID_SESSION;
       const old = known.conn;
       if (old && old !== conn) {
-        this.sessions.set(old, null);
+        old.role = 'superseded';
         this.detach(old);
-        old.role = 'none';
         old.send({ t: 'error', message: SESSION_REPLACED, reason: 'sessionReplaced' });
         old.close();
       }

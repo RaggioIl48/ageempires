@@ -554,6 +554,37 @@ describe('joining an active game', () => {
     expect(s.student('Carla').last('error')?.message).toMatch(/ended|finished/i);
   });
 
+  it('ignores messages already queued on a replaced connection, regardless of room', () => {
+    const s = active();
+    const token = s.ana.last('joined')!.token;
+    const replacement = s.student('Ana', token);
+    expect(s.ana.closed).toBe(true);
+    s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });
+    const destination = [...s.lobby.rooms.values()].find((room) => room !== s.room)!;
+    const originalInboxLength = s.ana.inbox.length;
+    s.send(s.ana, { t: 'join', code: destination.code, name: 'Ana' });
+    s.lobby.disconnect(s.ana);
+    expect(s.ana.inbox).toHaveLength(originalInboxLength);
+    expect(destination.view().members).toHaveLength(0);
+    expect(replacement.room).toBe(s.room);
+    expect(s.world.players.get(1)?.connected).toBe(true);
+  });
+
+  it('accepts a seat token only in the room that issued it', () => {
+    const s = active();
+    s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });
+    const destination = [...s.lobby.rooms.values()].find((room) => room !== s.room)!;
+    const token = s.ana.last('joined')!.token;
+    const visitor = new FakeConn();
+    s.send(visitor, { t: 'join', code: destination.code, name: 'Ana', token });
+    expect(visitor.last('error')?.reason).toBe('invalidSession');
+    expect(visitor.last('joined')).toBeUndefined();
+    expect(destination.view().members).toHaveLength(0);
+    expect(s.ana.closed).toBe(false);
+    expect(s.ana.room).toBe(s.room);
+    expect(s.world.players.size).toBe(2);
+  });
+
   it('keeps an existing attachment when a join into a different room is rejected', () => {
     const s = active();
     s.send(s.teacher, { t: 'createRoom', settings: SETTINGS });

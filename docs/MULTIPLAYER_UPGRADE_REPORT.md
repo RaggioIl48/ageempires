@@ -27,6 +27,22 @@ A disconnected civilization continues through the normal economy, orders, defens
 
 Room tokens remain bearer credentials. Saved sessions are specific to the browser profile. A fresh browser with a different name and no prior token can request a new seat because the game has no player accounts. A depleted or crowded map can have free seats and no safe sites.
 
+## Final session review
+
+**Risk item 2** classifies changes to credential validation and connection authority as security-sensitive. A seat token is a bearer credential issued by a single room. The room looks up the token before creating any new player. A name and room code identify the requested seat and game. Authorization comes from possession of the valid token. A shared browser profile that stores a valid token is part of that trust boundary.
+
+- Two WebSockets that presented the same valid token together received the same player ID. Only the last accepted socket stayed open. The previous connections closed, while the current player object, balances, unit IDs, building IDs, and available seats matched the state before the replacements.
+- A token issued by one room was rejected by a second room before allocating a seat. Tests also cover invalid or malformed tokens, claims made by name without a token, and legitimate return while late join is disabled.
+- The regression test reproduced the lobby accepting a pending join on a connection whose session had already been replaced. The replacement now marks the old connection superseded before detaching it. The lobby ignores further input from that connection in every room, including while the close is still pending. A legitimate client can reconnect with a fresh connection and its original valid token.
+
+The final run passed **484 of 484 tests across 51 files** with `--maxWorkers=2`, including 81 lobby, WebSocket, and parser tests in the focused run. The independent review passed all three targeted session regressions in a fresh scratch checkout. TypeScript and the production build passed. The protected-path diff against `backup/pre-upgrade` was empty. A separate comparison matched the tunnel control block in the lobby against the stable reference.
+
+### Receipt review and tunnel timing
+
+The receipt review preflight returned `immutable_review_transport_unsupported` before opening an immutable review transaction. That result describes an unavailable review transport. It grants no receipt or verdict about the multiplayer code. Local regression tests and independent verification are separate evidence.
+
+The earlier tunnel failures were in tests using a fake tunnel process and fixed waits of 60 ms and 120 ms. In that run, assertions observed incomplete timer-driven state transitions. In the final session review, all seven tunnel tests passed in isolation and again in the full suite. The tunnel source, tests, configuration, and control block match the stable reference. The real external tunnel remains an owner-run check.
+
 ## Contracts and files
 
 | Surface | Changes |
