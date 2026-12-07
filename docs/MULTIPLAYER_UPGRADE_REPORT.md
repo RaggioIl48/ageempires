@@ -44,6 +44,8 @@ The independent focused run passed all 78 lobby, WebSocket, and parser tests. It
 
 Pages compatibility evidence covers the legacy wire format locally. Verification with the current live Pages bundle and a real external tunnel remains an owner-run check. Coordinate publication of the client and server to expose the complete flow and validate both with an external student first. The baseline diff is empty for tunnel implementation, server transport entry point, LAN/portable launchers, package/build configuration, Pages workflow, deployment files, and battle simulation. The shared protocol, room lifecycle, and client entry screens are integration points for the other feature branches. Keep the existing tactical pause behavior in this branch.
 
+The native receipt review stopped before opening a transaction with `immutable_review_transport_unsupported`. The independent verification and test results above are the available proof.
+
 ## Performance
 
 Local Node.js 24 measurements used five fog-enabled rooms per scenario, deterministic seed 5, and 80 reconnects per revision. Durations include synchronous server work up to encoding the welcome and snapshot. Byte counts are uncompressed JSON. The heap figure is the median approximate retained increase from 16 reattached local sessions after GC.

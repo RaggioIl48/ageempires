@@ -277,9 +277,9 @@ Tienes autorización para implementar, probar y corregir todas las funcionalidad
 Continúa con la implementación efectiva. No te detengas después de la planificación o de la auditoría, salvo que exista un bloqueo técnico real que no puedas resolver sin comprometer la versión estable.
 
 ## Tasks
-- [x] T1 · S1–S5, S7, S9–S10 · inline · 10 new cases reproduced on baseline. Server admission, placement, and session tests pass.
-- [x] T2 · S2, S5–S8, S10–S11 · inline · additive discovery, student and teacher UI, legacy and proxy WebSocket tests. Typecheck and build passed.
-- [x] T3 · S8–S12 · inline · 481/481, types and build; 78/78 independent focused tests, unchanged rejection hashes, and report complete. Live online check is owner-run.
+- [x] T1 · S1–S5, S7, S9–S10 · inline · 10 new cases reproduced on baseline. Server admission, placement, and session tests pass. Delivery commit c8bbef468a5268ac1af7ce5bc37e5df758f583e3.
+- [x] T2 · S2, S5–S8, S10–S11 · inline · additive discovery, student and teacher UI, legacy and proxy WebSocket tests. Typecheck and build passed. Delivery commit c8bbef468a5268ac1af7ce5bc37e5df758f583e3.
+- [x] T3 · S8–S12 · inline · 481/481, types and build; 78/78 independent focused tests, unchanged rejection hashes, and report complete. Delivery commit c8bbef468a5268ac1af7ce5bc37e5df758f583e3. Live online check is owner-run.
 
 ## Log
 L1 · Original request (verbatim)
@@ -567,3 +567,5 @@ Continúa con la implementación efectiva. No te detengas después de la planifi
 L2 · 2026-12-07. Baseline 465/465; red 10/10; candidate full 481/481 after an isolated 7/7 tunnel rerun. Typecheck and build passed. Four original map fingerprints match. Independent verification of risk item 2 is in progress.
 
 L3 · 2026-12-07. Independent risk item 2 verification passed 78/78 in a fresh scratch checkout; rejected admissions left room state, simulation, and seat count hashes unchanged. Browser and external Pages/tunnel checks remain pending. Scoped protected paths match the stable commit.
+
+L4 · 2026-12-07. Implementation committed at c8bbef468a5268ac1af7ce5bc37e5df758f583e3. The high-risk receipt-review preflight returned immutable_review_transport_unsupported, mutation not started. Receipt mode stayed enabled. Source changes and independent evidence are complete.
