@@ -152,6 +152,7 @@
           <button id="btn-idle" title="Next idle worker (.)"></button>
           <button id="btn-guide" title="Your units: what they do, what beats them, how they upgrade">📖 Army</button>
           <button id="btn-diplo">🤝 Diplomacy</button>
+          <button id="btn-settings" type="button" title="Graphics & accessibility settings" aria-expanded="false">⚙</button>
           <div id="players"></div>
         </div>
       </header>
@@ -174,6 +175,9 @@
         <div id="actions"></div>
         <canvas id="minimap"></canvas>
       </footer>
+      <div id="settings-panel" class="settings-panel hidden" role="dialog" aria-label="Graphics and accessibility settings"></div>
+      <div id="debug-panel" class="debug-panel hidden" role="region" aria-label="Performance debug overlay"></div>
+      <div id="ui-tooltip" class="ui-tooltip hidden" role="tooltip"></div>
     </section>
 
     <!-- Screen overlays (connection, pause, end of game) -->

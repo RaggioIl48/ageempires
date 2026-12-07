@@ -25,6 +25,7 @@ export class Sound {
   private last: Record<Kind, number> = { clash: 0, block: 0, arrow: 0, charge: 0, death: 0, horn: 0 };
   private voices = 0;
   muted = false;
+  onToggle?: (muted: boolean) => void;
 
   constructor() {
     try {
@@ -40,7 +41,17 @@ export class Sound {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', (e) => {
       unlock();
-      if (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) this.toggle();
+      if (
+        e.code === 'KeyM' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement) &&
+        !(e.target instanceof HTMLSelectElement)
+      ) {
+        this.toggle();
+      }
     });
   }
 
@@ -52,6 +63,7 @@ export class Sound {
     } catch {
       /* sin almacenamiento */
     }
+    this.onToggle?.(this.muted);
   }
 
   private ensure(): void {

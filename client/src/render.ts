@@ -808,10 +808,28 @@ export class Renderer {
     this.drawPuffs(ctx, now, 'smoke', vis);
     this.mark('effects');
 
+    const drawBlockedCross = (tx: number, ty: number, size: number) => {
+      const top = worldToPx(tx, ty);
+      const right = worldToPx(tx + size, ty);
+      const bottom = worldToPx(tx + size, ty + size);
+      const left = worldToPx(tx, ty + size);
+      ctx.strokeStyle = 'rgba(255,235,235,0.92)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(top.px, top.py);
+      ctx.lineTo(bottom.px, bottom.py);
+      ctx.moveTo(right.px, right.py);
+      ctx.lineTo(left.px, left.py);
+      ctx.stroke();
+    };
+
     if (ghost?.line) {
       for (const t of ghost.line) {
         fillFootprint(ctx, t.x, t.y, 1, t.ok ? 'rgba(80,220,110,0.35)' : 'rgba(230,60,60,0.4)');
-        if (!t.ok) continue;
+        if (!t.ok) {
+          drawBlockedCross(t.x, t.y, 1);
+          continue;
+        }
         ctx.globalAlpha = 0.55;
         drawBuilding(ctx, { id: 0, owner: state.you, type: 'wall', tx: t.x, ty: t.y, hp: 1, progress: 1 }, state.color(state.you), state.faction(state.you));
         ctx.globalAlpha = 1;
@@ -820,6 +838,7 @@ export class Renderer {
       const s = BUILDING_DEFS[ghost.type].size;
       fillFootprint(ctx, ghost.tx, ghost.ty, s, ghost.ok ? 'rgba(80,220,110,0.35)' : 'rgba(230,60,60,0.4)');
       outlineFootprint(ctx, ghost.tx, ghost.ty, s, ghost.ok ? '#7dff8a' : '#ff6b6b', 2);
+      if (!ghost.ok) drawBlockedCross(ghost.tx, ghost.ty, s);
       ctx.globalAlpha = 0.55;
       drawBuilding(
         ctx,

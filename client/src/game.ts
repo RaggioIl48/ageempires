@@ -4,6 +4,15 @@ import { BUILDING_DEFS } from '../../shared/data.ts';
 import type { ServerMessage } from '../../shared/protocol.ts';
 import { resetMatchArtState } from './art.ts';
 import { ChatBox, DiploPanel } from './diplomacy.ts';
+import { DebugPanel, readJsHeapMb } from './debugPanel.ts';
+import {
+  AutoQualityController,
+  loadGraphicsPrefs,
+  resolveQualityConfig,
+  saveGraphicsPrefs,
+  type GraphicsPreferences,
+  type QualityConfig,
+} from './graphics.ts';
 import { WarPanel } from './war.ts';
 import { GuidePanel } from './guide.ts';
 import { Hud, iconOf } from './hud.ts';
@@ -11,7 +20,9 @@ import { Input } from './input.ts';
 import { Minimap } from './minimap.ts';
 import type { Net } from './net.ts';
 import { Renderer } from './render.ts';
+import { SettingsPanel, applyDomAccessibilityPrefs } from './settingsPanel.ts';
 import { ClientState } from './state.ts';
+import { attachTooltipRoot } from './tooltip.ts';
 import { Camera, renderDpr } from './view.ts';
 import { PerfMeter, perfVerdict } from './perf.ts';
 import { Sound } from './sound.ts';
@@ -42,9 +53,16 @@ export class GameView {
   readonly perf = new PerfMeter();
   /** Sonido de batalla (M = silencio). */
   readonly sound = new Sound();
+  private prefs: GraphicsPreferences = loadGraphicsPrefs();
+  private readonly autoQuality = new AutoQualityController('medium');
+  private activeQuality: QualityConfig;
+  private readonly settingsPanel: SettingsPanel;
+  private readonly debugPanel = new DebugPanel();
   active = false;
 
   constructor(private readonly net: Net) {
+    this.activeQuality = resolveQualityConfig(this.prefs.quality, this.autoQuality.current);
+    applyDomAccessibilityPrefs(this.prefs);
     this.input = new Input(this.canvas, this.cam, this.state, net);
     this.hud = new Hud(this.state, this.input);
     this.minimap = new Minimap(document.getElementById('minimap') as HTMLCanvasElement, this.cam, this.state, this.renderer, this.input);
@@ -57,17 +75,61 @@ export class GameView {
       this.hud.bumpSelection();
       this.hud.update();
     };
+    this.settingsPanel = new SettingsPanel({
+      getPrefs: () => this.prefs,
+      getEffectiveQuality: () => this.activeQuality.level,
+      onPrefsChange: (next) => {
+        const manualQualityChanged = next.quality !== this.prefs.quality;
+        this.prefs = next;
+        if (next.quality === 'auto' && manualQualityChanged) this.autoQuality.reset(this.activeQuality.level);
+        this.applyQuality(manualQualityChanged);
+        this.resize();
+      },
+      isMuted: () => this.sound.muted,
+      onToggleMute: () => this.sound.toggle(),
+      isDebugOpen: () => this.debugPanel.isVisible(),
+      onToggleDebug: () => this.toggleDebug(),
+    });
+    this.sound.onToggle = () => this.settingsPanel.render();
+    attachTooltipRoot(document.getElementById('screen-game'));
+
+    if (this.prefs.debugPanel) {
+      this.debugPanel.setVisible(true);
+      this.perfOpen = true;
+    }
+
     window.addEventListener('resize', () => this.resize());
-    // F3 o clic en el indicador: mostrar u ocultar los detalles.
-    this.perfBox.addEventListener('click', () => (this.perfOpen = !this.perfOpen));
+    // F3 or perf indicator click toggles debug overlay.
+    this.perfBox.addEventListener('click', () => {
+      this.toggleDebug();
+      this.prefs = { ...this.prefs, debugPanel: this.debugPanel.isVisible() };
+      saveGraphicsPrefs(this.prefs);
+      this.settingsPanel.render();
+    });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'F3') {
         e.preventDefault();
-        this.perfOpen = !this.perfOpen;
+        this.toggleDebug();
+        this.prefs = { ...this.prefs, debugPanel: this.debugPanel.isVisible() };
+        saveGraphicsPrefs(this.prefs);
+        this.settingsPanel.render();
       }
     });
+    this.applyQuality(false);
     this.resize();
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private toggleDebug(): void {
+    const on = this.debugPanel.toggle();
+    this.perfOpen = on;
+  }
+
+  private applyQuality(rebakeTerrain: boolean): void {
+    this.activeQuality = resolveQualityConfig(this.prefs.quality, this.autoQuality.current);
+    this.renderer.setQuality(this.activeQuality, rebakeTerrain);
+    this.minimap.setMaxDpr(this.activeQuality.maxDpr);
+    this.settingsPanel.render();
   }
 
   /** Indicador de fluidez (arriba): punto de color y ping; con F3, los detalles y el veredicto. */
@@ -96,6 +158,8 @@ export class GameView {
       this.war.reset();
       this.hud.reset();
       this.diplo.reset();
+      if (this.prefs.quality === 'auto') this.autoQuality.reset('medium');
+      this.applyQuality(false);
       this.showLoading();
       this.renderer.setMap(this.state);
       this.minimap.reset();
@@ -145,7 +209,7 @@ export class GameView {
   }
 
   resize(): void {
-    const dpr = renderDpr();
+    const dpr = renderDpr(this.activeQuality.maxDpr);
     this.cam.width = window.innerWidth;
     this.cam.height = window.innerHeight;
     this.canvas.width = Math.round(this.cam.width * dpr);
@@ -161,11 +225,17 @@ export class GameView {
     if (!this.active || this.state.size === 0) return;
     this.input.update(dt);
     this.state.updateVision(now);
-    const dpr = renderDpr();
+    const dpr = renderDpr(this.activeQuality.maxDpr);
     const ctx = this.ctx;
     const t0 = performance.now();
     this.renderer.draw(ctx, dpr, this.cam, this.state, this.input.sel, this.input.markers, this.input.ghost, now, this.input.frontDrag);
-    this.perf.frame(now, performance.now() - t0);
+    const drawMs = performance.now() - t0;
+    this.perf.frame(now, drawMs);
+    this.debugPanel.pushFrameSample(drawMs);
+    if (this.prefs.quality === 'auto' && this.autoQuality.observe(this.perf.fps, this.perf.drawMs, now)) {
+      this.applyQuality(false);
+      this.resize();
+    }
     // Medir la conexión cada 2 s.
     if (now - this.lastPing > 2000) {
       this.lastPing = now;
@@ -188,10 +258,36 @@ export class GameView {
     // Quitar marcas de órdenes viejas.
     while (this.input.markers.length > 0 && now - this.input.markers[0].t0 > 700) this.input.markers.shift();
 
-    if (now - this.lastMini > 100) {
+    if (now - this.lastMini > this.activeQuality.minimapIntervalMs) {
       this.showPerf();
       this.minimap.draw(now);
       this.chat.update(); // los mensajes viejos se desvanecen
+      this.debugPanel.update(() => {
+        const frameStats = this.debugPanel.stats();
+        const r = this.renderer.stats;
+        return {
+          fps: this.perf.fps,
+          avgFrameMs: frameStats.avgMs || this.perf.drawMs,
+          p95FrameMs: frameStats.p95Ms || this.perf.drawMs,
+          quality: this.prefs.quality,
+          effectiveQuality: this.activeQuality.level,
+          visibleUnits: r.visibleUnits,
+          clientUnits: r.totalUnits,
+          visibleEntities: r.visibleEntities,
+          clientEntities: r.totalEntities,
+          renderedSprites: r.renderedSprites,
+          particleCount: r.particleCount,
+          stuckArrows: r.stuckArrows,
+          terrainChunksDrawn: r.terrainChunksDrawn,
+          terrainChunksTotal: r.terrainChunksTotal,
+          terrainBakeMs: r.terrainBakeMs,
+          timings: this.renderer.timings,
+          hudMs: this.hud.lastUpdateMs,
+          pingMs: this.perf.ping,
+          serverMs: this.perf.serverMs,
+          heapMb: readJsHeapMb(),
+        };
+      });
       this.lastMini = now;
     }
   }

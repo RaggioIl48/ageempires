@@ -5,7 +5,7 @@
 //                  construir/reparar, o punto de reunión (con un edificio elegido)
 //   rueda = zoom · botón central = desplazar · WASD/flechas = cámara
 //   H = Centro Urbano · . = trabajador inactivo · Esc = cancelar · Supr = eliminar
-//   Q E R T F G Z X C V B N M = construir (con trabajadores) o entrenar/investigar (con un edificio)
+//   Q E R T F G Z X C V B N Y U I O P = construir / entrenar / investigar (M silencia el sonido)
 //   Muralla: clic y arrastrar dibuja una muralla larga con una sola orden
 
 import {
@@ -40,8 +40,8 @@ export type Picked = { kind: 'unit' | 'building' | 'node'; id: number } | null;
 const DRAG_THRESHOLD = 5; // px antes de considerar que es un arrastre
 const KEY_PAN_SPEED = 900; // px de pantalla por segundo
 const DOUBLE_CLICK_MS = 350;
-/** Teclas de la cuadrícula de acciones (sin W/A/S/D, que mueven la cámara). */
-export const ACTION_KEYS = ['Q', 'E', 'R', 'T', 'F', 'G', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Y', 'U', 'I', 'O', 'P'] as const;
+/** Teclas de la cuadrícula de acciones (sin W/A/S/D que mueven la cámara ni M de sonido). */
+export const ACTION_KEYS = ['Q', 'E', 'R', 'T', 'F', 'G', 'Z', 'X', 'C', 'V', 'B', 'N', 'Y', 'U', 'I', 'O', 'P'] as const;
 
 /** Categorías para seleccionar de a muchos (barra del ejército). */
 export const ARMY_GROUPS = {
