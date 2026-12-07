@@ -18,7 +18,16 @@ export const CONTACT = {
    * rank, it waits by the line instead of going around it after someone behind.
    */
   retargetRadius: 2,
+  /** A comrade this close (tiles) on a flank or behind closes that sector: shoulder to shoulder. */
+  coverRadius: 1.1,
 } as const;
+
+/**
+ * A formed line holds its ground: a foot soldier standing on its post (holding or guarding) in good
+ * order does not give way to enemies, and they cannot come closer than `blockRadius` tiles to it.
+ * At the usual 0.9 spacing nobody slips between two such men (a cavalry charge still breaks through).
+ */
+export const LINE = { blockRadius: 0.65, minCohesion: 60 } as const;
 
 /** What each formation trades (multipliers on the soldier that is in it). */
 export interface FormationEffect {

@@ -18,7 +18,7 @@ import { clearLine, pathBudgetLeft, pathToPoint, pathToRect } from './pathfindin
 import { distanceToRect, type Building, type Point, type Unit, type World } from './world.ts';
 import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
-import { contactSlots, type ContactSlots } from './contact.ts';
+import { contactSector, contactSlots, type ContactSlots } from './contact.ts';
 import { COHESION, CONTACT } from '../../../shared/tactics.ts';
 import { inStrikeArc, turnToward, turnsSlowly } from './facing.ts';
 import { chargeSlope, cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
@@ -318,6 +318,7 @@ export function updateCombat(world: World, dt: number): void {
 
   const crowd = crowdMap(world);
   const slots = keepContacts(world);
+  slots.cover = comradeCover(world, grid);
   // Regimientos con alguien peleando: los demás soldados del regimiento salen a ayudar (ver REGIMENT_JOIN).
   const regFight = new Set<number>();
   for (const u of world.units.values()) if (u.reg && u.hp > 0 && u.task?.kind === 'attack') regFight.add(u.reg);
@@ -414,9 +415,9 @@ export function updateCombat(world: World, dt: number): void {
         continue;
       }
     }
-    // Spear wall (Battle Engine 2.0): braced spearmen holding their line wait for the enemy to reach
-    // them instead of stepping out (moving would break the brace). A direct order still sends them.
-    if (holding && u.task.auto && isBraced(u)) continue;
+    // Battle Engine 2.0: braced spearmen and shield walls holding their line wait for the enemy to
+    // reach them instead of stepping out (the rank is what protects them). A direct order still sends them.
+    if (holding && u.task.auto && (isBraced(u) || u.wall)) continue;
     chase(world, u, t);
   }
 
@@ -593,6 +594,17 @@ function keepContacts(world: World): ContactSlots {
   const slots = contactSlots(world);
   slots.prune(world, MELEE_REACH, (u) => u.task?.kind === 'attack' && !isRouting(u) && u.down === 0);
   return slots;
+}
+
+/** A comrade on its feet, shoulder to shoulder, closes that flank (or the rear) to the enemy. */
+function comradeCover(world: World, grid: UnitGrid): ContactSlots['cover'] {
+  return (v, sector) =>
+    sector !== 0 &&
+    grid.near(v.x, v.y, CONTACT.coverRadius).some((o) => {
+      if (o === v || o.owner !== v.owner || o.down > 0 || isRouting(o)) return false;
+      const c = world.statsOf(o).category;
+      return (c === 'infantry' || c === 'cavalry' || c === 'ranged') && contactSector(v, o.x, o.y) === sector;
+    });
 }
 
 /** Turns towards what it fights (slower if someone is fighting it); true once it can strike. */

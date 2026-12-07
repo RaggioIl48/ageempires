@@ -1,7 +1,8 @@
 // Battle Engine 2.0 — combat width (contact slots).
 //
 // Around each soldier there are four contact sectors relative to where it faces: front (0), left
-// flank (1), right flank (2) and rear (3). Each sector holds one melee enemy. A melee attacker must
+// flank (1), right flank (2) and rear (3). Each sector holds one melee enemy, and a flank or rear
+// sector where a comrade stands shoulder to shoulder is closed. A melee attacker must
 // hold a slot on its victim to strike it; without one it deals no melee damage and must find
 // another enemy with a free slot, or wait. An attacker holds at most one slot and keeps it (in the
 // same sector) while it stays in melee reach of the same victim, so the front line does not flicker
@@ -29,6 +30,8 @@ export function contactSector(v: { x: number; y: number; fx: number; fy: number 
 }
 
 export class ContactSlots {
+  /** Is that sector of the victim closed by its own side? Set each step by the combat code. */
+  cover: (victim: Unit, sector: Sector) => boolean = () => false;
   /** victim id → holder id per sector (0 = free). */
   private bySector = new Map<number, [number, number, number, number]>();
   /** attacker id → [victim id, sector]. */
@@ -53,7 +56,7 @@ export class ContactSlots {
     const s = contactSector(victim, attacker.x, attacker.y);
     let h = this.bySector.get(victim.id);
     if (!h) this.bySector.set(victim.id, (h = [0, 0, 0, 0]));
-    if (h[s] !== 0) return false;
+    if (h[s] !== 0 || this.cover(victim, s)) return false;
     this.releaseId(attacker.id);
     h[s] = attacker.id;
     this.byAttacker.set(attacker.id, [victim.id, s]);
@@ -64,8 +67,8 @@ export class ContactSlots {
   free(victim: Unit, attacker: Unit): boolean {
     const held = this.byAttacker.get(attacker.id);
     if (held && held[0] === victim.id) return true;
-    const h = this.bySector.get(victim.id);
-    return !h || h[contactSector(victim, attacker.x, attacker.y)] === 0;
+    const s = contactSector(victim, attacker.x, attacker.y);
+    return (this.bySector.get(victim.id)?.[s] ?? 0) === 0 && !this.cover(victim, s);
   }
 
   /** Melee attackers holding a slot on `victim`. */

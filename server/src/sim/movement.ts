@@ -8,7 +8,7 @@ import { formationLayout, rankOf } from '../../../shared/formation.ts';
 import { clearLine, pathToPoint } from './pathfinding.ts';
 import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
-import { COHESION } from '../../../shared/tactics.ts';
+import { LINE, COHESION } from '../../../shared/tactics.ts';
 import { formationOf, inDanger, shake } from './tactics.ts';
 import { turnToward, turnsSlowly } from './facing.ts';
 import { contactSlots } from './contact.ts';
@@ -158,7 +158,8 @@ function blockerAt(world: World, bodies: Map<number, Unit[]>, u: Unit, x: number
       for (const o of list) {
         if (o === u) continue;
         if (o.path.length > 0 && !isEnemy(world, u.owner, o.owner)) continue;
-        const min = (ru + BODY_RADIUS[UNIT_DEFS[o.type].category]) * 0.9;
+        const body = (ru + BODY_RADIUS[UNIT_DEFS[o.type].category]) * 0.9;
+        const min = isFirm(o) && isEnemy(world, u.owner, o.owner) ? Math.max(body, LINE.blockRadius) : body;
         const dn = Math.hypot(x - o.x, y - o.y);
         if (dn < min && dn < Math.hypot(u.x - o.x, u.y - o.y) - 1e-4) return o;
       }
@@ -474,13 +475,28 @@ export function separateUnits(world: World): void {
           }
           const mu = MASS[cu], mo = MASS[co];
           // El liviano cede más; el que camina, un poco menos.
-          const su = (mo / (mu + mo)) * (u.path.length ? 0.6 : 1);
-          const so = (mu / (mu + mo)) * (o.path.length ? 0.6 : 1);
+          let su = (mo / (mu + mo)) * (u.path.length ? 0.6 : 1);
+          let so = (mu / (mu + mo)) * (o.path.length ? 0.6 : 1);
+          // A formed line holds its ground: the enemy pushing against it takes the whole push.
+          const fu = isFirm(u), fo = isFirm(o);
+          if (fu !== fo && isEnemy(world, u.owner, o.owner)) [su, so] = fu ? [0, 1] : [1, 0];
           nudge(world, u, (ox / d) * overlap * su, (oy / d) * overlap * su);
           nudge(world, o, (-ox / d) * overlap * so, (-oy / d) * overlap * so);
         }
       }
   }
+}
+
+/** A foot soldier standing on its post in good order (see LINE): enemies cannot push through it. */
+function isFirm(u: Unit): boolean {
+  return (
+    (u.hold || u.guard) &&
+    u.path.length === 0 &&
+    u.down === 0 &&
+    u.routing === 0 &&
+    u.cohesion >= LINE.minCohesion &&
+    UNIT_DEFS[u.type].category === 'infantry'
+  );
 }
 
 function nudge(world: World, u: Unit, dx: number, dy: number): void {

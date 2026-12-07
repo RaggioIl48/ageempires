@@ -1,7 +1,7 @@
 // Battle Engine 2.0 — combat width: a soldier can only be fought in melee by one enemy per side
 // (front, left flank, right flank, rear). Attackers without a free contact slot deal no melee damage.
 import { describe, expect, it } from 'vitest';
-import { contactSector } from '../src/sim/contact.ts';
+import { contactSector, contactSlots } from '../src/sim/contact.ts';
 import { arena } from './lab/battle-lab.ts';
 
 /** A tough victim at (32, 32) facing north, with `n` attackers in a ring at `r` tiles. */
@@ -41,6 +41,25 @@ describe('combat width (contact slots)', () => {
     expect(strikers.length).toBeLessThanOrEqual(4);
     expect(strikers.length).toBeGreaterThanOrEqual(2);
     expect(w.lab!.get('contact.denied') ?? 0).toBeGreaterThan(0);
+  });
+
+  it('comrades shoulder to shoulder close those sides: nobody can fight the soldier from there', () => {
+    const most = (comrades: [number, number][]) => {
+      const { a, w, victim } = ring(8);
+      for (const [x, y] of comrades) {
+        const c = w.addUnit('swordsman', 1, x, y);
+        [c.fx, c.fy, c.hp, c.cooldown, c.hold, c.post] = [0, -1, 5000, 1e9, true, { x, y }];
+      }
+      let max = 0;
+      for (let i = 0; i < 30; i++) {
+        victim.morale = 100;
+        a.game.step();
+        max = Math.max(max, contactSlots(w).count(victim.id));
+      }
+      return max;
+    };
+    expect(most([[31.1, 32], [32.9, 32]])).toBeLessThanOrEqual(2); // front and rear only
+    expect(most([[31.1, 32], [32.9, 32], [32, 32.9]])).toBeLessThanOrEqual(1); // front only
   });
 
   it('an attacker keeps its slot while it stays in contact (no flickering between attackers)', () => {
