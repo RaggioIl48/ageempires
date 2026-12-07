@@ -11,6 +11,7 @@ import {
   TILE_MOUNTAIN,
   TILE_WATER,
   type BuildingType,
+  type FactionId,
 } from '../../shared/data.ts';
 import type { BuildingView, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
@@ -79,6 +80,7 @@ export interface Marker {
   y: number;
   color: string;
   t0: number;
+  kind?: 'move' | 'attack' | 'amove' | 'build' | 'gather' | 'rally' | 'front';
 }
 
 export interface SceneSelection {
@@ -114,6 +116,8 @@ interface Drawable {
 interface RegStandardAgg {
   xs: number;
   ys: number;
+  wxSum: number;
+  wySum: number;
   top: number;
   n: number;
   hp: number;
@@ -730,9 +734,9 @@ export class Renderer {
     }
 
     this.mark('units');
-    this.drawStandards(ctx, state, list, sel, now);
+    this.drawStandards(ctx, state, list, sel, now, cam.zoom);
 
-    const zoomFar = cam.zoom < 0.6;
+    const zoomFar = cam.zoom < 0.65;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       if (d.k === 'unit') {
@@ -741,7 +745,7 @@ export class Renderer {
         const far = zoomFar || (!!u.rg && !chosen);
         const max = state.statsOf(u.owner, u.type).hp;
         const topOffset = unitTop(u.type, state.faction(u.owner));
-        if (chosen || (!far && u.hp < max)) {
+        if (chosen || (u.hp < max && (!zoomFar || !u.rg))) {
           healthBar(ctx, d.px, d.py - topOffset - 4, u.hp / max);
         }
         const topY = d.py - topOffset;
@@ -752,7 +756,7 @@ export class Renderer {
           moraleBar(ctx, d.px, topY - 0.5, u.morale / 100);
         }
         if (u.rout) whiteFlag(ctx, d.px, topY - 6, now + u.id * 97);
-        if (u.rank) chevrons(ctx, d.px - 13, topY - 1, u.rank);
+        if (u.rank && (chosen || !far)) chevrons(ctx, d.px - 13, topY - 1, u.rank);
         if (u.type === 'general') generalBanner(ctx, d.px + 9, topY + 6, state.color(u.owner), now + u.id * 31);
       } else if (d.k === 'building') {
         const b = d.b!;
@@ -832,7 +836,33 @@ export class Renderer {
       if (age >= 1) continue;
       const p = worldToPx(m.x, m.y);
       ctx.globalAlpha = 1 - age;
-      ellipse(ctx, p.px, p.py, 6 + age * 10, 3 + age * 5, null, m.color, 2);
+      if (m.kind === 'attack' || m.kind === 'amove') {
+        const rx = 5 + age * 9;
+        const ry = 2.8 + age * 4.8;
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p.px, p.py - ry);
+        ctx.lineTo(p.px + rx, p.py);
+        ctx.lineTo(p.px, p.py + ry);
+        ctx.lineTo(p.px - rx, p.py);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = m.color;
+        ctx.fillRect(p.px - 1.5, p.py - 1.5, 3, 3);
+      } else if (m.kind === 'build') {
+        const r = 6 + age * 8;
+        ctx.strokeStyle = m.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.px - r, p.py - r * 0.52, r * 2, r * 1.04);
+      } else if (m.kind === 'gather') {
+        ellipse(ctx, p.px, p.py, 5 + age * 9, 2.5 + age * 4.5, null, m.color, 2);
+        ctx.fillStyle = m.color;
+        ctx.fillRect(p.px - 1.5, p.py - 1.5, 3, 3);
+      } else {
+        ellipse(ctx, p.px, p.py, 6 + age * 10, 3 + age * 5, null, m.color, 2);
+        ellipse(ctx, p.px, p.py, Math.max(1.5, 3 + age * 4), Math.max(0.8, 1.5 + age * 2), null, m.color, 1);
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -970,7 +1000,70 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private drawStandards(ctx: CanvasRenderingContext2D, state: ClientState, list: Drawable[], sel: { units: Set<number> }, now: number): void {
+  private drawFactionCrest(ctx: CanvasRenderingContext2D, x: number, y: number, faction: FactionId): void {
+    ctx.fillStyle = '#ffe999';
+    ctx.strokeStyle = '#ffe999';
+    ctx.lineWidth = 0.9;
+    switch (faction) {
+      case 'romans':
+        // Aquila diamond
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2.4);
+        ctx.lineTo(x + 2, y);
+        ctx.lineTo(x, y + 2.4);
+        ctx.lineTo(x - 2, y);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'mongols':
+        // Crescent bow
+        ctx.beginPath();
+        ctx.arc(x + 0.6, y, 2.1, Math.PI * 0.45, Math.PI * 1.55);
+        ctx.stroke();
+        break;
+      case 'gauls':
+        // Three-dot triskelion
+        ctx.fillRect(x - 0.7, y - 2, 1.4, 1.4);
+        ctx.fillRect(x - 1.8, y + 0.5, 1.4, 1.4);
+        ctx.fillRect(x + 0.4, y + 0.5, 1.4, 1.4);
+        break;
+      case 'germans':
+        // War cross
+        ctx.fillRect(x - 0.6, y - 2.2, 1.2, 4.4);
+        ctx.fillRect(x - 2, y - 0.6, 4, 1.2);
+        break;
+      case 'visigoths':
+        // Crown 3-point
+        ctx.beginPath();
+        ctx.moveTo(x - 2, y + 1.5);
+        ctx.lineTo(x - 2, y - 1.2);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + 2, y - 1.2);
+        ctx.lineTo(x + 2, y + 1.5);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'ostrogoths':
+        // Lance point
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2.6);
+        ctx.lineTo(x + 1.8, y + 1.8);
+        ctx.lineTo(x - 1.8, y + 1.8);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      case 'vikings':
+        // Twin rune chevron
+        ctx.beginPath();
+        ctx.moveTo(x - 1.6, y - 2);
+        ctx.lineTo(x + 1.4, y);
+        ctx.lineTo(x - 1.6, y + 2);
+        ctx.stroke();
+        break;
+    }
+  }
+
+  private drawStandards(ctx: CanvasRenderingContext2D, state: ClientState, list: Drawable[], sel: { units: Set<number> }, now: number, zoom: number): void {
     this.regMap.clear();
     let poolIdx = 0;
     for (let i = 0; i < list.length; i++) {
@@ -986,13 +1079,13 @@ export class Renderer {
         r = this.regPool[poolIdx];
         if (!r) {
           r = {
-            xs: 0, ys: 0, top: Infinity, n: 0, hp: 0, mo: 0, st: 0, stCount: 0,
+            xs: 0, ys: 0, wxSum: 0, wySum: 0, top: Infinity, n: 0, hp: 0, mo: 0, st: 0, stCount: 0,
             rout: 0, owner: u.owner, chosen: false, type: u.type, wall: false,
             shattered: false, charging: false, guard: false, rank: 0, fxSum: 0, fySum: 0,
           };
           this.regPool.push(r);
         } else {
-          r.xs = 0; r.ys = 0; r.top = Infinity; r.n = 0; r.hp = 0; r.mo = 0; r.st = 0; r.stCount = 0;
+          r.xs = 0; r.ys = 0; r.wxSum = 0; r.wySum = 0; r.top = Infinity; r.n = 0; r.hp = 0; r.mo = 0; r.st = 0; r.stCount = 0;
           r.rout = 0; r.owner = u.owner; r.chosen = false; r.type = u.type; r.wall = false;
           r.shattered = false; r.charging = false; r.guard = false; r.rank = 0; r.fxSum = 0; r.fySum = 0;
         }
@@ -1006,6 +1099,8 @@ export class Renderer {
       if ((cu.speed ?? 0) > 2.0 && u.state === 'attacking') r.charging = true;
       r.xs += d.px;
       r.ys += d.py;
+      r.wxSum += d.x;
+      r.wySum += d.y;
       r.fxSum += Math.cos(d.face);
       r.fySum += Math.sin(d.face);
       r.top = Math.min(r.top, top);
@@ -1020,11 +1115,43 @@ export class Renderer {
       if (sel.units.has(u.id)) r.chosen = true;
     }
 
+    const detailZoom = zoom >= 0.65;
+
+    // Facing chevron on selected regiments so troop orientation is unmistakable
+    for (const r of this.regMap.values()) {
+      if (r.n < 2 || !r.chosen) continue;
+      const fLen = Math.hypot(r.fxSum, r.fySum);
+      if (fLen < 0.05) continue;
+      const wx = r.wxSum / r.n;
+      const wy = r.wySum / r.n;
+      const fx = r.fxSum / fLen;
+      const fy = r.fySum / fLen;
+      const c = worldToPx(wx, wy);
+      const tip = worldToPx(wx + fx * 1.45, wy + fy * 1.45);
+      const dx = tip.px - c.px;
+      const dy = tip.py - c.py;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy;
+      const py = ux;
+      ctx.strokeStyle = 'rgba(255, 226, 122, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tip.px - ux * 5 + px * 5, tip.py - uy * 5 + py * 3.5);
+      ctx.lineTo(tip.px, tip.py);
+      ctx.lineTo(tip.px - ux * 5 - px * 5, tip.py - uy * 5 - py * 3.5);
+      ctx.stroke();
+    }
+
     ctx.font = 'bold 7px system-ui, sans-serif';
     for (const r of this.regMap.values()) {
       if (r.n < 2) continue;
+      const showDetails = r.chosen || detailZoom;
       const x = r.xs / r.n, y = r.top - 10;
       const color = state.color(r.owner);
+      const faction = state.faction(r.owner);
       const routing = r.rout * 2 >= r.n;
       ctx.fillStyle = '#3b2a1a';
       ctx.fillRect(x - 0.75, y - 16, 1.5, 18);
@@ -1032,42 +1159,95 @@ export class Renderer {
       ctx.fillStyle = routing ? '#f4f1e8' : color;
       ctx.beginPath();
       ctx.moveTo(x + 0.75, y - 16);
-      ctx.lineTo(x + 15, y - 15 + wave);
-      ctx.lineTo(x + 15, y - 7 + wave);
+      ctx.lineTo(x + 17, y - 15 + wave);
+      ctx.lineTo(x + 17, y - 7 + wave);
       ctx.lineTo(x + 0.75, y - 8);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = r.chosen ? '#ffffff' : 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = r.chosen ? 1.2 : 0.8;
+      ctx.strokeStyle = r.chosen ? '#ffffff' : 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = r.chosen ? 1.3 : 0.8;
       ctx.stroke();
-      ctx.fillStyle = routing ? '#333' : '#fff';
+
+      if (showDetails && !routing) {
+        // Faction crest stripe along pole edge
+        ctx.fillStyle = 'rgba(18, 14, 10, 0.55)';
+        ctx.fillRect(x + 0.8, y - 15.6, 5.5, 7.6);
+        this.drawFactionCrest(ctx, x + 3.5, y - 11.8, faction);
+      }
+
+      ctx.fillStyle = routing ? '#b02020' : '#fff';
       ctx.textAlign = 'center';
-      ctx.fillText(String(r.n), x + 8, y - 9.3 + wave * 0.5);
+      ctx.fillText(routing ? `${r.n}!` : String(r.n), showDetails && !routing ? x + 11.5 : x + 9, y - 9.3 + wave * 0.5);
       ctx.textAlign = 'start';
+
       const hpFrac = Math.max(0, Math.min(1, r.hp / r.n));
       const moFrac = Math.max(0, Math.min(1, r.mo / r.n));
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(x - 8, y + 3, 16, 2.2);
-      ctx.fillRect(x - 8, y + 6, 16, 2.2);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(x - 8, y + 3, 18, 2.2);
+      ctx.fillRect(x - 8, y + 6, 18, 2.2);
       ctx.fillStyle = '#3fb04f';
-      ctx.fillRect(x - 8, y + 3, 16 * hpFrac, 2.2);
+      ctx.fillRect(x - 8, y + 3, 18 * hpFrac, 2.2);
       ctx.fillStyle = moFrac < 0.45 ? '#ff9f43' : '#5ab0ff';
-      ctx.fillRect(x - 8, y + 6, 16 * moFrac, 2.2);
-      if (r.wall) {
+      ctx.fillRect(x - 8, y + 6, 18 * moFrac, 2.2);
+
+      if (r.stCount > 0 && (r.chosen || (detailZoom && r.st / r.stCount < 0.65))) {
+        const stFrac = Math.max(0, Math.min(1, r.st / r.stCount));
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(x - 8, y + 9, 18, 1.8);
+        ctx.fillStyle = stFrac > 0.25 ? '#e8c547' : '#ff7b3b';
+        ctx.fillRect(x - 8, y + 9, 18 * stFrac, 1.8);
+      }
+
+      if (showDetails && r.rank > 0) {
+        const ranks = Math.min(3, r.rank);
+        ctx.strokeStyle = '#f0c14b';
+        ctx.lineWidth = 1.2;
+        for (let k = 0; k < ranks; k++) {
+          const cy = y - 15 - k * 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x - 3, cy);
+          ctx.lineTo(x, cy - 2);
+          ctx.lineTo(x + 3, cy);
+          ctx.stroke();
+        }
+      }
+
+      if (r.wall && showDetails) {
         ctx.fillStyle = '#c9a24a';
         ctx.strokeStyle = '#3b2a1a';
         ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.ellipse(x - 5, y - 10, 3, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(x - 5.5, y - 10, 3, 4, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
-      if (r.shattered) {
-        ctx.fillStyle = 'rgba(30,20,10,0.85)';
+      if (r.guard && (r.chosen || zoom >= 0.72)) {
+        // Hold-position lock pip beside pole
+        ctx.fillStyle = '#78b8f0';
+        ctx.strokeStyle = '#14181e';
+        ctx.lineWidth = 0.7;
+        ctx.fillRect(x - 7, y - 4, 4, 4);
+        ctx.strokeRect(x - 7, y - 4, 4, 4);
+      }
+      if (r.charging && showDetails) {
+        // Double speed streaks ahead of banner cloth
+        ctx.strokeStyle = '#ffe27a';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(x + 15, y - 15 + wave);
-        ctx.lineTo(x + 9, y - 11 + wave);
-        ctx.lineTo(x + 15, y - 7 + wave);
+        ctx.moveTo(x + 19, y - 13.5 + wave);
+        ctx.lineTo(x + 21.5, y - 11.5 + wave);
+        ctx.lineTo(x + 19, y - 9.5 + wave);
+        ctx.moveTo(x + 22, y - 13.5 + wave);
+        ctx.lineTo(x + 24.5, y - 11.5 + wave);
+        ctx.lineTo(x + 22, y - 9.5 + wave);
+        ctx.stroke();
+      }
+      if (r.shattered) {
+        ctx.fillStyle = 'rgba(30,20,10,0.88)';
+        ctx.beginPath();
+        ctx.moveTo(x + 17, y - 15 + wave);
+        ctx.lineTo(x + 11, y - 11 + wave);
+        ctx.lineTo(x + 17, y - 7 + wave);
         ctx.closePath();
         ctx.fill();
       }

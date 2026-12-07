@@ -33,6 +33,7 @@ import { goodAgainst, weakAgainst } from '../../shared/counters.ts';
 import { unitPortrait } from './art.ts';
 import { ACTION_KEYS, ARMY_GROUPS, type ArmyGroup, type Input } from './input.ts';
 import type { NetStatus } from './net.ts';
+import { buildRegimentCardData, renderRegimentCardHtml } from './regimentCards.ts';
 import type { ClientState } from './state.ts';
 import { heightAt } from './view.ts';
 
@@ -570,21 +571,11 @@ export class Hud {
         regs.set(u.rg, list);
       } else singles.push(u);
     }
-    const bar = (cls: string, frac: number) => `<div class="${cls}"><div style="width:${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%"></div></div>`;
+    const activeFormation = this.input.formation;
     const regCards = [...regs.values()].map((list) => {
-      const u = list[0];
-      const maxHp = this.state.statsOf(u.owner, u.type).hp;
-      const hp = list.reduce((s, m) => s + m.hp / maxHp, 0) / list.length;
-      const morale = list.reduce((s, m) => s + (m.morale ?? 100), 0) / list.length / 100;
-      const routing = list.filter((m) => m.rout).length;
-      const ammo = list.some((m) => m.am !== undefined) ? list.reduce((s, m) => s + (m.am ?? 100), 0) / list.length / 100 : null;
-      const size = regimentSize(u.type);
-      const shattered = list.some((m) => m.sh);
-      const state = routing * 2 >= list.length ? (shattered ? '💔 Shattered' : '🏳 Routing') : morale < 0.45 ? '⚠ Wavering' : list.some((m) => m.sw) ? '🛡 Shield wall' : '';
-      const tip = `${this.state.labelOf(u.owner, u.type)} regiment: ${list.length}/${size} men · health ${Math.round(hp * 100)}% · morale ${Math.round(morale * 100)}%${ammo !== null ? ` · ammo ${Math.round(ammo * 100)}%` : ''}${state ? ` · ${state}` : ''}`;
-      return `<div class="card reg ${state ? 'warn' : ''}" data-id="${u.id}" title="${esc(tip)}" style="color:${this.state.color(u.owner)}">
-        ${iconOf(u.type, this.state.faction(u.owner), this.state.color(u.owner))}<span class="count">${list.length}</span>
-        ${bar('hp', hp)}${bar('mo', morale)}${ammo !== null ? bar('am', ammo) : ''}</div>`;
+      const card = buildRegimentCardData(list, this.state, undefined, { activeFormation });
+      const iconHtml = iconOf(card.unitType, this.state.faction(card.owner), card.color);
+      return renderRegimentCardHtml(card, iconHtml);
     });
     const singleCards = singles.map((u) => {
       const frac = u.hp / this.state.statsOf(u.owner, u.type).hp;

@@ -369,7 +369,7 @@ export class Input {
     const now = performance.now();
     const ids = this.ownSelected();
     const workers = this.ownWorkersSelected();
-    const mark = (mx: number, my: number, color: string) => this.markers.push({ x: mx, y: my, color, t0: now });
+    const mark = (mx: number, my: number, color: string, kind?: Marker['kind']) => this.markers.push({ x: mx, y: my, color, t0: now, kind });
 
     // Solo un edificio propio elegido: clic derecho = punto de reunión.
     if (ids.length === 0) {
@@ -380,7 +380,7 @@ export class Input {
         const n = target?.kind === 'node' ? this.state.nodes.get(target.id) : undefined;
         const rx = n ? n.tx + 0.5 : x, ry = n ? n.ty + 0.5 : y;
         this.net.command({ kind: 'rally', buildingId: b.id, x: rx, y: ry });
-        mark(rx, ry, '#ffffff');
+        mark(rx, ry, '#ffffff', 'rally');
       }
       return;
     }
@@ -393,7 +393,7 @@ export class Input {
         target.kind === 'unit' ? this.state.units.get(target.id)?.v.owner : this.state.buildings.get(target.id)?.owner;
       if (owner !== undefined && owner !== this.state.you && this.state.relation(this.state.you, owner) === 'war') {
         this.net.command({ kind: 'attack', unitIds: ids, targetId: target.id });
-        mark(x, y, '#ff5252');
+        mark(x, y, '#ff5252', 'attack');
         return;
       }
       if (target.kind === 'building' && workers.length > 0) {
@@ -402,12 +402,12 @@ export class Input {
         const damaged = b.hp < this.state.maxHpOf(b);
         if (b.progress < 1 || damaged) {
           this.net.command({ kind: 'construct', unitIds: workers, targetId: b.id });
-          mark(b.tx + s / 2, b.ty + s / 2, '#5ab0ff');
+          mark(b.tx + s / 2, b.ty + s / 2, '#5ab0ff', 'build');
           return;
         }
         if (BUILDING_DEFS[b.type].field) {
           this.net.command({ kind: 'gather', unitIds: workers, targetId: b.id });
-          mark(b.tx + s / 2, b.ty + s / 2, '#ffe27a');
+          mark(b.tx + s / 2, b.ty + s / 2, '#ffe27a', 'gather');
           return;
         }
       }
@@ -415,7 +415,7 @@ export class Input {
     if (target?.kind === 'node' && workers.length > 0) {
       const n = this.state.nodes.get(target.id)!;
       this.net.command({ kind: 'gather', unitIds: workers, targetId: target.id });
-      mark(n.tx + 0.5, n.ty + 0.5, '#ffe27a');
+      mark(n.tx + 0.5, n.ty + 0.5, '#ffe27a', 'gather');
       return;
     }
     // Muralla propia o aliada: los soldados de a pie suben y se reparten por ella.
@@ -423,7 +423,7 @@ export class Input {
       const b = this.state.buildings.get(target.id);
       if (b && (b.type === 'wall' || b.type === 'gate') && this.state.relation(this.state.you, b.owner) === 'ally' && workers.length === 0) {
         this.net.command({ kind: 'move', unitIds: ids, x: b.tx + 0.5, y: b.ty + 0.5 });
-        mark(b.tx + 0.5, b.ty + 0.5, '#7dff8a');
+        mark(b.tx + 0.5, b.ty + 0.5, '#7dff8a', 'move');
         return;
       }
     }
@@ -431,7 +431,7 @@ export class Input {
     const soldiers = ids.filter((id) => this.state.units.get(id)?.v.type !== 'worker').length;
     const formation = soldiers >= 2 ? this.formation : 'loose';
     this.net.command({ kind: 'move', unitIds: ids, x, y, formation, ...(this.runNow() ? {} : { walk: true }), ...extra });
-    mark(x, y, extra.amove ? '#ff9f43' : extra.queue ? '#b8f5c0' : '#7dff8a');
+    mark(x, y, extra.amove ? '#ff9f43' : extra.queue ? '#b8f5c0' : '#7dff8a', extra.amove ? 'amove' : 'move');
   }
 
   /** Atacar-moviendo (Ctrl, o el botón ⚔ de la barra) y cola de órdenes (Shift). El botón se usa una vez. */
@@ -529,7 +529,7 @@ export class Input {
     });
     const now = performance.now();
     this.state.aimAt(ids, x, y, now);
-    for (const s of f.spots) this.markers.push({ x: s.x, y: s.y, color: '#7dff8a', t0: now });
+    for (const s of f.spots) this.markers.push({ x: s.x, y: s.y, color: '#7dff8a', t0: now, kind: 'front' });
   }
 
   // ---------- Grupos ----------
@@ -639,7 +639,7 @@ export class Input {
     const workers = this.ownWorkersSelected();
     this.net.command({ kind: 'build', unitIds: workers, building: g.type, tx: g.tx, ty: g.ty });
     const s = BUILDING_DEFS[g.type].size;
-    this.markers.push({ x: g.tx + s / 2, y: g.ty + s / 2, color: '#5ab0ff', t0: performance.now() });
+    this.markers.push({ x: g.tx + s / 2, y: g.ty + s / 2, color: '#5ab0ff', t0: performance.now(), kind: 'build' });
     if (!keepPlacing) this.ghost = null;
   }
 
@@ -697,7 +697,7 @@ export class Input {
     if (workers.length > 0 && g.line?.some((t) => t.ok)) {
       this.net.command({ kind: 'wall', unitIds: workers, x0: start.tx, y0: start.ty, x1: g.tx, y1: g.ty });
       const now = performance.now();
-      for (const t of g.line) if (t.ok) this.markers.push({ x: t.x + 0.5, y: t.y + 0.5, color: '#5ab0ff', t0: now });
+      for (const t of g.line) if (t.ok) this.markers.push({ x: t.x + 0.5, y: t.y + 0.5, color: '#5ab0ff', t0: now, kind: 'build' });
     }
     g.line = undefined;
     if (!keepPlacing) this.ghost = null;
