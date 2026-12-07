@@ -235,7 +235,7 @@ export function renderRegimentCardHtml(card: RegimentCardData, iconHtml: string)
   const tipPlain = `${card.unitName} (${card.unitTypeLabel}) · ${card.soldiersRemaining}/${card.regimentSize} · HP ${pct(card.hpFrac)}% · Morale ${pct(card.moraleFrac)}%${card.fatigueFrac !== null ? ` · Fatigue ${pct(card.fatigueFrac)}%` : ''}${card.ammoFrac !== null ? ` · Ammo ${pct(card.ammoFrac)}%` : ''} · ${card.activeState}`;
   const tipHtml = buildRegimentTooltipHtml(card);
 
-  return `<div class="card reg ${card.warn ? 'warn' : ''}" data-id="${card.representativeId}" data-reg="${card.regimentId}" data-tip-html="${escHtml(tipHtml)}" title="${escHtml(tipPlain)}" style="color:${escHtml(card.color)}">
+  return `<div class="card reg ${card.warn ? 'warn' : ''}" data-id="${card.representativeId}" data-reg="${card.regimentId}" data-tip-html="${escHtml(tipHtml)}" aria-label="${escHtml(tipPlain)}" style="color:${escHtml(card.color)}">
     <div class="reg-head">${iconHtml}<span class="count">${card.soldiersRemaining}<small>/${card.regimentSize}</small></span></div>
     ${rankBadges}${stateIcon}${optionalBadges.length ? `<div class="reg-extras">${optionalBadges.join('')}</div>` : ''}
     <div class="reg-bars">${miniBar('hp', card.hpFrac)}${miniBar('mo', card.moraleFrac)}${card.fatigueFrac !== null ? miniBar('fa', card.fatigueFrac) : ''}${card.ammoFrac !== null ? miniBar('am', card.ammoFrac) : ''}</div>

@@ -1844,3 +1844,148 @@ img.portrait {
 .join-row {
   margin: 4px 0;
 }
+
+/* ---------- Custom floating tooltips ---------- */
+.ui-tooltip {
+  position: fixed;
+  z-index: 6000;
+  max-width: 280px;
+  padding: 7px 9px;
+  background: rgba(18, 13, 9, 0.96);
+  color: #f3ead2;
+  border: 1px solid #c9a24a;
+  border-radius: 5px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  font: 12px/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}
+.ui-tooltip.hidden {
+  display: none;
+}
+.tip-title {
+  font-weight: 700;
+  color: #ffe27a;
+  margin-bottom: 3px;
+}
+.tip-sub {
+  font-weight: 400;
+  color: #c5b69a;
+  font-size: 11px;
+}
+.tip-body {
+  color: #e6dcc4;
+  margin-bottom: 3px;
+}
+.tip-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  font-size: 11px;
+}
+.tip-grid span {
+  color: #b7a88f;
+}
+.tip-grid b {
+  color: #f6efe0;
+  font-weight: 600;
+}
+
+/* ---------- Town Center Command Center & Worker Category Tabs ---------- */
+.cc-header {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 1px 2px 2px;
+  border-bottom: 1px solid rgba(201, 162, 74, 0.25);
+  font-size: 11px;
+}
+.cc-title strong {
+  color: #ffe27a;
+  font-size: 12px;
+}
+.cc-era {
+  color: #cbbfa8;
+  margin-left: 4px;
+}
+.cc-meta {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.cc-pill {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e6dcc4;
+}
+.cc-pill.warn {
+  border-color: #ff9f43;
+  color: #ffcc7a;
+}
+.cc-pill.ok {
+  border-color: rgba(125, 255, 138, 0.35);
+  color: #b7eebc;
+}
+.cc-pill.adv {
+  border-color: #5ab0ff;
+  color: #9dd0ff;
+}
+.cc-tabs {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cc-tab {
+  padding: 2px 7px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  color: #cfc3ab;
+  background: #231a12;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.cc-tab:hover {
+  border-color: #c9a24a;
+  color: #fff;
+}
+.cc-tab.on {
+  background: #46341d;
+  border-color: #f0c14b;
+  color: #ffe27a;
+}
+.cc-info {
+  flex: 1 0 100%;
+  padding: 4px 6px;
+  background: rgba(24, 18, 13, 0.72);
+  border: 1px solid rgba(201, 162, 74, 0.3);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.cc-info-title {
+  font-weight: 700;
+  color: #ffe27a;
+  margin-bottom: 3px;
+}
+.cc-info-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 3px;
+}
+.cc-info-grid span {
+  color: #b5a68e;
+}
+.cc-info-grid b {
+  color: #f3ead2;
+}
+.cc-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
