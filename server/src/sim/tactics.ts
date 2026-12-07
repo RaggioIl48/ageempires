@@ -24,7 +24,7 @@ import type { Unit, World } from './world.ts';
 
 const WALL_FRONT_COS = Math.cos((SHIELD_WALL_FRONT.halfAngle * Math.PI) / 180);
 /** Steps between two looks at a soldier's surroundings (staggered by id). */
-const SITUATION_EVERY = 3;
+const SITUATION_EVERY = 5;
 /** Distance (tiles) at which an enemy counts as "in melee contact" for cohesion. */
 const CONTACT_RADIUS = 1.2;
 
@@ -78,12 +78,13 @@ const ordered = (u: Unit): boolean => {
   return c === 'infantry' || c === 'cavalry' || c === 'ranged';
 };
 
-/** Last look at each soldier's surroundings, per match (flags: DANGER | CONTACT | FOREST). */
+/** Last look at each soldier's surroundings, per match: tick × LOOK_TICK + flags (DANGER | CONTACT | FOREST). */
+const LOOK_TICK = 8;
 const seenByWorld = new WeakMap<World, Map<number, number>>();
 
 /** Is the enemy within SITUATION.radius of this soldier (as of its last look)? */
 export function inDanger(world: World, u: Unit): boolean {
-  return ((seenByWorld.get(world)?.get(u.id) ?? 0) & DANGER) !== 0;
+  return (((seenByWorld.get(world)?.get(u.id) ?? 0) % LOOK_TICK) & DANGER) !== 0;
 }
 
 /** Can this soldier brace right now (standing still, in order, not shaken)? */
@@ -136,7 +137,7 @@ function look(world: World, grid: UnitGrid, u: Unit, seen: Map<number, number>, 
     }
   }
   if (inForest(world, u.x, u.y)) flags |= FOREST;
-  seen.set(u.id, flags);
+  seen.set(u.id, world.tick * LOOK_TICK + flags);
   if (!hasMorale(u) || u.routing > 0) return;
   let loss = 0;
   // Local numbers: only when clearly outnumbered, and capped (a good position must stay holdable).
@@ -183,14 +184,16 @@ export function updateTactics(world: World, dt: number): void {
   for (const u of world.units.values()) {
     if (u.hp <= 0) continue;
     if (ordered(u)) {
-      let flags = seen.get(u.id);
-      if (flags === undefined || (world.tick + u.id) % SITUATION_EVERY === 0) {
+      let last = seen.get(u.id);
+      if (last === undefined || (world.tick + u.id) % SITUATION_EVERY === 0) {
         grid ??= new UnitGrid(world);
         alive ??= regimentStrength(world);
-        look(world, grid, u, seen, alive, flags === undefined ? dt : SITUATION_EVERY * dt);
-        flags = seen.get(u.id)!;
+        // Morale for the time really elapsed since the last look (one step for the very first one).
+        const secs = last === undefined ? dt : (world.tick - Math.floor(last / LOOK_TICK)) * dt;
+        look(world, grid, u, seen, alive, secs);
+        last = seen.get(u.id)!;
       }
-      updateCohesion(u, flags, dt);
+      updateCohesion(u, last % LOOK_TICK, dt);
     }
     if (canBrace(u)) u.brace = Math.min(1, u.brace + dt / BRACE.seconds);
     else u.brace = 0;

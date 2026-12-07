@@ -132,7 +132,10 @@ describe('morale from the local situation', () => {
   it('a soldier with no friend nearby and enemies close feels isolated', () => {
     const alone = situation(0, 1);
     tactics(alone.w, 2);
-    expect(alone.me.morale).toBeCloseTo(100 - 2 * SITUATION.isolated, 0);
+    // Morale is charged at each look (every half second), so up to one look interval may not be charged yet.
+    const lost = 100 - alone.me.morale;
+    expect(lost).toBeLessThanOrEqual(2 * SITUATION.isolated + 0.01);
+    expect(lost).toBeGreaterThanOrEqual(1.5 * SITUATION.isolated - 0.01);
   });
 
   it('a regiment that has lost half its men keeps losing morale near the enemy, and cannot fully recover', () => {
