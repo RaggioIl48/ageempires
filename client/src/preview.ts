@@ -6,6 +6,7 @@ import { BUILD_MENU, BUILDING_DEFS, PLAYER_COLORS, type FactionId, type UnitType
 import type { UnitView } from '../../shared/protocol.ts';
 import { artUrl, drawDyingUnit, drawSpriteUnit, forceSheet, loadArt, preloadGame, setLod } from './art.ts';
 import { buildBenchScene, stepBenchScene } from './benchScene.ts';
+import { QUALITY_CONFIGS, type ResolvedQuality } from './graphics.ts';
 import { Minimap } from './minimap.ts';
 import { Renderer } from './render.ts';
 import { drawBuilding, setWallLookup } from './sprites.ts';
@@ -217,13 +218,15 @@ async function sceneStress(): Promise<void> {
   const fog = q.get('fog') !== '0';
   const zoom = Math.min(2.5, Math.max(0.4, Number(q.get('zoom')) || 0.85));
   const pan = q.get('pan') === '1';
+  const qName = (q.get('quality') ?? 'medium') as ResolvedQuality;
+  const qCfg = QUALITY_CONFIGS[qName] ?? QUALITY_CONFIGS.medium;
   document.querySelector('header')!.innerHTML = '<b>Scene benchmark</b> <span id="stats">loading…</span>';
   await loadArt();
   const scene = buildBenchScene({ units, mapSize, fog });
   const players = [...scene.state.players.values()].map((p) => ({ faction: p.faction, color: p.color }));
   await preloadGame(players, () => {}, ctx);
 
-  const dpr = renderDpr();
+  const dpr = renderDpr(qCfg.maxDpr);
   const width = document.documentElement.clientWidth;
   const height = Math.max(240, innerHeight - 40);
   canvas.width = Math.round(width * dpr);
@@ -239,6 +242,7 @@ async function sceneStress(): Promise<void> {
   cam.centerOn(mapSize / 2, mapSize / 2);
 
   const renderer = new Renderer();
+  renderer.setQuality(qCfg);
   const bakeStart = performance.now();
   renderer.setMap(scene.state);
   const terrainBakeMs = performance.now() - bakeStart;
@@ -247,6 +251,7 @@ async function sceneStress(): Promise<void> {
   miniCanvas.style.cssText = 'position:fixed;right:10px;bottom:10px;width:192px;height:96px;border:1px solid #8a6a3f;background:#0c0f13;';
   document.body.appendChild(miniCanvas);
   const minimap = new Minimap(miniCanvas, cam, scene.state, renderer, { commandAt: () => {} } as never);
+  minimap.setMaxDpr(qCfg.maxDpr);
   minimap.reset();
 
   const sel = {

@@ -146,6 +146,8 @@ export class ClientState {
   techs = new Map<number, TechMask>();
   /** Sube cuando alguien cambia de era o investiga algo. */
   techVersion = 0;
+  private statsCache = new Map<number, Map<UnitType, { faction: FactionId; mask: TechMask; stats: UnitStats }>>();
+  private buildingHpCache = new Map<number, Map<BuildingType, { faction: FactionId; mask: TechMask; hp: number }>>();
   /** Precios del Mercado [comida, madera, piedra], en metal por lote. */
   market: number[] = [];
   /** Guerra: ejércitos en marcha, batallas en curso y resultados por mostrar. */
@@ -256,6 +258,8 @@ export class ClientState {
         this.battles = [];
         this.battleResults = [];
         this.techs.clear();
+        this.statsCache.clear();
+        this.buildingHpCache.clear();
         this.nodesVersion++;
         break;
       }
@@ -294,7 +298,10 @@ export class ClientState {
     const p = d.p ?? [];
     for (let i = 0; i + 2 < p.length; i += 3) {
       const cu = this.units.get(p[i]);
-      if (cu) cu.v = { ...cu.v, x: p[i + 1] / 100, y: p[i + 2] / 100 };
+      if (cu) {
+        cu.v.x = p[i + 1] / 100;
+        cu.v.y = p[i + 2] / 100;
+      }
     }
     // Historial por paso (todas, también las quietas: así se sabe que seguían ahí).
     for (const cu of this.units.values()) {
@@ -305,15 +312,15 @@ export class ClientState {
     }
     this.drawClock.observe(d.k, now);
     for (const cu of this.units.values()) this.updateFace(cu, now);
-    const events = (d.e ?? []).map(decodeEvent);
+    const events = d.e?.length ? d.e.map(decodeEvent) : [];
     this.lastEvents = events;
-    const deaths = events.filter((e) => e.k === 'death');
+    const deaths = events.length ? events.filter((e) => e.k === 'death') : [];
     for (const id of d.ur ?? []) {
       const cu = this.units.get(id);
       // Si cayó en combate (hay un evento de muerte donde estaba), queda en el suelo un momento.
-      const e = cu ? deaths.find((e) => Math.abs(e.x - cu.v.x) < 0.8 && Math.abs(e.y - cu.v.y) < 0.8) : undefined;
+      const e = cu && deaths.length ? deaths.find((ev) => Math.abs(ev.x - cu.v.x) < 0.8 && Math.abs(ev.y - cu.v.y) < 0.8) : undefined;
       if (cu && e && e.k === 'death') {
-        this.corpses.push({ v: cu.v, face: cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
+        this.corpses.push({ v: { ...cu.v }, face: cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
         if (this.corpses.length > 220) this.corpses.shift();
       }
       this.units.delete(id);
@@ -488,7 +495,15 @@ export class ClientState {
 
   /** Estadísticas reales de una unidad (facción y tecnologías de su dueño). */
   statsOf(owner: number, type: UnitType): UnitStats {
-    return unitStats(this.faction(owner), type, this.techsOf(owner));
+    const faction = this.faction(owner);
+    const mask = this.techsOf(owner);
+    let byType = this.statsCache.get(owner);
+    const hit = byType?.get(type);
+    if (hit && hit.faction === faction && hit.mask === mask) return hit.stats;
+    if (!byType) this.statsCache.set(owner, (byType = new Map()));
+    const stats = unitStats(faction, type, mask);
+    byType.set(type, { faction, mask, stats });
+    return stats;
   }
 
   /** Nombre de una unidad de ese jugador (con sus evoluciones: Piquero, élites…). */
@@ -498,7 +513,15 @@ export class ClientState {
   }
 
   maxHpOf(b: BuildingView): number {
-    return buildingMaxHp(this.faction(b.owner), b.type, this.techsOf(b.owner));
+    const faction = this.faction(b.owner);
+    const mask = this.techsOf(b.owner);
+    let byType = this.buildingHpCache.get(b.owner);
+    const hit = byType?.get(b.type);
+    if (hit && hit.faction === faction && hit.mask === mask) return hit.hp;
+    if (!byType) this.buildingHpCache.set(b.owner, (byType = new Map()));
+    const hp = buildingMaxHp(faction, b.type, mask);
+    byType.set(b.type, { faction, mask, hp });
+    return hp;
   }
 
   tile(x: number, y: number): number {

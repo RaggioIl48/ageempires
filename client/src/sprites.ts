@@ -5,7 +5,7 @@
 
 import { BUILDING_DEFS, type FactionId, type ResourceType, type UnitType } from '../../shared/data.ts';
 import type { BuildingView, NodeView, UnitView } from '../../shared/protocol.ts';
-import { buildingSprite, drawSpriteUnit, spriteTop, treeSpecies, treeSprite, wallPiece, type BuildingSprite, type WallPieces } from './art.ts';
+import { artFrameStats, buildingSprite, drawSpriteUnit, spriteTop, treeSpecies, treeSprite, wallPiece, type BuildingSprite, type WallPieces } from './art.ts';
 import { worldToPx } from './view.ts';
 
 export const RESOURCE_COLORS: Record<ResourceType, string> = {
@@ -102,15 +102,23 @@ export function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: 
   ctx.stroke();
 }
 
+const shadeCache = new Map<string, string>();
 /** Oscurece (f<1) o aclara (f>1) un color #rrggbb o rgb(r,g,b). */
 export function shade(color: string, f: number): string {
+  const qf = Math.round(f * 1000) / 1000;
+  const key = `${color}|${qf}`;
+  const hit = shadeCache.get(key);
+  if (hit) return hit;
   let r: number, g: number, b: number;
   if (color.startsWith('#')) {
     const n = parseInt(color.slice(1), 16);
     [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   } else [r, g, b] = (color.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
-  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  return `rgb(${ch(r)},${ch(g)},${ch(b)})`;
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * qf)));
+  const out = `rgb(${ch(r)},${ch(g)},${ch(b)})`;
+  if (shadeCache.size >= 512) shadeCache.delete(shadeCache.keys().next().value!);
+  shadeCache.set(key, out);
+  return out;
 }
 
 export function outlineFootprint(ctx: CanvasRenderingContext2D, tx: number, ty: number, s: number, color: string, lw = 1.5): void {
@@ -225,6 +233,7 @@ export function drawNode(ctx: CanvasRenderingContext2D, n: NodeView, x: number, 
       const stage = n.amount >= 55 ? 4 : n.amount >= 25 ? 3 : 2;
       const t = n0 ? treeSprite(Math.floor(r * n0), stage, x, y, 0.78) : null;
       if (t) {
+        artFrameStats.buildingDraws++;
         ctx.drawImage(t.img, t.x, t.y, t.w, t.h);
         break;
       }
@@ -349,8 +358,12 @@ export function setWallLookup(f: (tx: number, ty: number, owner: number) => bool
 }
 
 function drawArt(ctx: CanvasRenderingContext2D, a: BuildingSprite): void {
+  artFrameStats.buildingDraws++;
   ctx.drawImage(a.img, a.x, a.y, a.w, a.h);
-  if (a.tint) ctx.drawImage(a.tint, a.x, a.y, a.w, a.h);
+  if (a.tint) {
+    artFrameStats.tintDraws++;
+    ctx.drawImage(a.tint, a.x, a.y, a.w, a.h);
+  }
 }
 
 /**
@@ -1423,6 +1436,7 @@ export function drawUnit(
   faction?: FactionId,
   elite = false,
   face = Math.PI / 2,
+  selected = false,
 ): void {
   // Primero el arte de sprites (proyectos abiertos); si no hay, las formas de abajo.
   // El avión vuela: su sombra queda en el suelo y la figura, arriba (con un leve vaivén).
@@ -1434,7 +1448,7 @@ export function drawUnit(
     ctx.fill();
   }
   const bob = flying ? Math.sin(now / 500 + u.id) * 2 : 0;
-  const art = faction ? drawSpriteUnit(ctx, u, x, flying ? y - FLY_HEIGHT + bob : y, color, now, faction, face, flying ? 0 : UNIT_LOOK[u.type].half) : null;
+  const art = faction ? drawSpriteUnit(ctx, u, x, flying ? y - FLY_HEIGHT + bob : y, color, now, faction, face, flying ? 0 : UNIT_LOOK[u.type].half, selected) : null;
   if (art) {
     if (u.carryType && u.carryAmount) {
       ctx.fillStyle = RESOURCE_COLORS[u.carryType];

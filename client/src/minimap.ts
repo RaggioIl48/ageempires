@@ -4,7 +4,7 @@
 import { BUILDING_DEFS, type NodeType } from '../../shared/data.ts';
 import { renderDpr } from './view.ts';
 import type { Input } from './input.ts';
-import { TEX, type Renderer } from './render.ts';
+import { type Renderer } from './render.ts';
 import type { ClientState } from './state.ts';
 import type { Camera } from './view.ts';
 
@@ -18,10 +18,13 @@ const NODE_DOT: Record<NodeType, string> = {
 export class Minimap {
   private base = document.createElement('canvas'); // terreno + recursos
   private fog = document.createElement('canvas'); // niebla: 1 px por casilla
+  private fogImg: ImageData | null = null;
+  private dots = new Map<number, Set<number>>();
   private fogVersion = -1;
   private baseVersion = -1;
   private lastBaseAt = 0;
   private dragging = false;
+  private maxDpr = 1.5;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -75,19 +78,28 @@ export class Minimap {
     if (this.fogVersion === this.state.fogVersion) return;
     this.fogVersion = this.state.fogVersion;
     const n = this.state.size;
-    if (this.fog.width !== n) this.fog.width = this.fog.height = n;
+    if (this.fog.width !== n) {
+      this.fog.width = this.fog.height = n;
+      this.fogImg = null;
+    }
     const ctx = this.fog.getContext('2d')!;
-    const img = ctx.createImageData(n, n);
+    if (!this.fogImg || this.fogImg.width !== n) this.fogImg = ctx.createImageData(n, n);
+    const data = this.fogImg.data;
     for (let i = 0; i < n * n; i++) {
       const f = this.state.fogLevel[i];
-      img.data[i * 4 + 3] = Math.round(255 * Math.min(0.6, f * 1.2));
+      data[i * 4 + 3] = Math.round(255 * Math.min(0.6, f * 1.2));
     }
-    ctx.putImageData(img, 0, 0);
+    ctx.putImageData(this.fogImg, 0, 0);
+  }
+
+  setMaxDpr(maxDpr: number): void {
+    this.maxDpr = maxDpr;
   }
 
   /** Llamar al recibir un mapa nuevo: el fondo se redibuja de inmediato. */
   reset(): void {
     this.baseVersion = -1;
+    this.fogVersion = -1;
   }
 
   private rebuildBase(dpr: number): boolean {
@@ -97,7 +109,8 @@ export class Minimap {
     this.base.height = Math.round(this.H * dpr);
     const ctx = this.base.getContext('2d')!;
     const s = this.s;
-    ctx.setTransform((dpr * s) / TEX, (dpr * s) / (2 * TEX), (-dpr * s) / TEX, (dpr * s) / (2 * TEX), (dpr * this.W) / 2, 0);
+    const texScale = tex.width / Math.max(1, this.state.size);
+    ctx.setTransform((dpr * s) / texScale, (dpr * s) / (2 * texScale), (-dpr * s) / texScale, (dpr * s) / (2 * texScale), (dpr * this.W) / 2, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(tex, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -110,7 +123,7 @@ export class Minimap {
   }
 
   draw(now: number): void {
-    const dpr = renderDpr();
+    const dpr = renderDpr(this.maxDpr);
     const wantW = Math.round(this.W * dpr), wantH = Math.round(this.H * dpr);
     if (this.canvas.width !== wantW || this.canvas.height !== wantH) {
       this.canvas.width = wantW;
@@ -154,15 +167,16 @@ export class Minimap {
       ctx.fillStyle = this.state.color(b.owner);
       ctx.fillRect(p.mx - 2.5, p.my - 2.5, 5, 5);
     }
-    // Tropas: un punto por píxel y por jugador (un ejército de 200 son pocos puntos), agrupados por color.
-    const dots = new Map<number, Set<number>>();
+    // Tropas: un punto por píxel y por jugador, agrupados por color (reutiliza Sets).
+    for (const set of this.dots.values()) set.clear();
     for (const u of this.state.units.values()) {
       const p = this.toMini(u.v.x, u.v.y);
-      let set = dots.get(u.v.owner);
-      if (!set) dots.set(u.v.owner, (set = new Set()));
+      let set = this.dots.get(u.v.owner);
+      if (!set) this.dots.set(u.v.owner, (set = new Set()));
       set.add(Math.round(p.my * 2) * 4096 + Math.round(p.mx * 2));
     }
-    for (const [owner, set] of dots) {
+    for (const [owner, set] of this.dots) {
+      if (set.size === 0) continue;
       ctx.fillStyle = this.state.color(owner);
       for (const k of set) ctx.fillRect((k % 4096) / 2 - 1.25, Math.floor(k / 4096) / 2 - 1.25, 2.5, 2.5);
     }
