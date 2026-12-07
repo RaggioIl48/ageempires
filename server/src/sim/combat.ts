@@ -20,7 +20,7 @@ import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
 import { contactSlots, type ContactSlots } from './contact.ts';
 import { COHESION } from '../../../shared/tactics.ts';
-import { cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
+import { chargeSlope, cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
 
@@ -207,10 +207,13 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
       logCombat(world, `charge.${owner}.braced`);
       world.events.push({ k: 'hit', x: attacker.x, y: attacker.y });
     } else {
-      dmg = Math.round(dmg * chargeOf(world.factionOf(owner)));
+      // Pendiente (Battle Engine 2.0): cuesta abajo la carga pega más; cuesta arriba pierde impulso.
+      const slope = t.kind === 'unit' ? chargeSlope(world.unitHeight(attacker) - world.unitHeight(t.unit)) : 1;
+      if (slope !== 1) logCombat(world, slope > 1 ? 'terrain.chargeDownhill' : 'terrain.chargeUphill');
+      dmg = Math.round(dmg * (1 + (chargeOf(world.factionOf(owner)) - 1) * slope));
       charge = true;
       logCombat(world, `charge.${owner}.hit`);
-      if (t.kind === 'unit') shake(t.unit, COHESION.chargeHit);
+      if (t.kind === 'unit') shake(t.unit, COHESION.chargeHit * slope);
     }
   }
   if (attacker) attacker.lastStrike = world.tick;

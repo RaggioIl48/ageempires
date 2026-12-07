@@ -49,6 +49,14 @@ export function wallCovers(u: Unit, x: number, y: number): boolean {
 export const cohesionMeleeTaken = (u: Unit): number => 1 + COHESION.meleeTakenAtZero * (1 - u.cohesion / 100);
 export const cohesionMoraleLoss = (u: Unit): number => 1 + COHESION.moraleLossAtZero * (1 - u.cohesion / 100);
 
+/**
+ * Slope of a cavalry charge: multiplies the charge bonus (and the order it breaks) by how many
+ * levels the rider is above (+) or below (−) its target, within TERRAIN.chargeMin..chargeMax.
+ */
+export function chargeSlope(levelsAbove: number): number {
+  return Math.min(TERRAIN.chargeMax, Math.max(TERRAIN.chargeMin, 1 + levelsAbove * TERRAIN.chargePerLevel));
+}
+
 /** Takes cohesion away (never below 0). */
 export function shake(u: Unit, amount: number): void {
   u.cohesion = Math.max(0, u.cohesion - amount);
