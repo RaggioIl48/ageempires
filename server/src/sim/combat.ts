@@ -20,6 +20,7 @@ import { chargeImpact, inForest, launch } from './projectiles.ts';
 import { logCombat } from './combatlog.ts';
 import { contactSlots, type ContactSlots } from './contact.ts';
 import { COHESION, CONTACT } from '../../../shared/tactics.ts';
+import { inStrikeArc, turnToward, turnsSlowly } from './facing.ts';
 import { chargeSlope, cohesionMeleeTaken, formationOf, isBraced, shake, wallCovers } from './tactics.ts';
 
 export type Target = { kind: 'unit'; unit: Unit } | { kind: 'building'; building: Building };
@@ -190,7 +191,8 @@ export function strike(world: World, owner: number, attack: AttackDef, cat: Cate
     // Cohesión: atacado desde varios ángulos pierde el orden.
     if (attack.type === 'melee' && side) shake(t.unit, side === 2 ? COHESION.rearHit : COHESION.flankHit);
   }
-  if (attacker) {
+  if (attacker && !turnsSlowly(attacker)) {
+    // Siege engines and workers face what they hit at once (soldiers turn over time: facing.ts).
     // Quien golpea mira a su objetivo.
     const c = centerOf(t), dx = c.x - attacker.x, dy = c.y - attacker.y, d = Math.hypot(dx, dy);
     if (d > 1e-6) [attacker.fx, attacker.fy] = [dx / d, dy / d];
@@ -387,10 +389,10 @@ export function updateCombat(world: World, dt: number): void {
       u.chaseGoal = null;
       // Combat width: melee needs a free contact slot on the victim (contact.ts).
       if (stats.attack.type === 'melee' && t.kind === 'unit' && !slots.claim(u, t.unit)) {
-        noSlot(world, grid, u, stats, hitsAir, onlyBuildings, slots, crowd);
+        noSlot(world, grid, u, stats, hitsAir, onlyBuildings, slots, crowd, dt);
         continue;
       }
-      if (u.cooldown <= 0) {
+      if (face(u, centerOf(t), slots, dt) && u.cooldown <= 0) {
         strike(world, u.owner, stats.attack, stats.category, u, t, u);
         u.cooldown = stats.attack.cooldown;
       }
@@ -405,7 +407,7 @@ export function updateCombat(world: World, dt: number): void {
         if (u.task.auto) assignAttack(u, blocker.id, true);
         u.path = [];
         u.chaseGoal = null;
-        if (u.cooldown <= 0) {
+        if (face(u, blocker, slots, dt) && u.cooldown <= 0) {
           strike(world, u.owner, stats.attack, stats.category, u, { kind: 'unit', unit: blocker }, u);
           u.cooldown = stats.attack.cooldown;
         }
@@ -593,17 +595,23 @@ function keepContacts(world: World): ContactSlots {
   return slots;
 }
 
+/** Turns towards what it fights (slower if someone is fighting it); true once it can strike. */
+function face(u: Unit, at: { x: number; y: number }, slots: ContactSlots, dt: number): boolean {
+  turnToward(u, at.x - u.x, at.y - u.y, dt, slots.count(u.id) > 0);
+  return inStrikeArc(u, at.x, at.y);
+}
+
 /**
  * In reach of its target but every slot on that side is taken: it deals no melee damage. It fights
  * another enemy in reach that has room, or (if it chose the target itself) looks for a free enemy
  * nearby; otherwise it waits where it is instead of pushing into the melee.
  */
-function noSlot(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World['statsOf']>, hitsAir: boolean, onlyBuildings: boolean, slots: ContactSlots, crowd: Map<number, number>): void {
+function noSlot(world: World, grid: UnitGrid, u: Unit, stats: ReturnType<World['statsOf']>, hitsAir: boolean, onlyBuildings: boolean, slots: ContactSlots, crowd: Map<number, number>, dt: number): void {
   logCombat(world, 'contact.denied');
   const other = onlyBuildings ? null : contactEnemy(world, grid, u, hitsAir, slots);
   if (other && slots.claim(u, other)) {
     if (u.task?.kind === 'attack' && u.task.auto) assignAttack(u, other.id, true);
-    if (u.cooldown <= 0) {
+    if (face(u, other, slots, dt) && u.cooldown <= 0) {
       strike(world, u.owner, stats.attack, stats.category, u, { kind: 'unit', unit: other }, u);
       u.cooldown = stats.attack.cooldown;
     }

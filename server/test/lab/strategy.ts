@@ -1,0 +1,197 @@
+// Strategy scenarios: how long battles of each size last, and whether the player's decisions pay
+// (attacking a rear, holding a good position, relieving tired troops, withdrawing in order).
+// Same rules as scenarios.ts: real engine, real commands, nothing favours a side.
+
+import { REGIMENT_SIZE, UNIT_DEFS, type UnitType } from '../../../shared/data.ts';
+import type { Unit } from '../../src/sim/world.ts';
+import { arena, charge, fight, hill, move, mountains, regiment, type Arena, type LabResult } from './battle-lab.ts';
+
+const N = -1, S = 1;
+
+/** One standard regiment of `type` centred on (cx, cy), facing north or south. */
+function reg(a: Arena, owner: number, type: UnitType, cx: number, cy: number, fy: number, cols?: number): Unit[] {
+  const size = REGIMENT_SIZE[UNIT_DEFS[type].category] ?? 6;
+  return regiment(a.world, owner, type, size, cx, cy, 0, fy, cols ?? size);
+}
+
+function holdPost(units: Unit[]): void {
+  for (const u of units) {
+    u.hold = true;
+    u.post = { x: u.x, y: u.y };
+  }
+}
+
+const nearest = (from: Unit[], to: Unit[]): Unit => {
+  const alive = to.filter((u) => u.hp > 0 && u.routing === 0);
+  const pool = alive.length ? alive : to;
+  const cx = from.reduce((s, u) => s + u.x, 0) / from.length, cy = from.reduce((s, u) => s + u.y, 0) / from.length;
+  return pool.reduce((b, u) => ((u.x - cx) ** 2 + (u.y - cy) ** 2 < (b.x - cx) ** 2 + (b.y - cy) ** 2 ? u : b));
+};
+
+const standing = (a: Arena, us: Unit[]) => us.filter((u) => a.world.units.has(u.id) && u.hp > 0 && u.routing === 0);
+const avg = (us: Unit[], f: (u: Unit) => number) => (us.length ? us.reduce((s, u) => s + f(u), 0) / us.length : 0);
+
+/** Size 1 — skirmish: one regiment of swordsmen against one. */
+export function skirmishSize(): LabResult {
+  const a = arena();
+  const blue = reg(a, 1, 'swordsman', 32, 36, N), red = reg(a, 2, 'swordsman', 32, 28, S);
+  charge(a, blue, nearest(blue, red));
+  charge(a, red, nearest(red, blue));
+  return fight(a, 'S1 skirmish 6 v 6', { 1: blue, 2: red }, 300);
+}
+
+/** A side's army: a front line, an optional second line (reserve), archers and cavalry. */
+function deploy(a: Arena, owner: number, fy: number, lines: number, cx: number, front: number) {
+  const back = (d: number) => front - fy * d;
+  const line = (types: UnitType[], y: number) => types.map((t, i) => reg(a, owner, t, cx + (i - (types.length - 1) / 2) * 6, y, fy));
+  const types: UnitType[] = lines > 1 ? ['spearman', 'swordsman', 'swordsman', 'spearman'] : ['swordsman', 'spearman', 'swordsman'];
+  const first = line(types, front);
+  const reserve = lines > 1 ? line(['swordsman', 'spearman', 'spearman', 'swordsman'], back(5)) : [];
+  const archers = line(lines > 1 ? ['archer', 'archer'] : ['archer'], back(lines > 1 ? 8 : 3));
+  const knights = Array.from({ length: lines > 1 ? 2 : 1 }, (_, i) => reg(a, owner, 'knight', cx + (i === 0 ? 1 : -1) * (types.length * 3 + 5), back(3), fy));
+  return { first, reserve, archers, knights, all: [...first, ...reserve, ...archers, ...knights].flat() };
+}
+
+/** Orders a mirrored army battle: lines attack, archers shoot, cavalry rides at the enemy archers. */
+function armyBattle(name: string, lines: number, reserveAt: number): LabResult {
+  const a = arena(96);
+  const blue = deploy(a, 1, N, lines, 48, 56), red = deploy(a, 2, S, lines, 48, 42);
+  const order = (mine: typeof blue, foe: typeof blue) => {
+    for (const r of mine.first) charge(a, r, nearest(r, foe.first.flat()));
+    for (const r of mine.archers) charge(a, r, nearest(r, foe.first.flat()));
+  };
+  order(blue, red);
+  order(red, blue);
+  const later = (mine: typeof blue, foe: typeof blue) => {
+    for (const r of [...mine.reserve, ...mine.knights]) {
+      const men = standing(a, r);
+      const foes = standing(a, foe.all);
+      if (men.length && foes.length) charge(a, men, nearest(men, foes));
+    }
+  };
+  return fight(a, name, { 1: blue.all, 2: red.all }, 300, (tick) => {
+    if (tick === reserveAt) {
+      later(blue, red);
+      later(red, blue);
+    }
+  });
+}
+
+/** Size 2 — medium: 28 a side (3 infantry regiments, archers, cavalry). */
+export const mediumSize = () => armyBattle('S2 medium 28 v 28', 1, 120);
+/** Size 3 — large: 68 a side in two lines with archers and cavalry; reserves committed at 30 s. */
+export const largeSize = () => armyBattle('S3 large 68 v 68', 2, 300);
+
+/**
+ * Hammer and anvil: 12 holding swordsmen are engaged from the front by 6; another 6 arrive either
+ * behind them (`rear`) or on the same front.
+ */
+export function hammer(rear: boolean): LabResult {
+  const a = arena();
+  const blue = reg(a, 1, 'swordsman', 32, 34, N);
+  holdPost(blue);
+  const anvil = reg(a, 2, 'swordsman', 32, 30, S);
+  const second = rear ? reg(a, 2, 'swordsman', 32, 41, N) : reg(a, 2, 'swordsman', 32, 25, S);
+  charge(a, anvil, nearest(anvil, blue));
+  return fight(a, rear ? 'H1 second regiment in the rear' : 'H2 second regiment in the front', { 1: blue, 2: [...anvil, ...second] }, 200, (tick) => {
+    if (tick === 40 && standing(a, blue).length) charge(a, second, nearest(second, blue));
+  });
+}
+
+/**
+ * Favourable defence: 12 spearmen hold a 3-tile gorge uphill, with 6 archers behind them,
+ * against `ratio` times as many swordsmen.
+ */
+export function favourableDefence(ratio: 3 | 4): LabResult {
+  const a = arena();
+  hill(a.world, 31, 30, 34, 40, 1);
+  mountains(a.world, 0, 28, 31, 36);
+  mountains(a.world, 34, 28, 64, 36);
+  const spears = regiment(a.world, 1, 'spearman', 6, 32.5, 31, 0, N, 3).concat(regiment(a.world, 1, 'spearman', 6, 32.5, 32.8, 0, N, 3));
+  const archers = regiment(a.world, 1, 'archer', 6, 32.5, 34.8, 0, N, 3);
+  holdPost([...spears, ...archers]);
+  const blue = [...spears, ...archers];
+  const red: Unit[] = [];
+  const regs = Math.round((blue.length * ratio) / 6);
+  const waves: Unit[][] = [];
+  for (let i = 0; i < regs; i++) {
+    const r = reg(a, 2, 'swordsman', 32 + ((i % 3) - 1) * 5.5, 22 - Math.floor(i / 3) * 3, S);
+    waves.push(r);
+    red.push(...r);
+  }
+  const order = () => {
+    const foes = standing(a, blue);
+    for (const w of waves) {
+      const men = standing(a, w).filter((u) => u.task === null);
+      if (men.length && foes.length) charge(a, men, nearest(men, foes));
+    }
+  };
+  return fight(a, `D${ratio} spears in a pass vs ${ratio}x`, { 1: blue, 2: red }, 240, (tick) => {
+    if (tick % 50 === 0) order();
+  });
+}
+
+/**
+ * Relief: 6 tired Blue swordsmen are fighting 6 fresh Red ones, with 6 fresh Blue behind.
+ * `relieve` walks the tired regiment out when the reserve goes in; otherwise it stays in the fight.
+ */
+export function relief(relieve: boolean): LabResult & { veterans: number } {
+  const a = arena();
+  const tired = reg(a, 1, 'swordsman', 32, 33, N), fresh = reg(a, 1, 'swordsman', 32, 37, N);
+  const red = reg(a, 2, 'swordsman', 32, 31.4, S), redMore = reg(a, 2, 'swordsman', 32, 25, S);
+  for (const u of tired) [u.stamina, u.morale] = [25, 60];
+  holdPost(fresh);
+  charge(a, tired, nearest(tired, red));
+  charge(a, red, nearest(red, tired));
+  const r = fight(a, relieve ? 'R1 tired regiment relieved' : 'R2 tired regiment stays', { 1: [...tired, ...fresh], 2: [...red, ...redMore] }, 200, (tick) => {
+    if (tick === 20) {
+      if (relieve && standing(a, tired).length) move(a, standing(a, tired), 32, 43, true);
+      charge(a, fresh, nearest(fresh, red));
+    }
+    if (tick === 150) {
+      if (standing(a, redMore).length && standing(a, [...tired, ...fresh]).length) charge(a, redMore, nearest(redMore, [...tired, ...fresh]));
+    }
+  });
+  return { ...r, veterans: tired.filter((u) => a.world.units.has(u.id) && u.hp > 0).length };
+}
+
+export interface WithdrawResult {
+  mode: 'stay' | 'walk' | 'run';
+  alive: number;
+  routs: number;
+  /** Average morale and stamina of the survivors 25 s after the order. */
+  morale: number;
+  stamina: number;
+  /** Hits taken on the flank or back. */
+  turnedHits: number;
+}
+
+/** A shaken, tired regiment in contact with a stronger one: stay, walk back or run back. */
+export function withdraw(mode: 'stay' | 'walk' | 'run'): WithdrawResult {
+  const a = arena();
+  const blue = reg(a, 1, 'swordsman', 32, 33, N), red = reg(a, 2, 'swordsman', 32, 31.4, S);
+  for (const u of blue) [u.stamina, u.morale] = [40, 55];
+  charge(a, blue, nearest(blue, red));
+  charge(a, red, nearest(red, blue));
+  for (let t = 0; t < 270; t++) {
+    if (t === 20 && mode !== 'stay') move(a, standing(a, blue), 32, 46, mode === 'walk');
+    a.game.step();
+  }
+  const alive = blue.filter((u) => a.world.units.has(u.id) && u.hp > 0);
+  return {
+    mode,
+    alive: alive.length,
+    routs: a.world.lab!.get('rout.1') ?? 0,
+    morale: Math.round(avg(alive, (u) => u.morale)),
+    stamina: Math.round(avg(alive, (u) => u.stamina)),
+    turnedHits: (a.world.lab!.get('hit.2.flank') ?? 0) + (a.world.lab!.get('hit.2.rear') ?? 0),
+  };
+}
+
+/** Every strategy scenario, in report order. */
+export function strategyScenarios() {
+  return {
+    battles: [skirmishSize(), mediumSize(), largeSize(), hammer(true), hammer(false), favourableDefence(3), favourableDefence(4), relief(true), relief(false)],
+    withdrawals: [withdraw('stay'), withdraw('walk'), withdraw('run')],
+  };
+}

@@ -126,6 +126,7 @@ describe('construction', () => {
     run(g, 5);
     b.hp = 0.5; // on its last legs
     const enemy = w.addUnit('warrior', 2, 15.5, 11.5);
+    [enemy.fx, enemy.fy] = [-1, 0]; // already facing the building: turning takes time
     g.enqueue(2, { kind: 'attack', unitIds: [enemy.id], targetId: b.id });
     runUntil(g, () => !w.buildings.has(b.id), 10);
     expect(w.buildings.has(b.id)).toBe(false);

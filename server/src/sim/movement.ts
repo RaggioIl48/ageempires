@@ -10,12 +10,21 @@ import { isEnemy } from './diplomacy.ts';
 import { WALL, type Point, type Unit, type World } from './world.ts';
 import { COHESION } from '../../../shared/tactics.ts';
 import { formationOf, inDanger, shake } from './tactics.ts';
+import { turnToward, turnsSlowly } from './facing.ts';
+import { contactSlots } from './contact.ts';
 
 /** Avanza cada unidad por su camino. `dt` en segundos. */
 export function moveUnits(world: World, dt: number): void {
   const bodies = bucketBodies(world);
+  const slots = contactSlots(world);
   for (const u of world.units.values()) {
     if (u.path.length === 0 || u.down > 0) {
+      // Standing and ordered to face somewhere: it turns over a few steps (not while fighting).
+      if (u.arriveFace && u.path.length === 0 && u.down === 0 && u.task?.kind !== 'attack') {
+        const [fx, fy] = u.arriveFace;
+        turnToward(u, fx, fy, dt, slots.count(u.id) > 0);
+        if (u.fx * fx + u.fy * fy > 0.99999) u.arriveFace = null;
+      }
       // Parado (o derribado): pierde el impulso en ~0,6 s (salvo en medio del choque de una carga).
       if (u.momentum > 0 && !(u.passUntil > world.tick)) u.momentum = u.down > 0 ? 0 : Math.max(0, u.momentum - dt / 0.6);
       continue;
@@ -58,6 +67,7 @@ export function moveUnits(world: World, dt: number): void {
       }
     }
     const walked = budget;
+    let walkX = 0, walkY = 0;
     while (budget > 0 && u.path.length > 0) {
       const wp = u.path[0];
       const d = Math.hypot(wp.x - u.x, wp.y - u.y);
@@ -89,7 +99,11 @@ export function moveUnits(world: World, dt: number): void {
         rerouteBlocked(world, u);
         break;
       }
-      if (step > 1e-6 && heading === null) [u.fx, u.fy] = [(nx - u.x) / step, (ny - u.y) / step]; // mira hacia donde camina
+      // Mira hacia donde camina (soldiers turn over time, see facing.ts).
+      if (step > 1e-6 && heading === null) {
+        walkX = (nx - u.x) / step;
+        walkY = (ny - u.y) / step;
+      }
       u.x = nx;
       u.y = ny;
       budget -= step;
@@ -97,6 +111,7 @@ export function moveUnits(world: World, dt: number): void {
       else if (step < Math.min(d, budget + step) - 1e-6) break; // rodeó o se frenó: sigue el próximo paso
     }
     if (heading !== null) [u.fx, u.fy] = [Math.cos(heading), Math.sin(heading)];
+    else if (walkX || walkY) turnToward(u, walkX, walkY, dt, slots.count(u.id) > 0);
     // Sube a una muralla enemiga desde el suelo: con escalas tarda; por una torre acoplada, no.
     if (!wasOnWall && world.onWall(u) >= 2) {
       const i = Math.floor(u.y) * world.size + Math.floor(u.x);
@@ -108,7 +123,7 @@ export function moveUnits(world: World, dt: number): void {
     if (u.path.length === 0 && u.state === 'moving') {
       u.state = 'idle';
       u.speedCap = 0;
-      if (u.arriveFace) {
+      if (u.arriveFace && !turnsSlowly(u)) {
         [u.fx, u.fy] = u.arriveFace;
         u.arriveFace = null;
       }
@@ -234,7 +249,7 @@ export function moveGroup(
     u.walking = soldier && !run;
     u.hold = plan !== null && soldier;
     if (u.guard || u.hold) u.post = { ...spot };
-    if (plan && u.state === 'idle') [u.fx, u.fy] = u.arriveFace!;
+    if (plan && u.state === 'idle' && !turnsSlowly(u)) [u.fx, u.fy] = u.arriveFace!;
   }
   // En formación, todos al paso del más lento (los aviones y el asedio van aparte).
   if (ranked) {

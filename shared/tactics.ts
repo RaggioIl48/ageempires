@@ -113,6 +113,16 @@ export const TACTICAL_FLAGS = {
   exhausted: 4,
 } as const;
 
+/** Turning: facing changes take time (see server/src/sim/facing.ts). Degrees per second. */
+export const TURN = {
+  /** Not being fought in melee. */
+  freeDegPerSec: 120,
+  /** With an enemy fighting it in melee. */
+  engagedDegPerSec: 55,
+  /** A soldier can only strike what is within this angle of where it faces. */
+  strikeArcDeg: 75,
+} as const;
+
 /** Terrain and tactical physics. */
 export const TERRAIN = {
   /** Charge bonus multiplier per level the rider is above (+) or below (−) its target. */
