@@ -40,6 +40,7 @@ export class Net {
     private onStatus: (s: NetStatus) => void,
     /** Se llama cada vez que la conexión queda lista (la primera y tras reconectar). */
     private onOpen: () => void,
+    private onCommand?: (cmd: Command) => void,
   ) {}
 
   connect(): void {
@@ -66,11 +67,17 @@ export class Net {
     this.onStatus(s);
   }
 
+  private transmit(msg: ClientMessage): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify(msg));
+    return true;
+  }
+
   send(msg: ClientMessage): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    this.transmit(msg);
   }
 
   command(cmd: Command): void {
-    this.send({ t: 'cmd', cmd });
+    if (this.transmit({ t: 'cmd', cmd })) this.onCommand?.(cmd);
   }
 }

@@ -27,7 +27,9 @@ import { ClientState } from './state.ts';
 import { attachTooltipRoot } from './tooltip.ts';
 import { Camera, renderDpr } from './view.ts';
 import { formatPerfReadout, PerfMeter, perfVerdict } from './perf.ts';
-import { Sound } from './sound.ts';
+import { GameAudio } from './audio/gameAudio.ts';
+import { createAudioPackLoader } from './audio/loadMatchPacks.ts';
+import { matchAudioListener } from './audio/matchVisibility.ts';
 import { LoadingScreen } from './loading.ts';
 
 export class GameView {
@@ -56,8 +58,21 @@ export class GameView {
   loadMs = 0;
   private readonly perfBox = document.getElementById('perf')!;
   readonly perf = new PerfMeter();
-  /** Sonido de batalla (M = silencio). */
-  readonly sound = new Sound();
+  private readonly subtitle = document.getElementById('audio-subtitle')!;
+  private subtitleTimer = 0;
+  readonly audio = new GameAudio({
+    baseUrl: `${import.meta.env.BASE_URL}audio/`,
+    onSubtitle: ({ text, placeholder }) => {
+      this.clearAudioSubtitle();
+      this.subtitle.textContent = placeholder ? `Unit command · ${text}` : text;
+      this.subtitle.classList.remove('hidden');
+      this.subtitleTimer = window.setTimeout(() => this.clearAudioSubtitle(), 2200);
+    },
+  });
+  private readonly loadAudioPacks = createAudioPackLoader(
+    `${import.meta.env.BASE_URL}audio/packs/t2a.json`,
+    (entry) => this.audio.addPack(entry).pack !== null,
+  );
   private prefs: GraphicsPreferences = loadGraphicsPrefs();
   private readonly autoQuality = new AutoQualityController('medium');
   private activeQuality: QualityConfig;
@@ -82,6 +97,9 @@ export class GameView {
     this.war = new WarPanel(this.state, this.input, this.cam, net);
     this.hud.onMarch = () => this.war.toggleMenu();
     this.input.onSelectionChange = () => {
+      if (this.active && this.matchConnectionReady && !this.state.spectator) {
+        this.audio.onSelect([...this.input.sel.units].filter((id) => this.state.units.get(id)?.v.owner === this.state.you));
+      }
       this.hud.bumpSelection();
       this.hud.update();
     };
@@ -128,8 +146,7 @@ export class GameView {
         this.applyQuality(manualQualityChanged);
         this.resize();
       },
-      isMuted: () => this.sound.muted,
-      onToggleMute: () => this.sound.toggle(),
+      audio: this.audio.settings,
       isDebugOpen: () => this.debugPanel.isVisible(),
       onToggleDebug: () => this.toggleDebug(),
       isGuideVisible: () => this.onboarding.isVisible(this.state.spectator),
@@ -139,7 +156,7 @@ export class GameView {
         this.renderQuickGuide();
       },
     });
-    this.sound.onToggle = () => this.settingsPanel.render();
+    this.audio.bind();
     attachTooltipRoot(document.getElementById('screen-game'));
 
     if (this.prefs.debugPanel) {
@@ -156,6 +173,13 @@ export class GameView {
       this.settingsPanel.render();
     });
     window.addEventListener('keydown', (e) => {
+      if (
+        e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea, select')))
+      ) {
+        const settings = this.audio.settings;
+        settings.setMuted('master', !settings.get().master.muted);
+      }
       if (e.code === 'F3') {
         e.preventDefault();
         this.toggleDebug();
@@ -182,11 +206,26 @@ export class GameView {
     this.settingsPanel.render();
   }
 
+  private clearAudioSubtitle(): void {
+    window.clearTimeout(this.subtitleTimer);
+    this.subtitle.textContent = '';
+    this.subtitle.classList.add('hidden');
+  }
+
+  endMatchAudio(): void {
+    this.audio.endMatch();
+    this.clearAudioSubtitle();
+  }
+
   setConnectionStatus(status: NetStatus): void {
     this.hud.setStatus(status);
     if (status !== 'online') {
       this.matchConnectionReady = false;
       this.perf.resetConnection();
+      if (status === 'offline') {
+        this.audio.onDisconnect();
+        this.clearAudioSubtitle();
+      }
     }
     if (this.active) this.showPerf(performance.now());
   }
@@ -219,11 +258,17 @@ export class GameView {
   /** Mensajes de la partida (bienvenida, cambios, jugadores). */
   handle(msg: ServerMessage): void {
     const now = performance.now();
-    const battlesBefore = this.state.battles.length;
     this.state.apply(msg, now);
     if (msg.t === 'd' && this.active) {
       const w = this.cam.width / this.cam.zoom, h = this.cam.height / this.cam.zoom;
-      this.sound.onEvents(this.state.lastEvents, { cx: this.cam.cx, cy: this.cam.cy, w, h }, this.state.battles.length > battlesBefore);
+      this.audio.onDelta({
+        events: this.state.lastEvents,
+        listener: matchAudioListener(this.state, { cx: this.cam.cx, cy: this.cam.cy, w, h }),
+        damaged: this.state.lastDamaged.length > 0,
+        marches: this.state.marches,
+        battles: this.state.battles,
+        pendingWars: this.state.pendingWars,
+      });
       this.input.orders.reconcile(this.state, now);
       if (!this.state.spectator && this.state.lastDamaged.length > 0 && !this.needCenter) {
         const c0 = this.cam.screenToWorld(0, 0);
@@ -239,7 +284,7 @@ export class GameView {
         for (let i = 0; i < this.state.lastDamaged.length; i++) {
           const ev = this.state.lastDamaged[i];
           const created = this.alerts.recordDamage(ev.kind, ev.x, ev.y, now, viewWorld);
-          if (created) this.sound.playAlert(created.kind);
+          if (created) this.audio.onAlert(created.kind);
         }
       }
     }
@@ -255,6 +300,12 @@ export class GameView {
       this.diplo.reset();
       this.alerts.reset();
       this.renderAlerts(now);
+      this.clearAudioSubtitle();
+      this.audio.startMatch({
+        you: this.state.you,
+        civilization: this.state.spectator ? null : this.state.faction(this.state.you),
+      });
+      void this.loadAudioPacks();
       if (this.prefs.quality === 'auto') this.autoQuality.reset('medium');
       this.applyQuality(false);
       this.showLoading();

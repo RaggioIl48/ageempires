@@ -68,7 +68,7 @@ let pendingJoin: { code: string; name: string; token?: string } | null = null;
 let watching: string | null = null;
 let paused = false;
 
-const net = new Net(onMessage, (s) => game.setConnectionStatus(s), onOpen);
+const net = new Net(onMessage, (s) => game.setConnectionStatus(s), onOpen, (cmd) => game.audio.onOrder(cmd));
 const game = new GameView(net);
 const start = new StartScreen(join, (code) => net.send({ t: 'roomLookup', code }));
 const lobby = new LobbyScreen(
@@ -139,6 +139,7 @@ function leaveToStart(message: string): void {
 
 function toStart(message: string): void {
   game.active = false;
+  game.endMatchAudio();
   hideOverlays();
   showScreen('screen-start');
   start.error(message);
@@ -155,6 +156,7 @@ function backToPanel(): void {
   watching = null;
   game.hud.spectator = null;
   game.active = false;
+  game.endMatchAudio();
   hideOverlays();
   showScreen('screen-teacher');
 }
@@ -246,6 +248,7 @@ function onMessage(msg: ServerMessage): void {
         // En la sala de espera se muestra la pantalla de elección.
         if (msg.room.phase === 'lobby') {
           game.active = false;
+          game.endMatchAudio();
           showScreen('screen-lobby');
         }
       }
@@ -277,6 +280,7 @@ function onMessage(msg: ServerMessage): void {
       return;
     case 'paused':
       paused = msg.paused;
+      game.audio.setPaused(paused);
       showPause(msg.paused);
       if (game.hud.spectator) game.hud.spectator.paused = paused;
       game.hud.update();
@@ -291,6 +295,7 @@ function onMessage(msg: ServerMessage): void {
       showQuizResult(msg.ok, msg.answer, msg.fact, msg.wait);
       return;
     case 'ended':
+      game.endMatchAudio();
       showEnd(msg.reason, msg.summary, msg.winners ?? [], msg.history ?? [], msg.chronicle ?? []);
       return;
   }

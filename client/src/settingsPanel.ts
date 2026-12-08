@@ -1,3 +1,5 @@
+import type { SettingsStore } from './audio/settings.ts';
+import { CHANNELS, CHANNEL_LABELS } from './audio/types.ts';
 import {
   saveGraphicsPrefs,
   type GraphicsPreferences,
@@ -10,8 +12,7 @@ export interface SettingsPanelHooks {
   getPrefs: () => GraphicsPreferences;
   getEffectiveQuality: () => ResolvedQuality;
   onPrefsChange: (next: GraphicsPreferences) => void;
-  isMuted: () => boolean;
-  onToggleMute: () => void;
+  audio: SettingsStore;
   isDebugOpen: () => boolean;
   onToggleDebug: () => void;
   isGuideVisible?: () => boolean;
@@ -51,6 +52,16 @@ export class SettingsPanel {
       this.toggle();
     });
 
+    panel?.addEventListener('input', (e) => {
+      const input = e.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      const channel = CHANNELS.find((id) => id === input.dataset.audioVolume);
+      if (channel) this.hooks.audio.setVolume(channel, input.valueAsNumber / 100);
+    });
+    if (panel) this.hooks.audio.subscribe(() => {
+      if (this.open) this.syncAudioControls(panel);
+    });
+
     panel?.addEventListener('click', (e) => {
       const target = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-set]');
       if (!target) return;
@@ -78,8 +89,8 @@ export class SettingsPanel {
         this.hooks.onPrefsChange(next);
         this.render();
       } else if (act === 'mute') {
-        this.hooks.onToggleMute();
-        this.render();
+        const channel = CHANNELS.find((id) => id === val);
+        if (channel) this.hooks.audio.setMuted(channel, !this.hooks.audio.get()[channel].muted);
       } else if (act === 'performance') {
         e.stopPropagation();
         const next = { ...cur, showPerformanceIndicator: !cur.showPerformanceIndicator };
@@ -128,13 +139,32 @@ export class SettingsPanel {
     if (next) this.render();
   }
 
+  private syncAudioControls(panel: HTMLElement): void {
+    const settings = this.hooks.audio.get();
+    for (const channel of CHANNELS) {
+      const volume = Math.round(settings[channel].volume * 100);
+      const slider = panel.querySelector<HTMLInputElement>(`[data-audio-volume="${channel}"]`);
+      if (slider) {
+        slider.value = String(volume);
+        slider.setAttribute('aria-valuetext', `${volume}%`);
+      }
+      const output = panel.querySelector<HTMLOutputElement>(`[data-audio-value="${channel}"]`);
+      if (output) output.value = `${volume}%`;
+      const mute = panel.querySelector<HTMLButtonElement>(`[data-set="mute"][data-val="${channel}"]`);
+      if (mute) {
+        mute.classList.toggle('on', settings[channel].muted);
+        mute.setAttribute('aria-pressed', String(settings[channel].muted));
+        mute.textContent = settings[channel].muted ? 'Muted' : 'Mute';
+      }
+    }
+  }
+
   render(): void {
     if (typeof document === 'undefined' || !this.open) return;
     const panel = document.getElementById('settings-panel');
     if (!panel) return;
     const prefs = this.hooks.getPrefs();
     const eff = this.hooks.getEffectiveQuality();
-    const muted = this.hooks.isMuted();
     const dbg = this.hooks.isDebugOpen();
     const showPerformance = prefs.showPerformanceIndicator;
     const guideOn = this.hooks.isGuideVisible?.() ?? false;
@@ -154,6 +184,14 @@ export class SettingsPanel {
       return `<button type="button" class="set-opt ${on ? 'on' : ''}" data-set="scale" data-val="${s.value}">${s.label}</button>`;
     }).join('');
 
+    const audioControls = CHANNELS.map((channel) => `
+      <div class="set-audio-channel">
+        <label for="volume-${channel}">${CHANNEL_LABELS[channel]}${channel === 'master' ? ' <small>(M)</small>' : ''}</label>
+        <output for="volume-${channel}" data-audio-value="${channel}"></output>
+        <input id="volume-${channel}" type="range" min="0" max="100" step="1" data-audio-volume="${channel}">
+        <button type="button" class="set-toggle" data-set="mute" data-val="${channel}" aria-label="Mute ${CHANNEL_LABELS[channel]}"></button>
+      </div>`).join('');
+
     const html = `
       <div class="set-head">
         <strong>Settings</strong>
@@ -171,9 +209,6 @@ export class SettingsPanel {
         <button type="button" class="set-toggle ${prefs.highContrast ? 'on' : ''}" data-set="hc" aria-pressed="${prefs.highContrast}">
           <span>High Contrast UI</span><b>${prefs.highContrast ? 'ON' : 'OFF'}</b>
         </button>
-        <button type="button" class="set-toggle ${muted ? 'on' : ''}" data-set="mute" aria-pressed="${muted}">
-          <span>Mute Sound <small>(M)</small></span><b>${muted ? 'MUTED' : 'ON'}</b>
-        </button>
         <button type="button" class="set-toggle ${showPerformance ? 'on' : ''}" data-set="performance" aria-pressed="${showPerformance}">
           <span>FPS &amp; Latency</span><b>${showPerformance ? 'ON' : 'OFF'}</b>
         </button>
@@ -181,12 +216,17 @@ export class SettingsPanel {
           <span>Performance Overlay <small>(F3)</small></span><b>${dbg ? 'ON' : 'OFF'}</b>
         </button>${guideBtn}
       </div>
+      <fieldset class="set-audio">
+        <legend>Audio</legend>
+        ${audioControls}
+      </fieldset>
       <div class="set-note">Quality affects visual detail only; strategic vision &amp; rules stay identical.</div>
     `;
 
     if (html !== this.lastHtml) {
       this.lastHtml = html;
       panel.innerHTML = html;
+      this.syncAudioControls(panel);
     }
   }
 }

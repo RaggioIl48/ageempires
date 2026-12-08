@@ -2006,7 +2006,10 @@ img.portrait {
   position: fixed;
   top: calc(var(--top-h) + 6px);
   right: 8px;
-  width: 270px;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--top-h) - 14px);
+  overflow-y: auto;
   z-index: 4500;
   background: rgba(34, 25, 17, 0.97);
   border: 1.5px solid var(--edge);
@@ -2088,6 +2091,53 @@ img.portrait {
   line-height: 1.3;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding-top: 6px;
+}
+.set-audio {
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+.set-audio legend {
+  color: var(--accent);
+  padding: 0 4px;
+}
+.set-audio-channel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 8px;
+  font-size: 12px;
+  padding: 4px 0;
+}
+.set-audio-channel output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.set-audio-channel input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.set-audio-channel button {
+  justify-content: center;
+  min-width: 58px;
+  padding: 2px 5px;
+}
+.audio-subtitle {
+  position: fixed;
+  z-index: 1100;
+  bottom: calc(var(--bar-h) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 65vw;
+  padding: 6px 12px;
+  background: rgba(16, 13, 10, 0.9);
+  color: #fff4d9;
+  border-radius: 4px;
+  text-align: center;
+  pointer-events: none;
 }
 .debug-panel {
   padding: 7px 9px;
