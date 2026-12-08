@@ -45,7 +45,8 @@ Complete example: [`example-voice-pack.json`](example-voice-pack.json).
 - Every clip needs an English subtitle (a translation of what is said). Subtitles are
   delivered even when voices are muted.
 - A pack may be partial: missing actions are reported as warnings and use the placeholder.
-- One line at a time. An order cuts off a selection line; retreat cuts off any line.
+- One line at a time. An order cuts off a selection line; retreat cuts off any line. A second
+  order given while another order is being spoken shows its subtitle without audio.
 - Only the player's civilization is downloaded.
 
 Historical accuracy: several of these languages (Gaulish, Gothic, early Germanic) are only

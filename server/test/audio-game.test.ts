@@ -265,6 +265,65 @@ describe('GameAudio facade', () => {
     expect(ctx.sources().filter((s) => s.loop && s.started)).toHaveLength(started + 1);
   });
 
+  const musicPack = {
+    schema: 'ce-sound-pack/1', id: 'm', kind: 'music',
+    credits: { c: { author: 'x', license: 'CC0-1.0' } },
+    cues: { peace: [{ file: 'm.ogg', credit: 'c' }] },
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('fetches again after a reconnection the files that failed while the network was down', async () => {
+    const files: Record<string, number> = {};
+    const { audio, requested } = await game(files);
+    audio.addPack(musicPack);
+    await audio.preload();
+    expect(audio.engine.loopKey('music')).toContain('procedural');
+    files['audio/m.ogg'] = 64; // the network is back
+    audio.onDisconnect();
+    audio.startMatch({ you: 1, civilization: 'romans' });
+    await settle();
+    expect(requested).toHaveLength(2);
+    expect(audio.engine.loopKey('music')).toContain('m.ogg');
+  });
+
+  it('loads a pack added after sound was already enabled', async () => {
+    const { audio } = await game({ 'audio/m.ogg': 64 });
+    audio.addPack(musicPack);
+    await settle();
+    expect(audio.engine.loopKey('music')).toContain('m.ogg');
+  });
+
+  it('fetches nothing if disposed while the first unlock is still pending', async () => {
+    const ctx = new FakeContext();
+    const requested: string[] = [];
+    const audio = new GameAudio({
+      storage: fakeStorage(),
+      createContext: () => ctx.asContext(),
+      fetch: async (url: string) => {
+        requested.push(url);
+        return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+      },
+    });
+    audio.addPack(musicPack);
+    const unlocking = audio.unlock();
+    await audio.dispose();
+    await unlocking;
+    expect(requested).toEqual([]);
+  });
+
+  it('dispose also removes the page listeners added by bind', async () => {
+    const { audio } = await game();
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    let calls = 0;
+    audio.bind(win, doc);
+    audio.unlock = async () => void calls++;
+    win.dispatchEvent(new Event('pointerdown'));
+    await audio.dispose();
+    win.dispatchEvent(new Event('pointerdown'));
+    expect(calls).toBe(1);
+  });
+
   it('dispose releases everything', async () => {
     const { audio, ctx } = await game();
     await audio.dispose();

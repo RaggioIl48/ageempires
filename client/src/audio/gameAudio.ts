@@ -48,6 +48,7 @@ export class GameAudio {
   private musicState: MusicState = 'peace';
   private knownBattles: Set<number> | null = null;
   private selected = new Set<number>();
+  private unbind: (() => void) | null = null;
   private lastVariant = new Map<string, number>();
   private options: GameAudioOptions;
 
@@ -66,7 +67,9 @@ export class GameAudio {
 
   /** Autoplay unlock and tab visibility. Returns the unbind function. */
   bind(win: EventTarget = window, doc: EventTarget & { visibilityState: string } = document): () => void {
-    return bindPageLifecycle({ unlock: () => this.unlock(), setHidden: (h) => this.engine.setHidden(h) }, win, doc);
+    this.unbind?.();
+    this.unbind = bindPageLifecycle({ unlock: () => this.unlock(), setHidden: (h) => this.engine.setHidden(h) }, win, doc);
+    return this.unbind;
   }
 
   async unlock(): Promise<void> {
@@ -74,8 +77,7 @@ export class GameAudio {
     await this.engine.unlock();
     if (!wasLocked || !this.engine.context) return;
     this.applyLoops();
-    await this.preload();
-    this.applyLoops();
+    await this.refresh();
   }
 
   get music(): MusicState {
@@ -87,6 +89,7 @@ export class GameAudio {
     if (result.pack) {
       this.packs.set(result.pack.id, result.pack);
       this.voices.register(result.pack);
+      void this.refresh();
     }
     return result;
   }
@@ -97,6 +100,13 @@ export class GameAudio {
     for (const pack of this.packs.values())
       if (pack.kind !== 'voice') for (const clips of Object.values(pack.cues)) for (const c of clips ?? []) files.push(c.file);
     await Promise.all([...files.map((f) => this.assets.load(f)), this.voices.preload()]);
+  }
+
+  /** Loads whatever is missing and swaps recordings in. Does nothing while locked or once disposed. */
+  private async refresh(): Promise<void> {
+    if (!this.engine.context || this.engine.state === 'closed') return;
+    await this.preload();
+    this.applyLoops();
   }
 
   /** On every `welcome`, including after a reconnection. */
@@ -112,6 +122,7 @@ export class GameAudio {
     this.assets.retryFailed();
     void this.voices.setCivilization(match.civilization);
     this.applyLoops();
+    void this.refresh(); // fetches again what failed while disconnected
   }
 
   /** Leaving the match (back to menus). */
@@ -181,6 +192,8 @@ export class GameAudio {
 
   async dispose(): Promise<void> {
     this.inMatch = false;
+    this.unbind?.();
+    this.unbind = null;
     this.assets.clear();
     this.loopCache.clear();
     await this.engine.dispose();

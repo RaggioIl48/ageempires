@@ -11,7 +11,7 @@ const audio = new GameAudio({
   baseUrl: `${import.meta.env.BASE_URL}audio/`,
   onSubtitle: (s) => showSubtitle(s.text), // UI to be built
 });
-audio.bind(); // autoplay unlock + hidden-tab suspension
+audio.bind(); // autoplay unlock + hidden-tab suspension; dispose() unbinds
 for (const manifest of manifests) audio.addPack(manifest); // check result.errors
 ```
 
@@ -25,7 +25,7 @@ for (const manifest of manifests) audio.addPack(manifest); // check result.error
 | selection | `game.ts:81` `input.onSelectionChange` | `audio.onSelect(own selected unit ids)` |
 | orders | `net.ts` `command()`, the single exit for `input.ts` and `war.ts` | `audio.onOrder(cmd)` when `status === 'online'` |
 | teacher pause | `main.ts` `case 'paused'` | `audio.setPaused(msg.paused)` |
-| connection lost | `net.onStatus('offline')` | `audio.onDisconnect()` |
+| connection lost | the status callback passed to `new Net(…)` in `main.ts`, status `'offline'` | `audio.onDisconnect()` |
 | match ended or left | `main.ts` `showEnd` and the exits that set `game.active = false` | `audio.endMatch()` |
 
 Message order on (re)connection is `welcome`, full `d`, then `paused` if applicable, which
