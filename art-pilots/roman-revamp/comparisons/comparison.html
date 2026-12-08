@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Classroom Empires — Roman Visual Overhaul Comparison</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #1f2419;
+        color: #f3ead2;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        overflow: hidden;
+      }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <script type="module">
+      const OGA8 = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+      const CRIMSON = '#c92a2a';
+      const BLUE = '#2f6fd6';
+
+      function loadImage(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Failed to load ' + url));
+          img.src = url;
+        });
+      }
+
+      function tintCanvas(img, color) {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = color;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'destination-in';
+        g.drawImage(img, 0, 0);
+        return c;
+      }
+
+      function tintUnitMaskBand(img, maskY, color) {
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = Math.max(1, img.height - maskY);
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, maskY, img.width, c.height, 0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = color;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'destination-in';
+        g.drawImage(img, 0, maskY, img.width, c.height, 0, 0, c.width, c.height);
+        return c;
+      }
+
+      function worldToPx(tx, ty, originX, originY) {
+        return {
+          px: originX + (tx - ty) * 32,
+          py: originY + (tx + ty) * 16,
+        };
+      }
+
+      function drawIsoDiamond(ctx, tx, ty, size, originX, originY, fill, stroke, lineWidth = 1) {
+        const T = worldToPx(tx, ty, originX, originY);
+        const R = worldToPx(tx + size, ty, originX, originY);
+        const B = worldToPx(tx + size, ty + size, originX, originY);
+        const L = worldToPx(tx, ty + size, originX, originY);
+        ctx.beginPath();
+        ctx.moveTo(T.px, T.py);
+        ctx.lineTo(R.px, R.py);
+        ctx.lineTo(B.px, B.py);
+        ctx.lineTo(L.px, L.py);
+        ctx.closePath();
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineWidth;
+          ctx.stroke();
+        }
+      }
+
+      function drawMeadow(ctx, x0, y0, w, h, originX, originY, tiles = 16) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, y0, w, h);
+        ctx.clip();
+        ctx.fillStyle = '#5e763a';
+        ctx.fillRect(x0, y0, w, h);
+        for (let ty = -4; ty < tiles; ty++) {
+          for (let tx = -4; tx < tiles; tx++) {
+            const hash = ((tx * 73856093) ^ (ty * 19349663)) & 255;
+            const shade = hash % 3 === 0 ? '#657e40' : hash % 3 === 1 ? '#597136' : '#617a3c';
+            drawIsoDiamond(ctx, tx, ty, 1, originX, originY, shade, 'rgba(35,48,20,0.16)', 0.75);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawEllipse(ctx, x, y, rx, ry, fill) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Exact procedural Castrum fallback copied from client/src/sprites.ts for Before comparison
+      function drawProceduralCastrum(ctx, tx, ty, originX, originY, color) {
+        const s = 3;
+        const at = (dx, dy) => worldToPx(tx + dx, ty + dy, originX, originY);
+        const k = {
+          T: at(0.12, 0.12),
+          R: at(s - 0.12, 0.12),
+          B: at(s - 0.12, s - 0.12),
+          L: at(0.12, s - 0.12),
+        };
+        const along = (a, b, t) => ({ px: a.px + (b.px - a.px) * t, py: a.py + (b.py - a.py) * t });
+        const poly = (pts, fill) => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0], pts[1]);
+          for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+          ctx.closePath();
+          ctx.fillStyle = fill;
+          ctx.fill();
+        };
+        const box = (c, H, light, dark) => {
+          poly([c.L.px, c.L.py, c.B.px, c.B.py, c.B.px, c.B.py - H, c.L.px, c.L.py - H], light);
+          poly([c.B.px, c.B.py, c.R.px, c.R.py, c.R.px, c.R.py - H, c.B.px, c.B.py - H], dark);
+          poly([c.T.px, c.T.py - H, c.R.px, c.R.py - H, c.B.px, c.B.py - H, c.L.px, c.L.py - H], '#cfc4ab');
+        };
+        const miniTower = (p, h) => {
+          ctx.fillStyle = '#a99e88';
+          ctx.fillRect(p.px - 5, p.py - h, 10, h);
+          ctx.fillStyle = '#8a806c';
+          ctx.fillRect(p.px, p.py - h, 5, h);
+          poly([p.px - 7, p.py - h, p.px + 7, p.py - h, p.px, p.py - h - 7], '#b5483a');
+        };
+        const flag = (fx, fy, fh) => {
+          ctx.strokeStyle = '#3b2d1f';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy);
+          ctx.lineTo(fx, fy - fh);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.fillRect(fx, fy - fh, 10, 6);
+        };
+
+        const H = 16;
+        poly([k.T.px, k.T.py + 4, k.R.px + 8, k.R.py + 4, k.B.px, k.B.py + 6, k.L.px - 4, k.L.py + 4], 'rgba(0,0,0,0.25)');
+        drawIsoDiamond(ctx, tx + 0.12, ty + 0.12, s - 0.24, originX, originY, '#a89878', null);
+        miniTower(k.T, 30);
+        const hq = {
+          T: at(0.8, 0.8),
+          R: at(2.2, 0.8),
+          B: at(2.2, 2.2),
+          L: at(0.8, 2.2),
+          C: at(1.5, 1.5),
+        };
+        box(hq, 20, '#d8cdb3', '#b5aa90');
+        poly([hq.L.px - 2, hq.L.py - 20, hq.B.px, hq.B.py - 20, hq.C.px, hq.C.py - 34], '#b5483a');
+        poly([hq.B.px, hq.B.py - 20, hq.R.px + 2, hq.R.py - 20, hq.C.px, hq.C.py - 34], '#98382c');
+        box(k, H, '#b9ae98', '#978d78');
+        ctx.fillStyle = '#c9bfa9';
+        for (let i = 0; i <= 6; i++) {
+          const a = along(k.L, k.B, i / 6), c = along(k.B, k.R, i / 6);
+          ctx.fillRect(a.px - 2, a.py - H - 4, 4, 4);
+          ctx.fillRect(c.px - 2, c.py - H - 4, 4, 4);
+        }
+        const g0 = along(k.L, k.B, 0.42), g1 = along(k.L, k.B, 0.58);
+        poly([g0.px, g0.py, g1.px, g1.py, g1.px, g1.py - 12, g0.px, g0.py - 12], '#4a3222');
+        miniTower(k.L, 30);
+        miniTower(k.R, 30);
+        miniTower(k.B, 32);
+        flag(hq.C.px, hq.C.py - 34, 18);
+      }
+
+      function drawBuildingSprite(ctx, sp, img, maskImg, cx, cy, sizeTiles, color, zoom = 1) {
+        const k = Math.min(1, sizeTiles / sp.tiles) * zoom;
+        const ax = (sp.ax ?? sp.w / 2);
+        const ay = (sp.ay ?? sp.h - sp.tiles * 16);
+        const dx = cx - ax * k;
+        const dy = cy - ay * k;
+        const dw = sp.w * k;
+        const dh = sp.h * k;
+        drawEllipse(ctx, cx + 6 * zoom, cy + 4 * zoom, sizeTiles * 21 * zoom, sizeTiles * 10.5 * zoom, 'rgba(0,0,0,0.18)');
+        ctx.drawImage(img, dx, dy, dw, dh);
+        if (maskImg && color) {
+          const tint = tintCanvas(maskImg, color);
+          ctx.drawImage(tint, dx, dy, dw, dh);
+        }
+      }
+
+      function drawUnitFrame(ctx, sheet, img, tintImg, animName, dirIdx, frameIdx, px, py, zoom = 1) {
+        const a = sheet.anims[animName];
+        const s = sheet.scale * zoom;
+        const idx = dirIdx * a.n + frameIdx;
+        const k = idx * 6;
+        drawEllipse(ctx, px + 2 * zoom, py + 2 * zoom, 10 * zoom, 5 * zoom, 'rgba(0,0,0,0.22)');
+
+        if (a.r) {
+          const [rx, ry, rw, rh, rdx, rdy] = a.r.slice(k, k + 6);
+          if (rw > 0 && rh > 0) {
+            ctx.drawImage(img, rx, ry, rw, rh, px - a.ax * s + rdx * s, py - a.ay * s + rdy * s, rw * s, rh * s);
+          }
+        } else {
+          const sx = (a.x ?? 0) + frameIdx * a.w;
+          const sy = (a.y ?? 0) + dirIdx * a.h;
+          ctx.drawImage(img, sx, sy, a.w, a.h, px - a.ax * s, py - a.ay * s, a.w * s, a.h * s);
+        }
+
+        if (a.m && a.m.length && tintImg) {
+          const [mx, my, mw, mh, mdx, mdy] = a.m.slice(k, k + 6);
+          if (mw > 0 && mh > 0) {
+            ctx.drawImage(
+              tintImg,
+              mx, my - sheet.maskY, mw, mh,
+              px - a.ax * s + mdx * s, py - a.ay * s + mdy * s, mw * s, mh * s
+            );
+          }
+        }
+      }
+
+      function drawHeader(ctx, x, y, w, h, title, subtitle, accent) {
+        ctx.fillStyle = 'rgba(20, 22, 16, 0.88)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = accent;
+        ctx.fillRect(x, y + h - 3, w, 3);
+        ctx.fillStyle = '#f5ecd4';
+        ctx.font = '700 17px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(title, x + 16, y + 25);
+        ctx.fillStyle = '#c8bea2';
+        ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(subtitle, x + 16, y + 44);
+      }
+
+      function drawBadge(ctx, x, y, text, bg = 'rgba(18,20,14,0.82)') {
+        ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = bg;
+        ctx.fillRect(x, y, tw + 14, 21);
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, tw + 14, 21);
+        ctx.fillStyle = '#f5ecd4';
+        ctx.fillText(text, x + 7, y + 14.5);
+      }
+
+      async function main() {
+        const mode = new URLSearchParams(location.search).get('mode') || 'scene1x';
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const [oldB, newB, oldU, newU] = await Promise.all([
+          fetch('/client/public/art/buildings.json').then((r) => r.json()),
+          fetch('/art-pilots/roman-revamp/manifest/buildings.pilot.json').then((r) => r.json()),
+          fetch('/client/public/art/units.json').then((r) => r.json()),
+          fetch('/art-pilots/roman-revamp/manifest/units.pilot.json').then((r) => r.json()),
+        ]);
+
+        const oldTcSp = oldB.sprites['city-romans-town_center'];
+        const newTcSp = newB.sprites['pilot-romans-town_center'];
+        const newCsSp = newB.sprites['pilot-romans-castrum'];
+        const oldLegMeta = oldU.sheets['romans-legionary-3d'];
+        const oldTriMeta = oldU.sheets['romans-triarius-3d'];
+        const newLegMeta = newU.sheets['pilot-romans-legionary-3d'];
+        const newTriMeta = newU.sheets['pilot-romans-triarius-3d'];
+
+        const [
+          oldTcImg, oldTcMask,
+          newTcImg, newTcMask,
+          newCsImg, newCsMask,
+          oldLegImg, oldTriImg,
+          newLegImg, newTriImg,
+        ] = await Promise.all([
+          loadImage('/client/public/art/' + oldTcSp.file),
+          loadImage('/client/public/art/' + oldTcSp.mask),
+          loadImage('/art-pilots/roman-revamp/' + newTcSp.file),
+          loadImage('/art-pilots/roman-revamp/' + newTcSp.mask),
+          loadImage('/art-pilots/roman-revamp/' + newCsSp.file),
+          loadImage('/art-pilots/roman-revamp/' + newCsSp.mask),
+          loadImage('/client/public/art/' + oldLegMeta.file),
+          loadImage('/client/public/art/' + oldTriMeta.file),
+          loadImage('/art-pilots/roman-revamp/' + newLegMeta.file),
+          loadImage('/art-pilots/roman-revamp/' + newTriMeta.file),
+        ]);
+
+        const tints = {
+          oldLegRed: tintUnitMaskBand(oldLegImg, oldLegMeta.maskY, CRIMSON),
+          oldLegBlue: tintUnitMaskBand(oldLegImg, oldLegMeta.maskY, BLUE),
+          oldTriRed: tintUnitMaskBand(oldTriImg, oldTriMeta.maskY, CRIMSON),
+          oldTriBlue: tintUnitMaskBand(oldTriImg, oldTriMeta.maskY, BLUE),
+          newLegRed: tintUnitMaskBand(newLegImg, newLegMeta.maskY, CRIMSON),
+          newLegBlue: tintUnitMaskBand(newLegImg, newLegMeta.maskY, BLUE),
+          newTriRed: tintUnitMaskBand(newTriImg, newTriMeta.maskY, CRIMSON),
+          newTriBlue: tintUnitMaskBand(newTriImg, newTriMeta.maskY, BLUE),
+        };
+
+        if (mode === 'scene1x') {
+          canvas.width = 1280;
+          canvas.height = 760;
+
+          const drawHalf = (x0, ox, oy, isPilot) => {
+            drawMeadow(ctx, x0, 56, 640, 704, ox, oy, 16);
+            // Roman Crimson Buildings (3x3 Town Center + 3x3 Castrum)
+            const tcCenter = worldToPx(2.5, 2.5, ox, oy);
+            if (isPilot) {
+              drawBuildingSprite(ctx, newTcSp, newTcImg, newTcMask, tcCenter.px, tcCenter.py, 3, CRIMSON, 1);
+            } else {
+              drawBuildingSprite(ctx, oldTcSp, oldTcImg, oldTcMask, tcCenter.px, tcCenter.py, 3, CRIMSON, 1);
+            }
+            const csCenter = worldToPx(6.2, 2.4, ox, oy);
+            if (isPilot) {
+              drawBuildingSprite(ctx, newCsSp, newCsImg, newCsMask, csCenter.px, csCenter.py, 3, CRIMSON, 1);
+            } else {
+              drawProceduralCastrum(ctx, 4.7, 0.9, ox, oy, CRIMSON);
+            }
+
+            // Crimson Legionary & Triarius formation facing SE (dir 1) and S (dir 0)
+            const legM = isPilot ? newLegMeta : oldLegMeta;
+            const legI = isPilot ? newLegImg : oldLegImg;
+            const legTR = isPilot ? tints.newLegRed : tints.oldLegRed;
+            const legTB = isPilot ? tints.newLegBlue : tints.oldLegBlue;
+            const triM = isPilot ? newTriMeta : oldTriMeta;
+            const triI = isPilot ? newTriImg : oldTriImg;
+            const triTR = isPilot ? tints.newTriRed : tints.oldTriRed;
+            const triTB = isPilot ? tints.newTriBlue : tints.oldTriBlue;
+
+            const legCoords = [
+              [4.2, 5.4, 'idle', 1, 0],
+              [4.9, 5.4, 'walk', 1, 3],
+              [5.6, 5.4, 'attack', 1, 4],
+              [6.3, 5.4, 'idle', 0, 0],
+              [7.0, 5.4, 'attack', 2, 4],
+            ];
+            for (const [ux, uy, an, dir, fr] of legCoords) {
+              const p = worldToPx(ux, uy, ox, oy);
+              drawUnitFrame(ctx, legM, legI, legTR, an, dir, fr, p.px, p.py, 1);
+            }
+            const triCoords = [
+              [4.4, 6.4, 'idle', 1, 0],
+              [5.2, 6.4, 'walk', 1, 3],
+              [6.0, 6.4, 'attack', 1, 4],
+              [6.8, 6.4, 'idle', 0, 0],
+            ];
+            for (const [ux, uy, an, dir, fr] of triCoords) {
+              const p = worldToPx(ux, uy, ox, oy);
+              drawUnitFrame(ctx, triM, triI, triTR, an, dir, fr, p.px, p.py, 1);
+            }
+
+            // Imperial Blue patrol below facing E (2), NE (3), NW (5), SW (7)
+            const blueSquad = [
+              [2.4, 6.6, 'leg', 'idle', 2, 0],
+              [3.1, 7.0, 'leg', 'attack', 3, 4],
+              [2.2, 7.5, 'tri', 'walk', 7, 2],
+              [3.0, 7.9, 'tri', 'attack', 5, 4],
+            ];
+            for (const [ux, uy, kind, an, dir, fr] of blueSquad) {
+              const p = worldToPx(ux, uy, ox, oy);
+              if (kind === 'leg') drawUnitFrame(ctx, legM, legI, legTB, an, dir, fr, p.px, p.py, 1);
+              else drawUnitFrame(ctx, triM, triI, triTB, an, dir, fr, p.px, p.py, 1);
+            }
+          };
+
+          drawHalf(0, 320, 185, false);
+          drawHalf(640, 960, 185, true);
+
+          ctx.fillStyle = '#0f110c';
+          ctx.fillRect(638, 56, 4, 704);
+
+          drawHeader(
+            ctx, 0, 0, 638, 56,
+            'BEFORE — Official Current Romans (integration/bffca13)',
+            '0 A.D. Civic Centre (near-empty team mask) · Procedural Canvas2D Castrum · 0 A.D. Infantry @ 1:1 game scale',
+            '#8e9484'
+          );
+          drawHeader(
+            ctx, 642, 0, 638, 56,
+            'AFTER — Pilot Roman Visual Overhaul (art/roman-visual-overhaul)',
+            'Roman Forum & Curia (3x3) · 3D Castrum Legionis (3x3) · Imperial Legionary & Veteran Triarius (1:1 scale)',
+            '#d97724'
+          );
+
+          drawBadge(ctx, 20, 720, '1:1 Exact World Scale (64x32 iso tiles · unit scale 0.4) — Crimson #c92a2a & Blue #2f6fd6');
+          drawBadge(ctx, 660, 720, '1:1 Exact World Scale (64x32 iso tiles · 2x HiDPI buildings downscaled 0.5x · unit scale 0.4)');
+        } else if (mode === 'buildings2x') {
+          canvas.width = 1280;
+          canvas.height = 880;
+          ctx.fillStyle = '#252a1e';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          drawHeader(
+            ctx, 0, 0, 1280, 58,
+            'Roman Buildings Close-Up Comparison (2x Inspection + Team Masks + 3x3 Tile Footprint)',
+            'Top row: Town Center (Forum & Curia) — Official 0 A.D. vs Pilot Overhaul | Bottom row: Castrum — Procedural Fallback vs Pilot 3D Castrum',
+            '#d97724'
+          );
+
+          const panels = [
+            { x: 20, y: 74, w: 300, h: 375, title: 'BEFORE: Official Town Center (Crimson)', kind: 'oldTc', color: CRIMSON },
+            { x: 334, y: 74, w: 300, h: 375, title: 'AFTER: Pilot Town Center (Crimson)', kind: 'newTc', color: CRIMSON },
+            { x: 648, y: 74, w: 300, h: 375, title: 'AFTER: Pilot Town Center (Blue)', kind: 'newTc', color: BLUE },
+            { x: 962, y: 74, w: 300, h: 375, title: 'AFTER: Team Mask (.team.png)', kind: 'newTcMask', color: null },
+
+            { x: 20, y: 472, w: 300, h: 386, title: 'BEFORE: Procedural Castrum (Crimson)', kind: 'oldCs', color: CRIMSON },
+            { x: 334, y: 472, w: 300, h: 386, title: 'AFTER: Pilot 3D Castrum (Crimson)', kind: 'newCs', color: CRIMSON },
+            { x: 648, y: 472, w: 300, h: 386, title: 'AFTER: Pilot 3D Castrum (Blue)', kind: 'newCs', color: BLUE },
+            { x: 962, y: 472, w: 300, h: 386, title: 'AFTER: Team Mask (.team.png)', kind: 'newCsMask', color: null },
+          ];
+
+          for (const p of panels) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(p.x, p.y, p.w, p.h);
+            ctx.clip();
+            ctx.fillStyle = p.kind.endsWith('Mask') ? '#262922' : '#4e6331';
+            ctx.fillRect(p.x, p.y, p.w, p.h);
+
+            const cx = p.x + p.w / 2;
+            const cy = p.y + p.h * 0.64;
+            const zoom = 1.45;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(zoom, zoom);
+            ctx.translate(-cx, -cy);
+            drawIsoDiamond(ctx, 0, 0, 3, cx, cy - 48, 'rgba(255,255,255,0.06)', 'rgba(255,230,150,0.55)', 1.2);
+            if (p.kind === 'oldTc') drawBuildingSprite(ctx, oldTcSp, oldTcImg, oldTcMask, cx, cy, 3, p.color, 1);
+            if (p.kind === 'newTc') drawBuildingSprite(ctx, newTcSp, newTcImg, newTcMask, cx, cy, 3, p.color, 1);
+            if (p.kind === 'newTcMask') drawBuildingSprite(ctx, newTcSp, newTcMask, null, cx, cy, 3, null, 1);
+            if (p.kind === 'oldCs') drawProceduralCastrum(ctx, 0, 0, cx, cy - 48, p.color);
+            if (p.kind === 'newCs') drawBuildingSprite(ctx, newCsSp, newCsImg, newCsMask, cx, cy, 3, p.color, 1);
+            if (p.kind === 'newCsMask') drawBuildingSprite(ctx, newCsSp, newCsMask, null, cx, cy, 3, null, 1);
+            ctx.restore();
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+            ctx.strokeRect(p.x, p.y, p.w, p.h);
+            drawBadge(ctx, p.x + 10, p.y + 10, p.title);
+          }
+        } else if (mode === 'units2x') {
+          canvas.width = 1280;
+          canvas.height = 980;
+          ctx.fillStyle = '#252a1e';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          drawHeader(
+            ctx, 0, 0, 1280, 58,
+            'Roman Infantry Units: 8-Direction Turnaround & Combat Animations (2.2x Inspection)',
+            'Comparing Official 0 A.D. vs Pilot Overhaul — Imperial Legionary & Veteran Triarius in Crimson (#c92a2a) and Blue (#2f6fd6)',
+            '#d97724'
+          );
+
+          const sections = [
+            { y: 70, label: 'BEFORE — Official Legionary (Crimson)', meta: oldLegMeta, img: oldLegImg, tint: tints.oldLegRed },
+            { y: 294, label: 'AFTER — Pilot Imperial Legionary (Crimson)', meta: newLegMeta, img: newLegImg, tint: tints.newLegRed },
+            { y: 518, label: 'BEFORE — Official Triarius (Blue)', meta: oldTriMeta, img: oldTriImg, tint: tints.oldTriBlue },
+            { y: 742, label: 'AFTER — Pilot Veteran Triarius (Blue)', meta: newTriMeta, img: newTriImg, tint: tints.newTriBlue },
+          ];
+
+          const cols = [
+            ...OGA8.map((d, i) => ({ label: `idle ${d}`, anim: 'idle', dir: i, frame: 0 })),
+            { label: 'walk SE', anim: 'walk', dir: 1, frame: 2 },
+            { label: 'run SE', anim: 'run', dir: 1, frame: 4 },
+            { label: 'attack SE (hit)', anim: 'attack', dir: 1, frame: 4 },
+            { label: 'die SE (end)', anim: 'die', dir: 1, frame: 7 },
+          ];
+
+          for (const sec of sections) {
+            ctx.fillStyle = '#4e6331';
+            ctx.fillRect(16, sec.y, 1248, 212);
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+            ctx.strokeRect(16, sec.y, 1248, 212);
+            drawBadge(ctx, 24, sec.y + 8, sec.label);
+
+            const cw = 1228 / cols.length;
+            cols.forEach((col, ci) => {
+              const cx = 26 + ci * cw + cw * 0.5;
+              const cy = sec.y + 158;
+              ctx.fillStyle = 'rgba(0,0,0,0.14)';
+              ctx.fillRect(28 + ci * cw, sec.y + 38, cw - 6, 146);
+              drawUnitFrame(ctx, sec.meta, sec.img, sec.tint, col.anim, col.dir, col.frame, cx, cy, 2.2);
+              ctx.fillStyle = '#e5dcc2';
+              ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText(col.label, cx, sec.y + 201);
+              ctx.textAlign = 'left';
+            });
+          }
+        }
+
+        window.__COMPARE_READY = true;
+      }
+
+      main().catch((err) => {
+        console.error(err);
+        window.__COMPARE_ERROR = String(err);
+      });
+    </script>
+  </body>
+</html>

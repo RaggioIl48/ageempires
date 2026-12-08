@@ -1,0 +1,67 @@
+{
+  "v": 3,
+  "note": "Isolated Roman overhaul pilot manifest (do not overwrite official client/public/art/buildings.json directly).",
+  "styles": {
+    "romans": [
+      "timber",
+      "stone",
+      "stone",
+      "stone"
+    ]
+  },
+  "sprites": {
+    "pilot-romans-town_center": {
+      "file": "exports/buildings/pilot-romans-town_center.png",
+      "w": 368,
+      "h": 304,
+      "tiles": 6,
+      "ax": 184,
+      "ay": 209.6,
+      "mask": "exports/buildings/pilot-romans-town_center.team.png"
+    },
+    "pilot-romans-town_center-1x": {
+      "file": "exports/buildings/pilot-romans-town_center-1x.png",
+      "w": 184,
+      "h": 152,
+      "tiles": 3,
+      "ax": 92,
+      "ay": 104.8,
+      "mask": "exports/buildings/pilot-romans-town_center-1x.team.png"
+    },
+    "pilot-romans-castrum": {
+      "file": "exports/buildings/pilot-romans-castrum.png",
+      "w": 382,
+      "h": 310,
+      "tiles": 6,
+      "ax": 191,
+      "ay": 216.6,
+      "mask": "exports/buildings/pilot-romans-castrum.team.png"
+    },
+    "pilot-romans-castrum-1x": {
+      "file": "exports/buildings/pilot-romans-castrum-1x.png",
+      "w": 191,
+      "h": 155,
+      "tiles": 3,
+      "ax": 95.5,
+      "ay": 108.3,
+      "mask": "exports/buildings/pilot-romans-castrum-1x.team.png"
+    }
+  },
+  "map": {
+    "romans@2/town_center": [
+      "pilot-romans-town_center"
+    ],
+    "romans@3/town_center": [
+      "pilot-romans-town_center"
+    ],
+    "romans@4/town_center": [
+      "pilot-romans-town_center"
+    ],
+    "romans/castrum": [
+      "pilot-romans-castrum"
+    ]
+  },
+  "credits": [
+    "ce:roman-pilot"
+  ]
+}
