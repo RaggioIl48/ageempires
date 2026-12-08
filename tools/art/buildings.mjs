@@ -8,9 +8,10 @@
 //   stone  = casas de piedra
 // Cada pueblo tiene su estilo en cada era (como en Age of Empires, los edificios
 // cambian de aspecto al avanzar de era; y como los asentamientos de Total War, las
-// aldeas crecen hasta ciudades de piedra). Ej.: los romanos pasan del entramado a la
-// piedra en la Edad Media; los mongoles viven en tiendas hasta la Era Industrial, y desde ahí
-// en una ciudad Yuan (edificios Han de 0 A.D., ver CITIES en forts.mjs; los demás pueblos, con su cultura de 0 A.D.).
+// aldeas crecen hasta ciudades de piedra). Ej.: los mongoles viven en tiendas hasta la Era
+// Industrial, y desde ahí en una ciudad Yuan (edificios Han de 0 A.D.). Los demás pueblos
+// tienen sus propios edificios de 0 A.D., que mandan sobre estos estilos (ver CITIES en
+// forts.mjs): los romanos, en todas las eras.
 // Lo que no tiene imagen adecuada (murallas, edificios únicos, el centro mongol en
 // tiendas) se sigue dibujando con formas.
 

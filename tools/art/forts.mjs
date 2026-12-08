@@ -34,21 +34,35 @@ const SIZE = { town_center: 3, house: 2, storehouse: 2, barracks: 3, archery_ran
  * Ciudad de cada pueblo con los edificios de la cultura de 0 A.D. más cercana, en las eras indicadas
  * (en las demás siguen los de Unknown Horizons: así la ciudad cambia al avanzar de era).
  * Tipo del juego → actor. Lo que falta (granjas, canteras, minas, fábricas…) sigue siendo común.
- *   romanos → romanos (desde la Edad Media; en la Tribal, el entramado)
- *   galos → galos, germanos → britanos, vikingos → celtas (aldeas de madera y paja, eras 1 y 2)
+ *   romanos → romanos (en todas las eras: antes la Tribal mostraba entramado medieval)
+ *   galos → galos, germanos → britanos, vikingos → celtas (aldeas de madera y paja, eras 1 y 2);
+ *   las casas de germanos y vikingos son la rectangular gala (sus casas largas no eran redondas)
  *   visigodos → íberos (Hispania) y ostrogodos → helenos (Italia bizantina), eras 2 y 3
  *   mongoles → Han, eras 3 y 4: la dinastía Yuan que fundaron en China (Janbalic, hoy Pekín)
  * El monasterio es un templo de 0 A.D. distinto del centro de tecnología, y vale en todas las eras.
  */
 const CITIES = {
-  romans: { eras: [2, 3, 4], town_center: 'romans/civic_centre', house: 'romans/house', storehouse: 'romans/storehouse', barracks: 'romans/barracks', archery_range: 'romans/range', stable: 'romans/stable', market: 'romans/market', tech_center: 'romans/temple', monastery: 'romans/temple_mars' },
+  romans: { eras: [1, 2, 3, 4], town_center: 'romans/civic_centre', house: 'romans/house', storehouse: 'romans/storehouse', barracks: 'romans/barracks', archery_range: 'romans/range', stable: 'romans/stable', market: 'romans/market', tech_center: 'romans/temple', monastery: 'romans/temple_mars' },
   gauls: { eras: [1, 2], town_center: 'gauls/civic_centre', house: 'gauls/house', storehouse: 'gauls/storehouse', barracks: 'celts/barracks', archery_range: 'gauls/range', stable: 'gauls/stable', market: 'gauls/market', tech_center: 'celts/temple', monastery: 'britons/temple' },
-  germans: { eras: [1, 2], town_center: 'britons/civic_centre', house: 'britons/house', storehouse: 'britons/storehouse', barracks: 'britons/barracks', archery_range: 'britons/range', stable: 'britons/stable', market: 'britons/market', tech_center: 'britons/temple', monastery: 'celts/temple' },
-  vikings: { eras: [1, 2], town_center: 'celts/civic_centre', house: 'celts/house', storehouse: 'celts/storehouse', barracks: 'celts/barracks', archery_range: 'britons/range', stable: 'britons/stable', market: 'celts/market_newest', tech_center: 'celts/temple', monastery: 'britons/temple' },
+  germans: { eras: [1, 2], town_center: 'britons/civic_centre', house: 'gauls/house', storehouse: 'britons/storehouse', barracks: 'britons/barracks', archery_range: 'britons/range', stable: 'britons/stable', market: 'britons/market', tech_center: 'britons/temple', monastery: 'celts/temple' },
+  vikings: { eras: [1, 2], town_center: 'celts/civic_centre', house: 'gauls/house', storehouse: 'celts/storehouse', barracks: 'celts/barracks', archery_range: 'britons/range', stable: 'britons/stable', market: 'celts/market_newest', tech_center: 'celts/temple', monastery: 'britons/temple' },
   visigoths: { eras: [2, 3], house: 'iberians/house', storehouse: 'iberians/storehouse', barracks: 'iberians/barracks', archery_range: 'iberians/range', stable: 'iberians/stable', market: 'iberians/market', tech_center: 'iberians/temple', monastery: 'spartans/temple' },
   ostrogoths: { eras: [2, 3], town_center: 'spartans/civic_centre', house: 'hellenes/house', storehouse: 'hellenes/storehouse', barracks: 'athenians/barracks', archery_range: 'hellenes/range', stable: 'hellenes/stable', market: 'romans/market', tech_center: 'romans/temple_vesta', monastery: 'hellenes/temple_c' },
   mongols: { eras: [3, 4], town_center: 'han/civil_centre', house: 'han/house', storehouse: 'han/storehouse', barracks: 'han/barracks', archery_range: 'han/range', stable: 'han/stable', tech_center: 'han/academy', market: 'han/market', workshop: 'han/arsenal', monastery: 'han/temple' },
 };
+
+/** Manifest entries produced by CITIES: 'people@era/type' (and 'people/monastery') → sprite ids. */
+export function cityMap() {
+  const map = {};
+  for (const [people, { eras, ...set }] of Object.entries(CITIES))
+    for (const type of Object.keys(set)) {
+      const id = `city-${people}-${type}`;
+      for (const era of eras) map[`${people}@${era}/${type}`] = [id];
+      // El monasterio vale en todas las eras (el mongol es budista, de estilo chino, como Erdene Zuu).
+      if (type === 'monastery') map[`${people}/${type}`] = [id];
+    }
+  return map;
+}
 
 /** Grosor de la muralla y altura máxima de murallas y puertas (en casillas). */
 const WALL_THICKNESS = 0.8;
@@ -128,17 +142,12 @@ export async function buildForts(cache, out, { onlyCity = false, people: onlyPeo
     save(id, render(toTiles(parts, b, unit, rot, { clip: (u, v, h) => h >= GROUND })), tiles);
   };
 
-  for (const [people, { eras, ...set }] of Object.entries(CITIES)) {
+  for (const [people, { eras: _eras, ...set }] of Object.entries(CITIES)) {
     if (onlyPeople && people !== onlyPeople) continue;
-    for (const [type, actor] of Object.entries(set)) {
-      const id = `city-${people}-${type}`;
-      await building(id, actor, SIZE[type]);
-      for (const era of eras) map[`${people}@${era}/${type}`] = [id];
-      // El monasterio vale en todas las eras (el mongol es budista, de estilo chino, como Erdene Zuu).
-      if (type === 'monastery') map[`${people}/${type}`] = [id];
-    }
+    for (const [type, actor] of Object.entries(set)) await building(`city-${people}-${type}`, actor, SIZE[type]);
     console.log(`  0 A.D. ciudad de ${people}: ${Object.keys(set).length} edificios`);
   }
+  for (const [key, ids] of Object.entries(cityMap())) if (!onlyPeople || key.startsWith(`${onlyPeople}@`) || key.startsWith(`${onlyPeople}/`)) map[key] = ids;
   if (onlyCity) return { sprites, walls, map, bytes, downloads: z.downloads };
 
   for (const [people, def] of Object.entries(PEOPLE)) {
