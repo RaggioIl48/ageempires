@@ -156,16 +156,20 @@ Las de la tabla del [resumen](#resumen).
 
 | Mejora | Qué falta | Prioridad |
 |---|---|---|
-| Centro urbano visigodo íbero en vez de UH | Descargar el actor desde el mismo commit de 0 A.D. (misma licencia); no está en la caché y hay que confirmar su nombre | P1 |
 | Proyectil de hacha | Cambio en el render | P2 |
 
 Se descartó dar a los germanos los edificios galos: quedarían idénticos a los galos y se perdería la
 lectura entre pueblos.
 
+Se descartó también usar el centro cívico íbero de 0 A.D. como centro urbano visigodo: no se descarga.
+El pueblo necesita un edificio con identidad histórica propia (ver
+[recurso pendiente](#recurso-pendiente-centro-urbano-visigodo)).
+
 ### Requieren modelos o sprites nuevos
 
 | Prioridad | Recurso | Épocas |
 |---|---|---|
+| P1 | Visigodos: centro urbano propio, siglos VI–VII (ver abajo) | 2–3 |
 | P1 | Mongoles: ger (casa, centro urbano, almacén) y cuartel, establo, tecnología y mercado nómadas | 1–2 |
 | P1 | Mongoles: guerreros y jinetes con deel y laminar | 2 |
 | P1 | Germanos: casa larga como centro urbano y edificios militares | 1–2 |
@@ -176,6 +180,19 @@ lectura entre pueblos.
 | P2 | Monasterios cristianos (basílica) para romanos tardíos, visigodos y ostrogodos | 1–4 |
 | P2 | Edificios únicos y maravilla de cada pueblo | 2–4 |
 | P3 | Ciudades de las épocas 3 y 4 para los pueblos que hoy comparten Unknown Horizons | 3–4 |
+
+### Recurso pendiente: centro urbano visigodo
+
+Previsto para una próxima entrega artística. Hoy el centro urbano visigodo es genérico (Unknown
+Horizons) en todas las épocas.
+
+- **Inspiración:** construcciones de los siglos VI–VII, en especial Recópolis (ciudad fundada por
+  Leovigildo en 578) y la arquitectura hispanovisigoda (ver [referencias](#referencias-históricas)).
+- **Propuesta de silueta:** conjunto palacial compacto de piedra, cubierta de tejas y arcos de herradura,
+  que se distinga a simple vista del foro romano y del centro urbano ostrogodo.
+- **Formato:** el mismo que se pide para los edificios del paquete romano: vista isométrica 2:1, máscara
+  de color del jugador, `tiles: 3` y licencia admitida con créditos.
+- **Alcance:** épocas 2 y 3, donde los visigodos ya tienen ciudad propia. El set Tribal figura aparte.
 
 ## Paquete visual romano (en desarrollo por Gemini)
 
