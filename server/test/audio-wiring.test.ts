@@ -22,6 +22,26 @@ describe('the match audio integration', () => {
     expect(add.mock.calls).toEqual([[music], [effects]]);
   });
 
+  it('retries a pending catalog failure when welcome arrived during that request', async () => {
+    const { createAudioPackLoader } = await import('../../client/src/audio/loadMatchPacks.ts');
+    const music = { id: 'music' };
+    let failFirst = () => {};
+    const pending = new Promise<never>((_resolve, reject) => {
+      failFirst = () => reject(new Error('old connection closed'));
+    });
+    const fetchPack = vi.fn()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce({ ok: true, json: async () => [music] });
+    const add = vi.fn(() => true);
+    const load = createAudioPackLoader('/audio/packs/t2a.json', add, fetchPack);
+    const first = load();
+    const afterWelcome = load();
+    failFirst();
+    await Promise.all([first, afterWelcome]);
+    expect(fetchPack).toHaveBeenCalledTimes(2);
+    expect(add.mock.calls).toEqual([[music]]);
+  });
+
   it('reports a massive command once after sending and stays silent while offline', () => {
     const sent: string[] = [];
     let ws: Socket | undefined;

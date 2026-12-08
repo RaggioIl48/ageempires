@@ -6,6 +6,7 @@ export function createAudioPackLoader(
 ): () => Promise<void> {
   let loaded = false;
   let pending: Promise<void> | undefined;
+  let retryRequested = false;
 
   async function load(): Promise<void> {
     const response = await fetchPack(url);
@@ -16,11 +17,28 @@ export function createAudioPackLoader(
     loaded = accepted.every(Boolean);
   }
 
+  async function loadUntilSettled(): Promise<void> {
+    try {
+      do {
+        retryRequested = false;
+        try {
+          await load();
+        } catch {
+          // The procedural mix remains available while the catalog is offline.
+        }
+      } while (!loaded && retryRequested);
+    } finally {
+      pending = undefined;
+    }
+  }
+
   return () => {
     if (loaded) return Promise.resolve();
-    pending ??= load().catch(() => {
-      // The procedural mix works while the catalog is unavailable.
-    }).finally(() => { pending = undefined; });
+    if (pending) {
+      retryRequested = true;
+      return pending;
+    }
+    pending = loadUntilSettled();
     return pending;
   };
 }
