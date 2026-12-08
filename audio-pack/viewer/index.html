@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classroom Empires - Audio Pack Viewer</title>
+<style>
+  :root { color-scheme: dark; --bg:#14110d; --card:#201b14; --line:#3a3226; --fg:#ece3d0; --dim:#a89d86; --acc:#d9a441; }
+  body { margin:0; font:14px/1.4 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  header { position:sticky; top:0; z-index:5; background:#0e0c09; border-bottom:1px solid var(--line); padding:10px 16px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:16px; margin:0; color:var(--acc); }
+  main { max-width:980px; margin:0 auto; padding:12px 16px 60px; }
+  h2 { font-size:15px; border-bottom:1px solid var(--line); padding-bottom:4px; margin-top:26px; text-transform:capitalize; }
+  .row { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin:6px 0; }
+  .row.playing { border-color:var(--acc); }
+  button { background:#322a1d; color:var(--fg); border:1px solid var(--line); border-radius:5px; padding:6px 12px; cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  .name { font-weight:600; }
+  .meta, .desc { color:var(--dim); font-size:12px; }
+  .bar { height:4px; background:#0e0c09; border-radius:2px; margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); }
+  .tag { display:inline-block; border:1px solid var(--line); border-radius:10px; padding:0 7px; margin-right:4px; font-size:11px; color:var(--dim); }
+  .loop { color:#7fc88b; border-color:#3f6a47; }
+  .pending { color:#e0a35a; border-color:#7a5428; }
+  .voice { background:var(--card); border:1px solid var(--line); border-left:3px solid #7a5428; border-radius:6px; padding:8px 12px; margin:6px 0; }
+  .latin { font-size:17px; font-style:italic; }
+  label { color:var(--dim); font-size:12px; }
+  select, input[type=range] { vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Classroom Empires - Audio Pack</h1>
+  <label>Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+  <label>Format <select id="fmt"><option value="ogg">Ogg Vorbis</option><option value="mp3">MP3</option></select></label>
+  <button id="stopAll">Stop all</button>
+  <span class="meta" id="summary"></span>
+</header>
+<main id="main"></main>
+<script src="manifest.js"></script>
+<script>
+(function () {
+  const M = window.AUDIO_MANIFEST;
+  const main = document.getElementById('main');
+  const vol = document.getElementById('vol');
+  const fmt = document.getElementById('fmt');
+  const playing = new Map(); // id -> {audio, row}
+  const kb = (b) => (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' KiB';
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function stop(id) {
+    const p = playing.get(id);
+    if (!p) return;
+    p.audio.pause(); p.audio.currentTime = 0;
+    p.row.classList.remove('playing'); p.btn.textContent = 'Play';
+    p.bar.style.width = '0';
+    playing.delete(id);
+  }
+  function toggle(a, row, btn, bar) {
+    if (playing.has(a.id)) { stop(a.id); return; }
+    const f = a.files[fmt.value];
+    const audio = new Audio('../' + f.path);
+    audio.loop = !!a.loop; audio.volume = +vol.value;
+    audio.addEventListener('timeupdate', () => { if (audio.duration) bar.style.width = (100 * audio.currentTime / audio.duration) + '%'; });
+    audio.addEventListener('ended', () => stop(a.id));
+    playing.set(a.id, { audio, row, btn, bar });
+    row.classList.add('playing'); btn.textContent = 'Stop';
+    audio.play().catch((e) => { stop(a.id); alert('Playback failed: ' + e.message + '\n(Open via a local server if the browser blocks file:// audio.)'); });
+  }
+
+  const cats = {};
+  M.assets.forEach((a) => (cats[a.category] = cats[a.category] || []).push(a));
+  ['ambience', 'combat', 'music'].forEach((c) => {
+    if (!cats[c]) return;
+    main.appendChild(el('h2', null, c + ' (' + cats[c].length + ')'));
+    cats[c].forEach((a) => {
+      const f = a.files.ogg;
+      const row = el('div', 'row');
+      const btn = el('button', null, 'Play');
+      const mid = el('div');
+      const bar = el('div', 'bar', '<i></i>');
+      mid.append(
+        el('div', 'name', esc(a.id) + (a.loop ? ' <span class="tag loop">loop</span>' : '')),
+        el('div', 'desc', esc(a.description)),
+        el('div', 'meta', f.duration_s.toFixed(1) + ' s - ' + kb(f.bytes) + ' ogg / ' + kb(a.files.mp3.bytes) + ' mp3 - ' + (f.loudness_lufs ?? '?') + ' LUFS - ' + f.channels + 'ch - ' + esc(a.license)),
+        el('div', 'meta', a.tags.map((t) => '<span class="tag">' + esc(t) + '</span>').join('') + (a.suggested_events.length ? ' events: ' + esc(a.suggested_events.join(', ')) : '')),
+        bar
+      );
+      row.append(btn, mid, el('span', 'meta', ''));
+      btn.onclick = () => toggle(a, row, btn, bar.firstChild);
+      main.appendChild(row);
+    });
+  });
+
+  // Roman voices: specification only
+  const V = M.voices;
+  main.appendChild(el('h2', null, 'Roman voices - specification only (' + V.commands.length + ')'));
+  main.appendChild(el('div', 'voice', '<b>Recording status: ' + esc(V.recording_status) + '.</b><br><span class="desc">' + esc(V.why_no_audio) + '</span>'));
+  V.commands.forEach((c) => {
+    main.appendChild(el('div', 'voice',
+      '<span class="tag pending">recording ' + esc(c.recording) + '</span><span class="tag">certainty ' + esc(c.certainty) + '</span> <b>' + esc(c.game_command) + '</b><br>' +
+      '<span class="latin">' + esc(c.latin) + '</span> &nbsp; <span class="meta">' + esc(c.ipa_classical) + '</span><br>' +
+      '<span>' + esc(c.translation) + '</span><br>' +
+      '<span class="desc">Source: ' + esc(c.source) + ' Period: ' + esc(c.period) + '.</span>'));
+  });
+
+  const total = M.assets.reduce((s, a) => s + a.files.ogg.bytes, 0);
+  document.getElementById('summary').textContent = M.assets.length + ' assets - ' + (total / 1048576).toFixed(2) + ' MiB ogg';
+  vol.oninput = () => playing.forEach((p) => (p.audio.volume = +vol.value));
+  document.getElementById('stopAll').onclick = () => [...playing.keys()].forEach(stop);
+})();
+</script>
+</body>
+</html>
