@@ -51,7 +51,10 @@ civ.addEventListener('change', start);
 start();
 
 const ids = Array.from({ length: 40 }, (_, i) => i + 1);
-button('orders', 'Select 40 units', () => audio.onSelect(ids.length));
+button('orders', 'Select 40 units', () => {
+  audio.onSelect([]);
+  audio.onSelect(ids);
+});
 const orders: [string, Command][] = [
   ['Move', { kind: 'move', unitIds: ids, x: 0, y: 0 }],
   ['Attack', { kind: 'attack', unitIds: ids, targetId: 99 }],

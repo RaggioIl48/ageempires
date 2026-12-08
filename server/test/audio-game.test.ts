@@ -183,8 +183,8 @@ describe('GameAudio facade', () => {
   it('turns orders into a single voice line of the right kind', async () => {
     const { audio, subtitles, advance } = await game();
     const ids = Array.from({ length: 30 }, (_, i) => i + 1);
-    audio.onSelect(ids.length);
-    audio.onSelect(0);
+    audio.onSelect(ids);
+    audio.onSelect([]);
     const commands = [
       { kind: 'move', unitIds: ids, x: 1, y: 1 },
       { kind: 'move', unitIds: ids, x: 1, y: 1, amove: true },
@@ -200,10 +200,26 @@ describe('GameAudio facade', () => {
     expect(subtitles).toEqual(['romans:select', 'romans:move', 'romans:attack', 'romans:hold', 'romans:retreat']);
   });
 
+  it('speaks when units are added to the selection, not when it only shrinks or repeats', async () => {
+    const { audio, subtitles, advance } = await game();
+    const step = (ids: number[]) => {
+      advance(3000);
+      audio.onSelect(ids);
+    };
+    step([1, 2, 3]);
+    step([1, 2, 3]); // unrelated refresh of the same selection
+    step([1, 2]); // one of them died
+    expect(subtitles).toHaveLength(1);
+    step([4]);
+    step([]);
+    step([4]); // selected again after clearing
+    expect(subtitles).toHaveLength(3);
+  });
+
   it('gives a spectator no unit voices', async () => {
     const { audio, subtitles } = await game();
     audio.startMatch({ you: 0, civilization: null });
-    audio.onSelect(3);
+    audio.onSelect([1, 2, 3]);
     expect(subtitles).toEqual([]);
   });
 
@@ -253,6 +269,6 @@ describe('GameAudio facade', () => {
     const { audio, ctx } = await game();
     await audio.dispose();
     expect(ctx.state).toBe('closed');
-    expect(() => audio.onSelect(1)).not.toThrow();
+    expect(() => audio.onSelect([1])).not.toThrow();
   });
 });

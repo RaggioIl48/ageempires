@@ -193,6 +193,8 @@ describe('audio engine', () => {
     expect(engine.activeVoices).toBe(0);
     expect(engine.play(beep())).toBe(false);
     expect(engine.busGain('music')).toBeLessThan(before);
+    // Orders are still given during the teacher pause: their voice answers.
+    expect(engine.play(beep({ key: 'voice', category: 'voice' }))).toBe(true);
     engine.setPaused(false);
     expect(engine.busGain('music')).toBe(before);
     expect(engine.play(beep())).toBe(true);

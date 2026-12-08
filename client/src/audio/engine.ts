@@ -116,7 +116,8 @@ export class AudioEngine {
 
   play(req: PlayRequest): boolean {
     const ctx = this.ctx;
-    if (!ctx || this.closed || this.hidden || this.paused || ctx.state !== 'running') return false;
+    if (!ctx || this.closed || this.hidden || ctx.state !== 'running') return false;
+    if (this.paused && req.category === 'sfx') return false;
     const s = this.options.settings.get();
     const gain = req.gain ?? 1;
     if (s.master.muted || s[req.category].muted || gain <= 0.02) return false;
@@ -202,7 +203,7 @@ export class AudioEngine {
     }
   }
 
-  /** Match paused by the teacher: no effects or voices, quieter music and ambience. */
+  /** Match paused by the teacher: no effects, quieter music and ambience. Orders still get a voice. */
   setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) this.stopOneShots();

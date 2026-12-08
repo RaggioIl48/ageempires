@@ -47,6 +47,7 @@ export class GameAudio {
   private you = 0;
   private musicState: MusicState = 'peace';
   private knownBattles: Set<number> | null = null;
+  private selected = new Set<number>();
   private lastVariant = new Map<string, number>();
   private options: GameAudioOptions;
 
@@ -103,6 +104,7 @@ export class GameAudio {
     this.inMatch = true;
     this.you = match.you;
     this.knownBattles = null;
+    this.selected.clear();
     this.director.reset();
     this.musicState = 'peace';
     this.engine.stopOneShots();
@@ -161,9 +163,14 @@ export class GameAudio {
     if (this.inMatch) this.playCue({ cue: kind === 'city' ? 'alertCity' : 'alertUnits', gain: 1, pan: 0 });
   }
 
-  /** The player selected `count` of their own units. */
-  onSelect(count: number): void {
-    if (count > 0) this.voices.bark('select');
+  /**
+   * The player's own selected unit ids, on every selection refresh. Speaks only when a unit is
+   * added: a death shrinking the selection, or a redraw of the same one, stays silent.
+   */
+  onSelect(ids: readonly number[]): void {
+    const added = ids.some((id) => !this.selected.has(id));
+    this.selected = new Set(ids);
+    if (added) this.voices.bark('select');
   }
 
   /** The player sent a command. */
