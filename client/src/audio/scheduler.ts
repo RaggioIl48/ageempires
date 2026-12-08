@@ -16,7 +16,8 @@ export interface SlotLimits {
   category: Record<OneShotCategory, number>;
 }
 
-export const DEFAULT_LIMITS: SlotLimits = { total: 16, category: { sfx: 14, voice: 2 } };
+/** One unit voice at a time; effects share the rest. */
+export const DEFAULT_LIMITS: SlotLimits = { total: 15, category: { sfx: 14, voice: 1 } };
 
 interface Slot {
   id: number;
