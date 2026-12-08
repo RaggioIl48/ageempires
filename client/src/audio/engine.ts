@@ -111,7 +111,7 @@ export class AudioEngine {
         return; // blocked until another gesture
       }
     }
-    for (const [slot, loop] of this.loops) if (!loop.node) this.startLoop(slot, loop);
+    this.startPendingLoops();
   }
 
   play(req: PlayRequest): boolean {
@@ -163,9 +163,10 @@ export class AudioEngine {
     const current = this.loops.get(slot);
     if (current?.key === key) return;
     const next: Loop = { key, buffer, gain: opts.gain ?? 1, fadeSec: opts.fadeSec ?? DEFAULT_FADE, node: null };
-    if (current) this.fadeOut(current, next.fadeSec);
+    // While hidden the context clock is frozen: swap without scheduling, or loops would pile up.
+    if (current) this.fadeOut(current, this.hidden ? 0 : next.fadeSec);
     this.loops.set(slot, next);
-    if (this.ctx) this.startLoop(slot, next);
+    if (this.ctx && !this.hidden) this.startLoop(slot, next);
   }
 
   stopLoop(slot: LoopSlot, fadeSec = DEFAULT_FADE): void {
@@ -194,7 +195,7 @@ export class AudioEngine {
         await this.ctx.suspend();
       } else {
         await this.ctx.resume();
-        for (const [slot, loop] of this.loops) if (!loop.node) this.startLoop(slot, loop);
+        this.startPendingLoops();
       }
     } catch {
       /* the next gesture retries */
@@ -245,6 +246,12 @@ export class AudioEngine {
       const duck = this.paused && (channel === 'music' || channel === 'ambience') ? PAUSE_DUCK : 1;
       node.gain.value = s[channel].muted ? 0 : s[channel].volume * duck;
     }
+  }
+
+  /** Re-checks state because callers arrive here after an await. */
+  private startPendingLoops(): void {
+    if (this.hidden || this.closed) return;
+    for (const [slot, loop] of this.loops) if (!loop.node) this.startLoop(slot, loop);
   }
 
   private startLoop(slot: LoopSlot, loop: Loop): void {
