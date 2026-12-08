@@ -33,3 +33,9 @@ Route: all inline (single behavior chain, no parallel units). One independent ve
 - L2 Baseline at `bffca13`: `tsc --noEmit` clean; vitest 575 passed, 1 failed: `server/test/art.test.ts` atlas test times out at 5000 ms (took 9.5 s). Pre-existing.
 - L3 Codex's integration branch (`46ba4c1`) edits `client/index.html`, `debugPanel.ts`, `game.ts`, `graphics.ts`, `main.ts`, `perf.ts`, `settingsPanel.ts`, `style.css`. This branch must not touch any of them, nor `sound.ts`.
 - L4 Findings in current audio (`client/src/sound.ts`): synthesized SFX with positional volume/pan, per-kind throttle, 14-voice cap, compressor, M mute (`sound-muted`). A shot is sent when either end is visible (`server/src/net/sync.ts` `visibleEvent`) but is placed at its origin; `gain` events reach every player; `battles` are public.
+- L5 RED observed before GREEN for each unit (missing modules, then 3 and 4 failing tests for the later fixes). Final: vitest 644 passed, tsc clean, vite build ok.
+- L6 Native review assessment after commits 1-3: medium, review not due (under_budget). Not reassessed as high.
+- L7 Independent verifier (risk item 4, async ordering): one blocker, failed recordings not refetched after reconnection. Fixed in 0c5e153; the verifier's probe passes (P1-P3). S1-S8, S10, S11 met.
+- L8 Next step: integration after T1, following docs/audio/INTEGRATION.md. Not verified: Safari/mobile, real match, listening judgement.
+
+Risk: item 4 (async asset loading and context resume/suspend ordering).
