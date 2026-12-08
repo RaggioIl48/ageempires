@@ -1,0 +1,94 @@
+{
+  "schema": "classroom-empires/voice-spec@1",
+  "status": "specification_only",
+  "recording_status": "PENDING - no audio produced",
+  "why_no_audio": "No authorized Latin voice-recording or verified-Latin TTS tool was available, and no Latinist/voice actor has validated phrases or pronunciation. Synthetic general-purpose TTS reading Latin with modern-language phonetics would be robotic and could mislead. No real voice was cloned.",
+  "period_target": "Late Republic / early Principate (c. 1st c. BC - 1st c. AD), Roman legions",
+  "pronunciation_system": "Restored Classical Latin (Allen, Vox Latina). IPA given is a proposal for the performer; a Latinist must confirm.",
+  "verification_notice": "Certainty levels below are the author's assessment from general knowledge of the Latin military idiom plus an unverified web summary. Passage citations were NOT checked against primary texts and are deliberately given at author level only. They must be confirmed by a Latinist before any recording is commissioned.",
+  "certainty_scale": {
+    "A": "Phrase itself attested in an ancient author as a military command/signal (exact passage still to be confirmed).",
+    "B": "Idiom attested in ancient authors; the exact shouted imperative form is a grammatically correct reconstruction.",
+    "C": "Grammatically sound Latin, plausible in context, no specific military attestation known."
+  },
+  "voice_direction": "Natural centurion/optio on a drill field or battle line: chest voice, clipped, projected but not shouted-to-distortion, no vibrato, no movie-trailer gravel, no reverb baked in (game applies spatialisation). Record 3 takes per line, 2 intensities (calm / urgent). Mono, 48 kHz / 24-bit master.",
+  "commands": [
+    {
+      "id": "voice_roman_select",
+      "game_command": "Selection / Acknowledgement",
+      "latin": "Adsum!",
+      "translation": "I am here / Present!",
+      "ipa_classical": "[ˈad.sũː]",
+      "source": "Roll-call and answering-presence usage in Latin; also unit muster practice.",
+      "period": "Republic - Empire",
+      "certainty": "B",
+      "note": "Alternative acknowledgement if a Latinist prefers: \"Parati sumus\" (We are ready) for group units.",
+      "recording": "pending"
+    },
+    {
+      "id": "voice_roman_move",
+      "game_command": "Move",
+      "latin": "Signa ferte!",
+      "translation": "Carry the standards (forward)! / March!",
+      "ipa_classical": "[ˈsɪɡ.na ˈfɛr.tɛ]",
+      "source": "Idiom signa ferre 'to march', with signa as the standards that direct the legion's movement (Caesar, Livy; passage to be confirmed).",
+      "period": "Late Republic",
+      "certainty": "B",
+      "note": "In real practice movement was signalled by standards and horn, not necessarily a spoken order; the spoken form is a reconstruction.",
+      "recording": "pending"
+    },
+    {
+      "id": "voice_roman_attack",
+      "game_command": "Attack",
+      "latin": "Signa inferte!",
+      "translation": "Advance the standards against the enemy! / Charge!",
+      "ipa_classical": "[ˈsɪɡ.na ɪnˈfɛr.tɛ]",
+      "source": "Idiom signa inferre 'to attack/advance on the enemy' (Caesar, Livy; passage to be confirmed).",
+      "period": "Late Republic",
+      "certainty": "B",
+      "note": "Alternative battle shout \"Impetum facite!\" (Make the charge!), certainty C.",
+      "recording": "pending"
+    },
+    {
+      "id": "voice_roman_hold",
+      "game_command": "Hold Position",
+      "latin": "Consistite!",
+      "translation": "Halt! / Stand fast!",
+      "ipa_classical": "[kõːˈsɪs.tɪ.tɛ]",
+      "source": "Imperative of consistere 'to halt, take a stand', common in Livy's battle narrative (passage to be confirmed).",
+      "period": "Republic - Empire",
+      "certainty": "B",
+      "note": "Alternative: \"State!\" (Stand!), certainty C.",
+      "recording": "pending"
+    },
+    {
+      "id": "voice_roman_retreat",
+      "game_command": "Retreat",
+      "latin": "Receptui canite!",
+      "translation": "Sound the retreat!",
+      "ipa_classical": "[rɛ.kɛpˈtu.ɪ kaˈni.tɛ]",
+      "source": "Idiom receptui canere 'to sound the recall/retreat' (Caesar, Livy). The signal was given by horn; the spoken order to the trumpeters is a reconstruction.",
+      "period": "Republic - Empire",
+      "certainty": "B",
+      "note": "Game suggestion: play together with sfx_horn_retreat_01. A shorter spoken cue for infantry, \"Recipite vos!\" (Fall back!), certainty C.",
+      "recording": "pending"
+    },
+    {
+      "id": "voice_roman_rally",
+      "game_command": "Rally",
+      "latin": "Ad signa!",
+      "translation": "To the standards!",
+      "ipa_classical": "[ad ˈsɪɡ.na]",
+      "source": "Idiom of assembling to the standards (ad signa convenire/concurrere) in Caesar and Livy (passage to be confirmed).",
+      "period": "Republic",
+      "certainty": "A/B",
+      "note": "Best-supported of the six; pair with sfx_horn_rally_01.",
+      "recording": "pending"
+    }
+  ],
+  "next_steps": [
+    "Have a Latinist confirm text, scansion and the IPA, and replace 'passage to be confirmed' with exact citations.",
+    "Record with a consenting voice actor (written release), or use an explicitly licensed Latin voice source.",
+    "Drop files at assets/voices/<id>_<take>.ogg/.mp3 and set recording to 'ready' in voices/roman_voices.json, then rerun build_pack.py."
+  ]
+}

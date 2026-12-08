@@ -1,0 +1,2008 @@
+{
+  "schema": "classroom-empires/audio-manifest@1",
+  "schema_note": "Proposed by T2A. The Claude playback-system spec was not available in this repository when this pack was produced; integrator should map fields as needed.",
+  "pack": "classroom-empires-audio-t2a-v0.1",
+  "generated_by": "audio-pack/src/build_pack.py",
+  "default_license": "CC0-1.0",
+  "assets": [
+    {
+      "id": "amb_forest_loop",
+      "category": "ambience",
+      "description": "Forest bed: layered wind, leaf rustle and sparse bird calls (original synthesized calls, not real species).",
+      "tags": [
+        "forest",
+        "birds",
+        "wind"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "ambient:forest"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/ambience/amb_forest_loop.ogg",
+          "duration_s": 24.0,
+          "bytes": 326185,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -25.2,
+          "true_peak_dbfs": -10.0
+        },
+        "mp3": {
+          "path": "assets/ambience/amb_forest_loop.mp3",
+          "duration_s": 24.0,
+          "bytes": 240632,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -25.5,
+          "true_peak_dbfs": -10.6
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "amb_river_loop",
+      "category": "ambience",
+      "description": "Running water bed with soft droplets.",
+      "tags": [
+        "water",
+        "river"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "ambient:water"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/ambience/amb_river_loop.ogg",
+          "duration_s": 22.0,
+          "bytes": 300147,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -23.6,
+          "true_peak_dbfs": -11.4
+        },
+        "mp3": {
+          "path": "assets/ambience/amb_river_loop.mp3",
+          "duration_s": 22.0,
+          "bytes": 220779,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -24.1,
+          "true_peak_dbfs": -11.8
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "amb_village_loop",
+      "category": "ambience",
+      "description": "Distant human activity: murmur, chopping, light hammering, clay and a cart creak. No intelligible speech.",
+      "tags": [
+        "village",
+        "crowd",
+        "work"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "ambient:village"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/ambience/amb_village_loop.ogg",
+          "duration_s": 28.0,
+          "bytes": 339827,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -25.7,
+          "true_peak_dbfs": -10.9
+        },
+        "mp3": {
+          "path": "assets/ambience/amb_village_loop.mp3",
+          "duration_s": 28.0,
+          "bytes": 280599,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -26.0,
+          "true_peak_dbfs": -11.0
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "amb_forge_loop",
+      "category": "ambience",
+      "description": "Smithy: hammer on anvil in a heavy/light pattern, fire crackle, bellows and quench hiss. Positional: attach to the building.",
+      "tags": [
+        "forge",
+        "anvil",
+        "fire"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "building:blacksmith"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/ambience/amb_forge_loop.ogg",
+          "duration_s": 19.2,
+          "bytes": 299390,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -26.4,
+          "true_peak_dbfs": -11.8
+        },
+        "mp3": {
+          "path": "assets/ambience/amb_forge_loop.mp3",
+          "duration_s": 19.2,
+          "bytes": 192566,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -27.0,
+          "true_peak_dbfs": -12.2
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "amb_field_loop",
+      "category": "ambience",
+      "description": "Open country: broad wind, grass hiss, crickets and a few distant birds.",
+      "tags": [
+        "field",
+        "grass",
+        "crickets"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "ambient:open_field"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/ambience/amb_field_loop.ogg",
+          "duration_s": 26.0,
+          "bytes": 355874,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -24.8,
+          "true_peak_dbfs": -9.9
+        },
+        "mp3": {
+          "path": "assets/ambience/amb_field_loop.mp3",
+          "duration_s": 26.0,
+          "bytes": 260746,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -25.3,
+          "true_peak_dbfs": -10.1
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_clash_01",
+      "category": "combat",
+      "description": "Blade on blade, short metallic ring.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "clash"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_clash_01.ogg",
+          "duration_s": 0.8,
+          "bytes": 8983,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -21.4,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_clash_01.mp3",
+          "duration_s": 0.8,
+          "bytes": 8664,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -22.5,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_clash_02",
+      "category": "combat",
+      "description": "Blade on blade, short metallic ring.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "clash"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_clash_02.ogg",
+          "duration_s": 0.8,
+          "bytes": 9009,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -22.4,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_clash_02.mp3",
+          "duration_s": 0.8,
+          "bytes": 8664,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -23.6,
+          "true_peak_dbfs": -1.9
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_clash_03",
+      "category": "combat",
+      "description": "Blade on blade, short metallic ring.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "clash"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_clash_03.ogg",
+          "duration_s": 0.8,
+          "bytes": 9166,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.4,
+          "true_peak_dbfs": -3.4
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_clash_03.mp3",
+          "duration_s": 0.8,
+          "bytes": 8664,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.8,
+          "true_peak_dbfs": -3.2
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_clash_04",
+      "category": "combat",
+      "description": "Blade on blade, short metallic ring.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "clash"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_clash_04.ogg",
+          "duration_s": 0.8,
+          "bytes": 9280,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -23.8,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_clash_04.mp3",
+          "duration_s": 0.8,
+          "bytes": 8664,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.1,
+          "true_peak_dbfs": -3.2
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_shield_block_01",
+      "category": "combat",
+      "description": "Blow absorbed by a wooden shield.",
+      "tags": [
+        "shield",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "block"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_shield_block_01.ogg",
+          "duration_s": 0.5,
+          "bytes": 7092,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -20.8,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_shield_block_01.mp3",
+          "duration_s": 0.5,
+          "bytes": 5791,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.0,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_shield_block_02",
+      "category": "combat",
+      "description": "Blow absorbed by a wooden shield.",
+      "tags": [
+        "shield",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "block"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_shield_block_02.ogg",
+          "duration_s": 0.5,
+          "bytes": 7033,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -18.8,
+          "true_peak_dbfs": -1.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_shield_block_02.mp3",
+          "duration_s": 0.5,
+          "bytes": 5791,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -22.1,
+          "true_peak_dbfs": -2.7
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_shield_block_03",
+      "category": "combat",
+      "description": "Blow absorbed by a wooden shield.",
+      "tags": [
+        "shield",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "block"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_shield_block_03.ogg",
+          "duration_s": 0.5,
+          "bytes": 7031,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -18.8,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_shield_block_03.mp3",
+          "duration_s": 0.5,
+          "bytes": 5791,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -19.3,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_swing_01",
+      "category": "combat",
+      "description": "Air whoosh of a blade swing.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_swing_01.ogg",
+          "duration_s": 0.35,
+          "bytes": 6451,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -1.8
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_swing_01.mp3",
+          "duration_s": 0.35,
+          "bytes": 4224,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -1.7
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_sword_swing_02",
+      "category": "combat",
+      "description": "Air whoosh of a blade swing.",
+      "tags": [
+        "sword",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_sword_swing_02.ogg",
+          "duration_s": 0.35,
+          "bytes": 6434,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_sword_swing_02.mp3",
+          "duration_s": 0.35,
+          "bytes": 4224,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.7
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_body_fall_01",
+      "category": "combat",
+      "description": "Soldier falls: dull thud and armour rattle.",
+      "tags": [
+        "death",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "death"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_body_fall_01.ogg",
+          "duration_s": 0.6,
+          "bytes": 6904,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -21.7,
+          "true_peak_dbfs": -2.1
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_body_fall_01.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -22.1,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_body_fall_02",
+      "category": "combat",
+      "description": "Soldier falls: dull thud and armour rattle.",
+      "tags": [
+        "death",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "death"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_body_fall_02.ogg",
+          "duration_s": 0.6,
+          "bytes": 7017,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -20.2,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_body_fall_02.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -20.6,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_body_fall_03",
+      "category": "combat",
+      "description": "Soldier falls: dull thud and armour rattle.",
+      "tags": [
+        "death",
+        "melee"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "death"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_body_fall_03.ogg",
+          "duration_s": 0.6,
+          "bytes": 6919,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -20.6,
+          "true_peak_dbfs": -2.0
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_body_fall_03.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -21.1,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_shot_01",
+      "category": "combat",
+      "description": "Bowstring twang and arrow launch.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:launch"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_shot_01.ogg",
+          "duration_s": 0.9,
+          "bytes": 8294,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -16.7,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_shot_01.mp3",
+          "duration_s": 0.9,
+          "bytes": 9709,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -17.0,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_shot_02",
+      "category": "combat",
+      "description": "Bowstring twang and arrow launch.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:launch"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_shot_02.ogg",
+          "duration_s": 0.9,
+          "bytes": 8252,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -17.0,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_shot_02.mp3",
+          "duration_s": 0.9,
+          "bytes": 9709,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -17.3,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_shot_03",
+      "category": "combat",
+      "description": "Bowstring twang and arrow launch.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:launch"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_shot_03.ogg",
+          "duration_s": 0.9,
+          "bytes": 8288,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -17.7,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_shot_03.mp3",
+          "duration_s": 0.9,
+          "bytes": 9709,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -17.8,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_flyby_01",
+      "category": "combat",
+      "description": "Arrow passing overhead.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:flight"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_flyby_01.ogg",
+          "duration_s": 0.416,
+          "bytes": 7057,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -14.1,
+          "true_peak_dbfs": -1.6
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_flyby_01.mp3",
+          "duration_s": 0.416,
+          "bytes": 4746,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -14.1,
+          "true_peak_dbfs": -1.9
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_flyby_02",
+      "category": "combat",
+      "description": "Arrow passing overhead.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:flight"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_flyby_02.ogg",
+          "duration_s": 0.419,
+          "bytes": 7126,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.5,
+          "true_peak_dbfs": -0.8
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_flyby_02.mp3",
+          "duration_s": 0.419,
+          "bytes": 5007,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.7,
+          "true_peak_dbfs": -1.8
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_flyby_03",
+      "category": "combat",
+      "description": "Arrow passing overhead.",
+      "tags": [
+        "arrow",
+        "ranged"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:flight"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_flyby_03.ogg",
+          "duration_s": 0.444,
+          "bytes": 7319,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -13.3,
+          "true_peak_dbfs": -3.4
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_flyby_03.mp3",
+          "duration_s": 0.445,
+          "bytes": 5269,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -13.4,
+          "true_peak_dbfs": -3.0
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_flesh_01",
+      "category": "combat",
+      "description": "Arrow hits a unit.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_unit"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_01.ogg",
+          "duration_s": 0.35,
+          "bytes": 5705,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_01.mp3",
+          "duration_s": 0.35,
+          "bytes": 4224,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_flesh_02",
+      "category": "combat",
+      "description": "Arrow hits a unit.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_unit"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_02.ogg",
+          "duration_s": 0.35,
+          "bytes": 5668,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_02.mp3",
+          "duration_s": 0.35,
+          "bytes": 4224,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_flesh_03",
+      "category": "combat",
+      "description": "Arrow hits a unit.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_unit"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_03.ogg",
+          "duration_s": 0.35,
+          "bytes": 5735,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_flesh_03.mp3",
+          "duration_s": 0.35,
+          "bytes": 4224,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_wood_01",
+      "category": "combat",
+      "description": "Arrow sticks in wood or a shield.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_shield",
+        "arrow:hit_building"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_wood_01.ogg",
+          "duration_s": 0.6,
+          "bytes": 7125,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.7,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_wood_01.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -26.1,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_wood_02",
+      "category": "combat",
+      "description": "Arrow sticks in wood or a shield.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_shield",
+        "arrow:hit_building"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_wood_02.ogg",
+          "duration_s": 0.6,
+          "bytes": 7106,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.2,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_wood_02.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.7,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_hit_wood_03",
+      "category": "combat",
+      "description": "Arrow sticks in wood or a shield.",
+      "tags": [
+        "arrow",
+        "impact"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:hit_shield",
+        "arrow:hit_building"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_hit_wood_03.ogg",
+          "duration_s": 0.6,
+          "bytes": 7083,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.1,
+          "true_peak_dbfs": -2.5
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_hit_wood_03.mp3",
+          "duration_s": 0.6,
+          "bytes": 6575,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.5,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_arrow_volley_01",
+      "category": "combat",
+      "description": "Mass volley: release, flight and impacts over ~2.6 s.",
+      "tags": [
+        "arrow",
+        "volley"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "arrow:volley"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_arrow_volley_01.ogg",
+          "duration_s": 2.6,
+          "bytes": 37526,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -12.5,
+          "true_peak_dbfs": -1.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_arrow_volley_01.mp3",
+          "duration_s": 2.6,
+          "bytes": 26689,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -12.5,
+          "true_peak_dbfs": -2.1
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_footsteps_march_loop",
+      "category": "combat",
+      "description": "Column of ~9 hobnailed soldiers marching (110 bpm).",
+      "tags": [
+        "troops",
+        "march"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "unit:move_group"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_footsteps_march_loop.ogg",
+          "duration_s": 4.4,
+          "bytes": 61955,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -20.4,
+          "true_peak_dbfs": -1.6
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_footsteps_march_loop.mp3",
+          "duration_s": 4.4,
+          "bytes": 44713,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -20.7,
+          "true_peak_dbfs": -3.0
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_footsteps_run_loop",
+      "category": "combat",
+      "description": "Same column at a jog/charge pace.",
+      "tags": [
+        "troops",
+        "run"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "unit:charge_group"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_footsteps_run_loop.ogg",
+          "duration_s": 4.2,
+          "bytes": 60508,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -19.6,
+          "true_peak_dbfs": -2.1
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_footsteps_run_loop.mp3",
+          "duration_s": 4.2,
+          "bytes": 42624,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -19.8,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_footstep_single_01",
+      "category": "combat",
+      "description": "Single armoured footstep on dirt.",
+      "tags": [
+        "troops"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "unit:step"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_footstep_single_01.ogg",
+          "duration_s": 0.25,
+          "bytes": 5216,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_footstep_single_01.mp3",
+          "duration_s": 0.25,
+          "bytes": 3179,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -3.1
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_footstep_single_02",
+      "category": "combat",
+      "description": "Single armoured footstep on dirt.",
+      "tags": [
+        "troops"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "unit:step"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_footstep_single_02.ogg",
+          "duration_s": 0.25,
+          "bytes": 5171,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_footstep_single_02.mp3",
+          "duration_s": 0.25,
+          "bytes": 3179,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.0
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_footstep_single_03",
+      "category": "combat",
+      "description": "Single armoured footstep on dirt.",
+      "tags": [
+        "troops"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "unit:step"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_footstep_single_03.ogg",
+          "duration_s": 0.25,
+          "bytes": 5168,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.8
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_footstep_single_03.mp3",
+          "duration_s": 0.25,
+          "bytes": 3179,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -70.0,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_cavalry_gallop_loop",
+      "category": "combat",
+      "description": "Small troop of horses at a gallop, with tack jingle.",
+      "tags": [
+        "cavalry",
+        "horse"
+      ],
+      "loop": true,
+      "loop_note": "Seamless in the Ogg Vorbis file (equal-power crossfaded / circular). MP3 has encoder padding: prefer Ogg for looping.",
+      "suggested_events": [
+        "unit:move_cavalry"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_cavalry_gallop_loop.ogg",
+          "duration_s": 4.2,
+          "bytes": 72172,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -15.5,
+          "true_peak_dbfs": -2.2
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_cavalry_gallop_loop.mp3",
+          "duration_s": 4.2,
+          "bytes": 42624,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -15.9,
+          "true_peak_dbfs": -2.0
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_cavalry_charge_01",
+      "category": "combat",
+      "description": "Charge that builds from a few to many horses (4.5 s).",
+      "tags": [
+        "cavalry",
+        "charge"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "charge"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_cavalry_charge_01.ogg",
+          "duration_s": 4.5,
+          "bytes": 78849,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -16.4,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_cavalry_charge_01.mp3",
+          "duration_s": 4.5,
+          "bytes": 45758,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -16.9,
+          "true_peak_dbfs": -2.3
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_horse_snort_01",
+      "category": "combat",
+      "description": "Horse snort.",
+      "tags": [
+        "cavalry",
+        "horse"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "unit:select_cavalry"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_horse_snort_01.ogg",
+          "duration_s": 0.7,
+          "bytes": 7486,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -16.5,
+          "true_peak_dbfs": -1.8
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_horse_snort_01.mp3",
+          "duration_s": 0.7,
+          "bytes": 7620,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -16.8,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_wood_01",
+      "category": "combat",
+      "description": "Heavy blow on timber: boom, crack, splinters.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_wood"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_wood_01.ogg",
+          "duration_s": 1.0,
+          "bytes": 11602,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.6,
+          "true_peak_dbfs": -2.7
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_wood_01.mp3",
+          "duration_s": 1.0,
+          "bytes": 10754,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.1,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_wood_02",
+      "category": "combat",
+      "description": "Heavy blow on timber: boom, crack, splinters.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_wood"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_wood_02.ogg",
+          "duration_s": 1.0,
+          "bytes": 12125,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -28.0,
+          "true_peak_dbfs": -2.3
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_wood_02.mp3",
+          "duration_s": 1.0,
+          "bytes": 10754,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -28.4,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_wood_03",
+      "category": "combat",
+      "description": "Heavy blow on timber: boom, crack, splinters.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_wood"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_wood_03.ogg",
+          "duration_s": 1.0,
+          "bytes": 11623,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.2,
+          "true_peak_dbfs": -2.4
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_wood_03.mp3",
+          "duration_s": 1.0,
+          "bytes": 10754,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.6,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_stone_01",
+      "category": "combat",
+      "description": "Heavy blow on masonry: boom and falling rubble.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_stone"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_stone_01.ogg",
+          "duration_s": 1.4,
+          "bytes": 16001,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.1,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_stone_01.mp3",
+          "duration_s": 1.4,
+          "bytes": 14673,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -25.1,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_stone_02",
+      "category": "combat",
+      "description": "Heavy blow on masonry: boom and falling rubble.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_stone"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_stone_02.ogg",
+          "duration_s": 1.4,
+          "bytes": 15888,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.1,
+          "true_peak_dbfs": -2.0
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_stone_02.mp3",
+          "duration_s": 1.4,
+          "bytes": 14673,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -24.5,
+          "true_peak_dbfs": -2.2
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_hit_stone_03",
+      "category": "combat",
+      "description": "Heavy blow on masonry: boom and falling rubble.",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:hit_stone"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_hit_stone_03.ogg",
+          "duration_s": 1.4,
+          "bytes": 15923,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -26.2,
+          "true_peak_dbfs": -2.4
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_hit_stone_03.mp3",
+          "duration_s": 1.4,
+          "bytes": 14673,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -26.6,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_building_collapse_01",
+      "category": "combat",
+      "description": "Structure collapses (4 s).",
+      "tags": [
+        "building",
+        "siege"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "building:destroyed"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_building_collapse_01.ogg",
+          "duration_s": 4.0,
+          "bytes": 62167,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -16.7,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_building_collapse_01.mp3",
+          "duration_s": 4.0,
+          "bytes": 40795,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -17.1,
+          "true_peak_dbfs": -2.5
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_horn_alert_01",
+      "category": "combat",
+      "description": "Bronze horn: urgent triple blast, then a long note.",
+      "tags": [
+        "horn",
+        "alert"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "alert",
+        "battle:start"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_horn_alert_01.ogg",
+          "duration_s": 2.64,
+          "bytes": 19460,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.0,
+          "true_peak_dbfs": -2.0
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_horn_alert_01.mp3",
+          "duration_s": 2.64,
+          "bytes": 27211,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.5,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_horn_retreat_01",
+      "category": "combat",
+      "description": "Bronze horn: three falling drawn-out notes.",
+      "tags": [
+        "horn",
+        "retreat"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "retreat"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_horn_retreat_01.ogg",
+          "duration_s": 3.6,
+          "bytes": 25579,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -12.1,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_horn_retreat_01.mp3",
+          "duration_s": 3.6,
+          "bytes": 36615,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -12.6,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "sfx_horn_rally_01",
+      "category": "combat",
+      "description": "Bronze horn: open rising call.",
+      "tags": [
+        "horn",
+        "rally"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "rally"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/combat/sfx_horn_rally_01.ogg",
+          "duration_s": 2.85,
+          "bytes": 23481,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.0,
+          "true_peak_dbfs": -1.9
+        },
+        "mp3": {
+          "path": "assets/combat/sfx_horn_rally_01.mp3",
+          "duration_s": 2.85,
+          "bytes": 29301,
+          "sample_rate": 44100,
+          "channels": 1,
+          "loudness_lufs": -11.4,
+          "true_peak_dbfs": -2.4
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "mus_peace_pax_in_agris",
+      "category": "music",
+      "description": "'Pax in Agris' - original peaceful theme: lyre arpeggios, wooden flute, drone, soft frame drum. Ends on the tonic; game should crossfade/loop at the integrator's discretion.",
+      "tags": [
+        "peace",
+        "development",
+        "D Dorian",
+        "76 bpm"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "music:peace"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/music/mus_peace_pax_in_agris.ogg",
+          "duration_s": 79.789,
+          "bytes": 1037476,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -17.6,
+          "true_peak_dbfs": -6.4
+        },
+        "mp3": {
+          "path": "assets/music/mus_peace_pax_in_agris.mp3",
+          "duration_s": 79.789,
+          "bytes": 1277744,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -18.1,
+          "true_peak_dbfs": -6.7
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    },
+    {
+      "id": "mus_conflict_sub_signis",
+      "category": "music",
+      "description": "'Sub Signis' - original conflict theme: low lyre ostinato, layered frame drums, bronze horn signal motif, grim flute line.",
+      "tags": [
+        "conflict",
+        "battle",
+        "E Phrygian",
+        "108 bpm"
+      ],
+      "loop": false,
+      "loop_note": null,
+      "suggested_events": [
+        "music:conflict"
+      ],
+      "files": {
+        "ogg": {
+          "path": "assets/music/mus_conflict_sub_signis.ogg",
+          "duration_s": 75.111,
+          "bytes": 920931,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -19.7,
+          "true_peak_dbfs": -6.2
+        },
+        "mp3": {
+          "path": "assets/music/mus_conflict_sub_signis.mp3",
+          "duration_s": 75.111,
+          "bytes": 1202929,
+          "sample_rate": 44100,
+          "channels": 2,
+          "loudness_lufs": -20.1,
+          "true_peak_dbfs": -6.7
+        }
+      },
+      "license": "CC0-1.0",
+      "provenance": "Original procedural synthesis (numpy/scipy) in audio-pack/src; no third-party samples.",
+      "attribution": "None required.",
+      "status": "ready"
+    }
+  ],
+  "voices": {
+    "schema": "classroom-empires/voice-spec@1",
+    "status": "specification_only",
+    "recording_status": "PENDING - no audio produced",
+    "why_no_audio": "No authorized Latin voice-recording or verified-Latin TTS tool was available, and no Latinist/voice actor has validated phrases or pronunciation. Synthetic general-purpose TTS reading Latin with modern-language phonetics would be robotic and could mislead. No real voice was cloned.",
+    "period_target": "Late Republic / early Principate (c. 1st c. BC - 1st c. AD), Roman legions",
+    "pronunciation_system": "Restored Classical Latin (Allen, Vox Latina). IPA given is a proposal for the performer; a Latinist must confirm.",
+    "verification_notice": "Certainty levels below are the author's assessment from general knowledge of the Latin military idiom plus an unverified web summary. Passage citations were NOT checked against primary texts and are deliberately given at author level only. They must be confirmed by a Latinist before any recording is commissioned.",
+    "certainty_scale": {
+      "A": "Phrase itself attested in an ancient author as a military command/signal (exact passage still to be confirmed).",
+      "B": "Idiom attested in ancient authors; the exact shouted imperative form is a grammatically correct reconstruction.",
+      "C": "Grammatically sound Latin, plausible in context, no specific military attestation known."
+    },
+    "voice_direction": "Natural centurion/optio on a drill field or battle line: chest voice, clipped, projected but not shouted-to-distortion, no vibrato, no movie-trailer gravel, no reverb baked in (game applies spatialisation). Record 3 takes per line, 2 intensities (calm / urgent). Mono, 48 kHz / 24-bit master.",
+    "commands": [
+      {
+        "id": "voice_roman_select",
+        "game_command": "Selection / Acknowledgement",
+        "latin": "Adsum!",
+        "translation": "I am here / Present!",
+        "ipa_classical": "[ˈad.sũː]",
+        "source": "Roll-call and answering-presence usage in Latin; also unit muster practice.",
+        "period": "Republic - Empire",
+        "certainty": "B",
+        "note": "Alternative acknowledgement if a Latinist prefers: \"Parati sumus\" (We are ready) for group units.",
+        "recording": "pending"
+      },
+      {
+        "id": "voice_roman_move",
+        "game_command": "Move",
+        "latin": "Signa ferte!",
+        "translation": "Carry the standards (forward)! / March!",
+        "ipa_classical": "[ˈsɪɡ.na ˈfɛr.tɛ]",
+        "source": "Idiom signa ferre 'to march', with signa as the standards that direct the legion's movement (Caesar, Livy; passage to be confirmed).",
+        "period": "Late Republic",
+        "certainty": "B",
+        "note": "In real practice movement was signalled by standards and horn, not necessarily a spoken order; the spoken form is a reconstruction.",
+        "recording": "pending"
+      },
+      {
+        "id": "voice_roman_attack",
+        "game_command": "Attack",
+        "latin": "Signa inferte!",
+        "translation": "Advance the standards against the enemy! / Charge!",
+        "ipa_classical": "[ˈsɪɡ.na ɪnˈfɛr.tɛ]",
+        "source": "Idiom signa inferre 'to attack/advance on the enemy' (Caesar, Livy; passage to be confirmed).",
+        "period": "Late Republic",
+        "certainty": "B",
+        "note": "Alternative battle shout \"Impetum facite!\" (Make the charge!), certainty C.",
+        "recording": "pending"
+      },
+      {
+        "id": "voice_roman_hold",
+        "game_command": "Hold Position",
+        "latin": "Consistite!",
+        "translation": "Halt! / Stand fast!",
+        "ipa_classical": "[kõːˈsɪs.tɪ.tɛ]",
+        "source": "Imperative of consistere 'to halt, take a stand', common in Livy's battle narrative (passage to be confirmed).",
+        "period": "Republic - Empire",
+        "certainty": "B",
+        "note": "Alternative: \"State!\" (Stand!), certainty C.",
+        "recording": "pending"
+      },
+      {
+        "id": "voice_roman_retreat",
+        "game_command": "Retreat",
+        "latin": "Receptui canite!",
+        "translation": "Sound the retreat!",
+        "ipa_classical": "[rɛ.kɛpˈtu.ɪ kaˈni.tɛ]",
+        "source": "Idiom receptui canere 'to sound the recall/retreat' (Caesar, Livy). The signal was given by horn; the spoken order to the trumpeters is a reconstruction.",
+        "period": "Republic - Empire",
+        "certainty": "B",
+        "note": "Game suggestion: play together with sfx_horn_retreat_01. A shorter spoken cue for infantry, \"Recipite vos!\" (Fall back!), certainty C.",
+        "recording": "pending"
+      },
+      {
+        "id": "voice_roman_rally",
+        "game_command": "Rally",
+        "latin": "Ad signa!",
+        "translation": "To the standards!",
+        "ipa_classical": "[ad ˈsɪɡ.na]",
+        "source": "Idiom of assembling to the standards (ad signa convenire/concurrere) in Caesar and Livy (passage to be confirmed).",
+        "period": "Republic",
+        "certainty": "A/B",
+        "note": "Best-supported of the six; pair with sfx_horn_rally_01.",
+        "recording": "pending"
+      }
+    ],
+    "next_steps": [
+      "Have a Latinist confirm text, scansion and the IPA, and replace 'passage to be confirmed' with exact citations.",
+      "Record with a consenting voice actor (written release), or use an explicitly licensed Latin voice source.",
+      "Drop files at assets/voices/<id>_<take>.ogg/.mp3 and set recording to 'ready' in voices/roman_voices.json, then rerun build_pack.py."
+    ]
+  }
+}
