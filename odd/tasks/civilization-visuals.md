@@ -14,10 +14,10 @@ Branch feature/civilization-visuals, from bffca13 (contains e7e0a2e and 9a94b27)
 
 ## Tasks
 
-- T1 · S2, S3, S6 · inline · buildings: reassign existing sprites (generator + manifest + test) · done (commit: fix(art) buildings)
-- T2 · S2, S3, S6 · inline · units: re-render only mismatched sheets from cached 0 A.D. models · done (commit: fix(art) soldiers)
-- T3 · S1, S4, S7 · inline · audit document, references, before/after images · done (commit: docs(art))
-- T4 · S8 · inline · in-game check, full tests, handoff · pending
+- T1 · S2, S3, S6 · inline · buildings: reassign existing sprites (generator + manifest + test) · done · 2f638bc
+- T2 · S2, S3, S6 · inline · units: re-render only mismatched sheets from cached 0 A.D. models · done · e5e32a4
+- T3 · S1, S4, S7 · inline · audit document, references, before/after images · done · 22ed4f8
+- T4 · S8 · inline · in-game check, full tests, handoff · done · this commit
 
 ## Log
 
@@ -28,3 +28,5 @@ L4 — tools/art/contact.mjs (audit sheets) was written before this file; record
 L5 — T1: RED 7 failed / 1 passed; GREEN for the 3 building tests after `forts.mjs city romans|germans|vikings` with downloads blocked. Only the germans/vikings house PNGs changed on disk. Checked on a contact sheet.
 L6 — T2: RED 5 failed (recipes), GREEN 18/18 art tests. 13 sheets re-rendered with downloads blocked; frame counts, hit frames and unit mapping unchanged. Rejected after looking: kush_axe_twohanded (reads as a spear) and the Gaulish javelinist body for the Viking archer (trouser texture not cached).
 L7 — T3: docs/CIVILIZATIONS_VISUAL_AUDIT.md + docs/img/civ-audit. Matrix extracted from the manifests and recipes, not from memory. References read as search summaries only (stated in the doc).
+L8 — T4: 584/584 tests (67 files), typecheck and vite build clean. Own server on port 8095 (8080 was in use, left untouched): Roman Town Center seen in the Tribal age, no console errors, 31 touched images load, viewer checked for huscarl and Viking knight. Germans and Vikings houses checked on contact sheets only. Differential: 13 of 81 recipes changed, exactly the re-rendered ones. Risk: none (art, art tooling, tests and docs). No merge, push or deploy.
+L9 — Pending: Visigoth town centre needs a 0 A.D. download (ask first); axe projectile needs a render change; new models listed in the audit.
