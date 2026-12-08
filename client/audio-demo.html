@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Classroom Empires: audio demo</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #2b2418; color: #f3ead2; font: 14px system-ui, sans-serif; }
+      main { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+      section { background: #3a3122; border: 1px solid #5c4d33; border-radius: 8px; padding: 12px; }
+      h1 { font-size: 20px; margin: 0; }
+      h2 { font-size: 14px; margin: 0 0 8px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .channel { display: grid; grid-template-columns: 130px 1fr 48px auto; gap: 8px; align-items: center; margin: 4px 0; }
+      button, select { font: inherit; padding: 4px 10px; background: #5c4d33; color: inherit; border: 1px solid #8a7448; border-radius: 4px; cursor: pointer; }
+      button[aria-pressed='true'] { background: #a8862f; color: #1c160c; }
+      meter { width: 100%; height: 14px; }
+      #subtitle { min-height: 20px; font-size: 16px; font-weight: 600; }
+      .note { opacity: 0.75; margin: 6px 0 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Development only (npm run dev:client, then /audio-demo.html). Not part of the game build. -->
+    <main>
+      <h1>Audio demo</h1>
+      <section>
+        <div class="row">
+          <button id="unlock" type="button">Enable sound</button>
+          <span>Engine: <b id="state">locked</b></span>
+          <span>Music: <b id="music">peace</b></span>
+          <span>Active voices: <b id="voices">0</b></span>
+        </div>
+        <p><meter id="level" min="0" max="1" value="0" aria-label="Output level"></meter></p>
+      </section>
+      <section>
+        <h2>Volume</h2>
+        <div id="channels"></div>
+      </section>
+      <section>
+        <h2>Game situation (drives the music)</h2>
+        <div class="row" id="scenario"></div>
+        <p class="note">Combat falls back to alert after 8 s and alert to peace after 12 s.</p>
+      </section>
+      <section>
+        <h2>Battle effects</h2>
+        <div class="row" id="effects"></div>
+        <div class="row" style="margin-top: 8px">
+          <label><input type="checkbox" id="visible" checked /> Event is visible (off = hidden by fog)</label>
+          <label>Position <select id="side">
+            <option value="0">centre</option>
+            <option value="-12">left, off screen</option>
+            <option value="12">right, off screen</option>
+          </select></label>
+        </div>
+      </section>
+      <section>
+        <h2>Unit voices</h2>
+        <div class="row">
+          <label>Civilization <select id="civ"></select></label>
+          <span id="orders" class="row"></span>
+        </div>
+        <p id="subtitle" aria-live="polite"></p>
+        <p class="note">No recordings yet: each civilization has a placeholder tone and an English subtitle.</p>
+      </section>
+      <section>
+        <h2>Session</h2>
+        <div class="row">
+          <button id="pause" type="button" aria-pressed="false">Teacher pause</button>
+          <button id="disconnect" type="button">Disconnect</button>
+          <button id="reconnect" type="button">Reconnect</button>
+          <button id="leave" type="button">Leave match</button>
+        </div>
+        <p class="note">Switching to another tab suspends audio; coming back resumes it.</p>
+      </section>
+    </main>
+    <script type="module" src="./src/audio/demo.ts"></script>
+  </body>
+</html>

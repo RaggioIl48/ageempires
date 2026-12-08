@@ -1,0 +1,35 @@
+{
+  "schema": "ce-sound-pack/1",
+  "id": "romans-voices",
+  "kind": "voice",
+  "civilization": "romans",
+  "language": "la",
+  "credits": {
+    "session1": {
+      "author": "Name of the performer",
+      "license": "CC0-1.0"
+    }
+  },
+  "cues": {
+    "select": [
+      { "file": "voices/romans/select-1.mp3", "credit": "session1", "subtitle": "Ready." },
+      { "file": "voices/romans/select-2.mp3", "credit": "session1", "subtitle": "Your orders?" }
+    ],
+    "move": [
+      { "file": "voices/romans/move-1.mp3", "credit": "session1", "subtitle": "Moving out." },
+      { "file": "voices/romans/move-2.mp3", "credit": "session1", "subtitle": "At once." }
+    ],
+    "attack": [
+      { "file": "voices/romans/attack-1.mp3", "credit": "session1", "subtitle": "Attack!" },
+      { "file": "voices/romans/attack-2.mp3", "credit": "session1", "subtitle": "Forward!" }
+    ],
+    "hold": [
+      { "file": "voices/romans/hold-1.mp3", "credit": "session1", "subtitle": "Hold the line!" },
+      { "file": "voices/romans/hold-2.mp3", "credit": "session1", "subtitle": "Stand fast." }
+    ],
+    "retreat": [
+      { "file": "voices/romans/retreat-1.mp3", "credit": "session1", "subtitle": "Fall back!" },
+      { "file": "voices/romans/retreat-2.mp3", "credit": "session1", "subtitle": "Withdraw." }
+    ]
+  }
+}
