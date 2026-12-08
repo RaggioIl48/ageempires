@@ -1,5 +1,8 @@
 # Integration contract
 
+The completed T2A wiring is described in the [candidate handoff](T2A_CANDIDATE.md).
+This contract records the audio-core delivery before it was connected to the T1 client.
+
 The game talks to one class, `GameAudio` (`client/src/audio/gameAudio.ts`). Nothing below is
 applied yet: these files belong to the T1 integration. Line numbers refer to `bffca13`.
 No protocol or server change is needed for any sound.

@@ -1,0 +1,33 @@
+{
+  "revision": "d8120c1c69d2dc1524a3d6df2e4cb0c10606450d",
+  "hud": "● 59 FPS · 61 ms",
+  "constructionRms": 0.015935571934134894,
+  "lan": "HTTP and WS on same-host LAN interface",
+  "errors": [],
+  "assets": [
+    "sfx_shield_block_02.mp3",
+    "sfx_body_fall_02.mp3",
+    "sfx_body_fall_01.mp3",
+    "sfx_shield_block_01.mp3",
+    "sfx_sword_clash_01.mp3",
+    "sfx_horn_alert_01.mp3",
+    "sfx_building_collapse_01.mp3",
+    "sfx_cavalry_charge_01.mp3",
+    "amb_forest_loop.ogg",
+    "mus_conflict_sub_signis.ogg",
+    "mus_peace_pax_in_agris.ogg",
+    "sfx_sword_clash_02.mp3"
+  ],
+  "clipRequests": 2,
+  "contextCount": 1,
+  "subtitles": [
+    "Unit command · Ready.",
+    "Unit command · Moving out."
+  ],
+  "art": [
+    "pilot-romans-triarius-3d.lo.png",
+    "pilot-romans-legionary-3d.lo.png",
+    "pilot-romans-town_center.png",
+    "pilot-romans-town_center.team.png"
+  ]
+}
