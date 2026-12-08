@@ -25,7 +25,11 @@ Clip paths are relative to `client/public/audio/`. Absolute paths, `..`, URLs, `
 | `civilization` | voice packs: `romans`, `mongols`, `gauls`, `germans`, `visigoths`, `ostrogoths`, `vikings` |
 | `language` | voice packs: BCP 47 tag of what is spoken |
 | `credits` | id -> `{ author, license, source }` (see `LICENSES_AND_ASSETS.md`) |
-| `cues` | cue name -> list of `{ file, credit, subtitle }` |
+| `cues` | cue name -> list of `{ file, credit, subtitle?, fallback?, gain? }` |
+
+Non-voice clips can include a different safe relative `fallback` file for the same recording
+when fetching or decoding the preferred encoding fails. A linear `gain` between 0 and 1
+sets their recording trim before the category volume. Both fields are optional.
 
 Complete example: [`example-voice-pack.json`](example-voice-pack.json).
 
@@ -77,3 +81,21 @@ audible. Whole-set budget suggestion: under 8 MB, for classroom Wi-Fi.
 
 Spectators (teacher) react to the whole map. With several recordings for one state, the
 first loaded track is used.
+
+## Published T2A bundle
+
+The game loads the array of three manifests at `client/public/audio/packs/t2a.json`.
+Open `/audio/listen.html` on the candidate server to audition the files with their recording
+trims. The viewer starts playback only after you choose a recording and press Play.
+
+The peace and combat tracks and the forest ambience prefer Ogg with the matching MP3 as
+a compatibility fallback. The alert state uses the existing procedural loop. The battle
+pack adds a selection of collision, charge, defeat, collapse and horn effects. Existing
+procedural effects cover other cues. The engine keeps its per-cue cooldowns and voice
+limits. No historical voice recording is bundled. Gemini's [Roman voice specification](../../audio-pack/voices/roman_voices.json)
+remains available for linguistic review and future recordings.
+
+The supplied MP3 battle horn measured −11.5 LUFS with a −2.4 dBFS true peak. Its 0.40
+recording multiplier measured −19.4 LUFS and −10.3 dBFS before other mixer levels.
+The shipped bytes match the original CC0 recordings. These levels are a starting point
+for listening review, including loop seams and the balance during crowded battles.

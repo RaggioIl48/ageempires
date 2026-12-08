@@ -8,7 +8,7 @@ import { AudioEngine } from './engine.ts';
 import { CUE_RULES, mapGameEvents, type Cue, type Listener } from './gameEvents.ts';
 import { bindPageLifecycle } from './lifecycle.ts';
 import { deriveSignals, MUSIC_FADE_SEC, MusicDirector } from './music.ts';
-import { parseSoundPack, type MusicState, type PackResult, type SfxCue, type SoundPack, type VoiceAction } from './packs.ts';
+import { parseSoundPack, type Clip, type MusicState, type PackResult, type SfxCue, type SoundPack, type VoiceAction } from './packs.ts';
 import { renderLoop, type LoopCue } from './procedural.ts';
 import { SettingsStore, type SettingsStorage } from './settings.ts';
 import { SFX } from './synth.ts';
@@ -96,10 +96,16 @@ export class GameAudio {
 
   /** Loads music, ambience, effects and the current civilization's voices. Needs an unlocked context. */
   async preload(): Promise<void> {
-    const files: string[] = [];
-    for (const pack of this.packs.values())
-      if (pack.kind !== 'voice') for (const clips of Object.values(pack.cues)) for (const c of clips ?? []) files.push(c.file);
-    await Promise.all([...files.map((f) => this.assets.load(f)), this.voices.preload()]);
+    const clips: Clip[] = [];
+    for (const pack of this.packs.values()) {
+      if (pack.kind !== 'voice') for (const variants of Object.values(pack.cues)) clips.push(...(variants ?? []));
+    }
+    await Promise.all([...clips.map((clip) => this.loadClip(clip)), this.voices.preload()]);
+  }
+
+  private async loadClip(clip: Clip): Promise<void> {
+    const primary = await this.assets.load(clip.file);
+    if (!primary && clip.fallback && this.engine.state !== 'closed') await this.assets.load(clip.fallback);
   }
 
   /** Loads whatever is missing and swaps recordings in. Does nothing while locked or once disposed. */
@@ -205,20 +211,21 @@ export class GameAudio {
       ...CUE_RULES[cue],
       key: cue,
       category: 'sfx',
-      gain,
+      gain: gain * (buffer?.gain ?? 1),
       pan,
       source: buffer ? { kind: 'buffer', buffer: buffer.buffer, rate: 0.94 + Math.random() * 0.12 } : { kind: 'synth', render: SFX[cue as SfxCue] },
     });
   }
 
   /** A loaded recording for a cue, avoiding the variant used last time. */
-  private packBuffer(kind: 'music' | 'ambience' | 'sfx', cue: string): { file: string; buffer: AudioBuffer } | null {
-    const loaded: { file: string; buffer: AudioBuffer }[] = [];
+  private packBuffer(kind: 'music' | 'ambience' | 'sfx', cue: string): { file: string; buffer: AudioBuffer; gain: number } | null {
+    const loaded: { file: string; buffer: AudioBuffer; gain: number }[] = [];
     for (const pack of this.packs.values()) {
       if (pack.kind !== kind) continue;
       for (const clip of pack.cues[cue] ?? []) {
-        const buffer = this.assets.get(clip.file);
-        if (buffer) loaded.push({ file: clip.file, buffer });
+        const file = clip.fallback && !this.assets.get(clip.file) ? clip.fallback : clip.file;
+        const buffer = this.assets.get(file);
+        if (buffer) loaded.push({ file, buffer, gain: clip.gain ?? 1 });
       }
     }
     if (loaded.length < 2) return loaded[0] ?? null;
@@ -247,7 +254,7 @@ export class GameAudio {
       buffer = this.loopCache.get(cue) ?? renderLoop(ctx, cue);
       this.loopCache.set(cue, buffer);
     }
-    this.engine.loop(slot, key, buffer, { fadeSec });
+    this.engine.loop(slot, key, buffer, { fadeSec, gain: recorded?.gain });
   }
 }
 

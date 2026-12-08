@@ -14,6 +14,7 @@ export class AssetLibrary {
   private cache = new Map<string, AudioBuffer | null>(); // null = failed
   private pending = new Map<string, Promise<AudioBuffer | null>>();
   private generation = 0;
+  private retryRevision = 0;
   private options: AssetOptions;
 
   constructor(options: AssetOptions) {
@@ -34,7 +35,8 @@ export class AssetLibrary {
     if (!context || !isSafeAudioPath(path)) return Promise.resolve(null);
 
     const generation = this.generation;
-    const job = (async () => {
+    const retryRevision = this.retryRevision;
+    const job: Promise<AudioBuffer | null> = Promise.resolve().then(async () => {
       let buffer: AudioBuffer | null = null;
       try {
         const get = this.options.fetch ?? ((url: string) => fetch(url));
@@ -44,16 +46,18 @@ export class AssetLibrary {
         buffer = null;
       }
       if (generation !== this.generation) return null;
-      this.cache.set(path, buffer);
       this.pending.delete(path);
+      if (!buffer && retryRevision < this.retryRevision) return this.load(path);
+      this.cache.set(path, buffer);
       return buffer;
-    })();
+    });
     this.pending.set(path, job);
     return job;
   }
 
   /** After a reconnection: a file that failed because the network dropped gets another chance. */
   retryFailed(): void {
+    this.retryRevision++;
     for (const [path, buffer] of this.cache) if (!buffer) this.cache.delete(path);
   }
 

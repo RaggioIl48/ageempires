@@ -1,0 +1,125 @@
+[
+  {
+    "schema": "ce-sound-pack/1",
+    "id": "classroom-empires-t2a-music",
+    "kind": "music",
+    "credits": {
+      "gemini-t2a": {
+        "author": "Classroom Empires audio pack",
+        "license": "CC0-1.0",
+        "source": "Original procedural synthesis by Gemini for Classroom Empires T2A (e3199ed). See audio-pack/src and audio-pack/LICENSES.md."
+      }
+    },
+    "cues": {
+      "peace": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.56,
+          "file": "t2a/music/mus_peace_pax_in_agris.ogg",
+          "fallback": "t2a/music/mus_peace_pax_in_agris.mp3"
+        }
+      ],
+      "combat": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.68,
+          "file": "t2a/music/mus_conflict_sub_signis.ogg",
+          "fallback": "t2a/music/mus_conflict_sub_signis.mp3"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "ce-sound-pack/1",
+    "id": "classroom-empires-t2a-ambience",
+    "kind": "ambience",
+    "credits": {
+      "gemini-t2a": {
+        "author": "Classroom Empires audio pack",
+        "license": "CC0-1.0",
+        "source": "Original procedural synthesis by Gemini for Classroom Empires T2A (e3199ed). See audio-pack/src and audio-pack/LICENSES.md."
+      }
+    },
+    "cues": {
+      "day": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.72,
+          "file": "t2a/ambience/amb_forest_loop.ogg",
+          "fallback": "t2a/ambience/amb_forest_loop.mp3"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "ce-sound-pack/1",
+    "id": "classroom-empires-t2a-sfx",
+    "kind": "sfx",
+    "credits": {
+      "gemini-t2a": {
+        "author": "Classroom Empires audio pack",
+        "license": "CC0-1.0",
+        "source": "Original procedural synthesis by Gemini for Classroom Empires T2A (e3199ed). See audio-pack/src and audio-pack/LICENSES.md."
+      }
+    },
+    "cues": {
+      "clash": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.65,
+          "file": "t2a/combat/sfx_sword_clash_01.mp3"
+        },
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.65,
+          "file": "t2a/combat/sfx_sword_clash_02.mp3"
+        }
+      ],
+      "block": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.62,
+          "file": "t2a/combat/sfx_shield_block_01.mp3"
+        },
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.62,
+          "file": "t2a/combat/sfx_shield_block_02.mp3"
+        }
+      ],
+      "charge": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.5,
+          "file": "t2a/combat/sfx_cavalry_charge_01.mp3"
+        }
+      ],
+      "death": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.67,
+          "file": "t2a/combat/sfx_body_fall_01.mp3"
+        },
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.67,
+          "file": "t2a/combat/sfx_body_fall_02.mp3"
+        }
+      ],
+      "destroyed": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.5,
+          "file": "t2a/combat/sfx_building_collapse_01.mp3"
+        }
+      ],
+      "horn": [
+        {
+          "credit": "gemini-t2a",
+          "gain": 0.4,
+          "file": "t2a/combat/sfx_horn_alert_01.mp3"
+        }
+      ]
+    }
+  }
+]

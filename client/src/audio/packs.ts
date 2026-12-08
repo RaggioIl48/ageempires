@@ -33,6 +33,10 @@ export interface Credit {
 
 export interface Clip {
   file: string;
+  /** Alternate encoding of the same non-voice recording. */
+  fallback?: string;
+  /** Recording trim, before the category gain. Non-voice clips only. */
+  gain?: number;
   /** Key into `credits`. */
   credit: string;
   /** English subtitle. Required for voices. */
@@ -99,9 +103,18 @@ export function parseSoundPack(input: unknown): PackResult {
       continue;
     }
     for (const clip of clips) {
-      if (!isRecord(clip) || !isText(clip.file) || !isSafeAudioPath(clip.file)) errors.push(`cue ${cue}: file must be a relative ogg/mp3/wav/m4a/webm path`);
-      else if (!isText(clip.credit) || !Object.hasOwn(credits, clip.credit)) errors.push(`cue ${cue}: ${clip.file} has no credit entry`);
+      if (!isRecord(clip) || !isText(clip.file) || !isSafeAudioPath(clip.file)) {
+        errors.push(`cue ${cue}: file must be a relative ogg/mp3/wav/m4a/webm path`);
+        continue;
+      }
+      if (!isText(clip.credit) || !Object.hasOwn(credits, clip.credit)) errors.push(`cue ${cue}: ${clip.file} has no credit entry`);
       else if (kind === 'voice' && !isText(clip.subtitle)) errors.push(`cue ${cue}: ${clip.file} needs an English subtitle`);
+      if (Object.hasOwn(clip, 'fallback') && (kind === 'voice' || !isText(clip.fallback) || !isSafeAudioPath(clip.fallback) || clip.fallback === clip.file)) {
+        errors.push(`cue ${cue}: fallback must be a different local audio encoding on a non-voice clip`);
+      }
+      if (Object.hasOwn(clip, 'gain') && (kind === 'voice' || typeof clip.gain !== 'number' || !Number.isFinite(clip.gain) || clip.gain < 0 || clip.gain > 1)) {
+        errors.push(`cue ${cue}: gain must be between 0 and 1 on a non-voice clip`);
+      }
     }
   }
   if (errors.length) return fail();
