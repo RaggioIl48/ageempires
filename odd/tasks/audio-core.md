@@ -21,11 +21,11 @@ Delivery: local work-unit commits only (no merge, push, deploy or PR). Test runn
 
 Route: all inline (single behavior chain, no parallel units). One independent verifier at the end (risk item 4: async ordering).
 
-- [ ] T1 Engine: settings, buses, scheduler (priority/limits), lifecycle. S2 S3 S9
-- [ ] T2 Assets, pack manifests, civilization voices. S4 S6 S8
-- [ ] T3 Game event adapter, fog rules, adaptive music, facade. S3 S5 S6 S7 S8
-- [ ] T4 Demo page, verified in a browser. S11
-- [ ] T5 Docs: audit, pack spec, integration contract, licences, handoff. S1 S10 S11
+- [x] T1 Engine: settings, buses, scheduler (priority/limits), lifecycle. S2 S3 S9. Commit d4a420a
+- [x] T2 Assets, pack manifests, civilization voices. S4 S6 S8. Commit 78f33e2
+- [x] T3 Game event adapter, fog rules, adaptive music, facade. S3 S5 S6 S7 S8. Commits b1c912f, 9f5fc3a, 0c5e153
+- [x] T4 Demo page, verified in a browser. S11. Commit a0caf9c
+- [x] T5 Docs: audit, pack spec, integration contract, licences, handoff. S1 S10 S11. Commits 767eeb7, 197c834
 
 ## Log
 
