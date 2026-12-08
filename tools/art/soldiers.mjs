@@ -79,11 +79,11 @@ const BOW = {
   shield_arm: '',
   projectile: '',
 };
-const archer = (unit, actor, { extra } = {}) => ({
+const archer = (unit, actor, { extra, props } = {}) => ({
   units: [unit],
   actor: `units/${actor}.xml`,
   choose: [],
-  props: BOW,
+  props: { ...BOW, ...props },
   extra,
   scaleFrom: FOOT_SCALE,
   anims: {
@@ -95,8 +95,11 @@ const archer = (unit, actor, { extra } = {}) => ({
   },
 });
 
-/** Vikingos (los modelos son griegos): escudo redondo de madera pintado y casco cónico de hierro. */
-const NORSE = (helmet) => ({ shield_arm: 'props/units/shields/celt_round_swirl.xml', helmet: `props/units/helmets/${helmet}.xml` });
+/** Vikingos: escudo redondo de madera pintado y casco cónico de hierro. */
+const ROUND_SHIELD = 'props/units/shields/celt_round_swirl.xml';
+const NORSE = (helmet) => ({ shield: ROUND_SHIELD, helmet: `props/units/helmets/${helmet}.xml` });
+/** Hacha en la mano derecha en lugar del arma del modelo. */
+const AXE = (name) => ({ weapon_R: `props/units/weapons/${name}.xml` });
 
 /** Guerrero (Edad Tribal): tropa ligera, con hacha o maza, sin escudo ni casco (se distingue del lancero). */
 const light = (weapon) => ({ weapon_R: `props/units/weapons/${weapon}.xml`, shield: '', shield_arm: '', helmet: '' });
@@ -188,7 +191,7 @@ const horse = (unit, actor, { ranged = false, coat = 'brown', extra, props, ride
 export const SOLDIERS = {
   // Romanos: guerrero sin casco (Edad Tribal), astados y príncipes (lanza y gladius con scutum),
   // legionario, triario veterano y vélites.
-  'romans-warrior-3d': foot('romans/warrior', 'romans/infantry_swordsman_servus', { props: light('axe_single') }),
+  'romans-warrior-3d': foot('romans/warrior', 'romans/infantry_spearman_a', { props: { ...light('axe_single'), sheath_01_R: '' } }),
   'romans-spearman-3d': foot('romans/spearman', 'romans/infantry_spearman_b'),
   'romans-swordsman-3d': foot('romans/swordsman', 'romans/infantry_swordsman_a'),
   'romans-legionary-3d': foot('romans/legionary', 'romans/infantry_swordsman_b', { choose: ['Scutum-01', 'cardiopylax-1c'] }),
@@ -220,8 +223,8 @@ export const SOLDIERS = {
   'germans-swordsman-3d': foot('germans/swordsman', 'gauls/infantry_swordsman_b'),
   'germans-archer-3d': archer('germans/archer', 'britons/infantry_javelinist_b'),
   'germans-chosen_spearman-3d': foot('germans/chosen_spearman', 'britons/infantry_spearman_e'),
-  'germans-axe_thrower-3d': foot('germans/axe_thrower', 'britons/infantry_javelinist_e', { attack: 'attack_ranged' }),
-  'germans-chosen_axeman-3d': foot('germans/chosen_axeman', 'britons/infantry_swordsman_c'),
+  'germans-axe_thrower-3d': foot('germans/axe_thrower', 'britons/infantry_javelinist_e', { attack: 'attack_ranged', props: { ...AXE('axe_single'), ammo: '' } }),
+  'germans-chosen_axeman-3d': foot('germans/chosen_axeman', 'britons/infantry_swordsman_c', { props: { ...AXE('axe_double'), sheath_01_R: '' } }),
   // Visigodos ← íberos (se asentaron en Hispania); arquero acorazado ← arquero cartaginés de élite.
   'visigoths-warrior-3d': foot('visigoths/warrior', 'iberians/infantry_spearman_a', { props: light('axe_single') }),
   'visigoths-spearman-3d': foot('visigoths/spearman', 'iberians/infantry_spearman_b'),
@@ -235,14 +238,19 @@ export const SOLDIERS = {
   'ostrogoths-archer-3d': foot('ostrogoths/archer', 'seleucids/infantry_archer_b', { attack: 'attack_ranged' }),
   'ostrogoths-heavy_spearman-3d': foot('ostrogoths/heavy_spearman', 'seleucids/infantry_pikeman_e'),
   'ostrogoths-gothic_warband-3d': foot('ostrogoths/gothic_warband', 'macedonians/infantry_swordsman_c_thracian'),
-  // Vikingos ← atenienses y espartanos (escudo redondo, lanza, casco); berserker y ulfhednar ← guerreros celtas e íberos.
-  'vikings-warrior-3d': foot('vikings/warrior', 'athenians/infantry_spearman_a', { props: light('axe_double') }),
-  'vikings-spearman-3d': foot('vikings/spearman', 'athenians/infantry_spearman_b', { props: NORSE('pers_conical_a1') }),
-  'vikings-swordsman-3d': foot('vikings/swordsman', 'athenians/infantry_swordsman_c', { props: NORSE('pers_conical_b1') }),
-  'vikings-archer-3d': foot('vikings/archer', 'athenians/infantry_archer_b', { attack: 'attack_ranged' }),
-  'vikings-huscarl-3d': foot('vikings/huscarl', 'spartans/infantry_spearman_e', { props: NORSE('pers_conical_b1') }),
+  // Vikingos ← galos (pantalones y túnica del norte de Europa) con escudo redondo, casco cónico y hachas;
+  // ulfhednar ← guerrero íbero con piel de lobo. 0 A.D. no tiene modelos nórdicos.
+  'vikings-warrior-3d': foot('vikings/warrior', 'gauls/infantry_spearman_b', { props: light('axe_double') }),
+  'vikings-spearman-3d': foot('vikings/spearman', 'gauls/infantry_spearman_b', { props: NORSE('pers_conical_a1') }),
+  'vikings-swordsman-3d': foot('vikings/swordsman', 'gauls/infantry_swordsman_b', { props: NORSE('pers_conical_b1') }),
+  'vikings-archer-3d': archer('vikings/archer', 'gauls/infantry_spearman_b', { props: HELMET('pers_conical_a1') }),
+  // Huscarl: hacha y sin escudo (0 A.D. no tiene hacha danesa: la "kush_axe_twohanded" se ve como una lanza).
+  'vikings-huscarl-3d': foot('vikings/huscarl', 'gauls/infantry_swordsman_e', {
+    props: { ...AXE('axe_double'), sheath_01_R: '', shield: '', helmet: 'props/units/helmets/pers_conical_b1.xml' },
+  }),
   'vikings-berserker-3d': foot('vikings/berserker', 'gauls/infantry_swordsman_c'),
-  'vikings-ulfhednar-3d': foot('vikings/ulfhednar', 'iberians/infantry_swordsman_e'),
+  // Ulfhednar ("pieles de lobo").
+  'vikings-ulfhednar-3d': foot('vikings/ulfhednar', 'iberians/infantry_swordsman_e', { props: HELMET('rome_helmet_wolfskin') }),
   // Mongoles ← han y persas (su ejército sumó infantería china y persa de los pueblos conquistados).
   'mongols-warrior-3d': foot('mongols/warrior', 'han/infantry_spearman_a', { props: light('mace_mauryan') }),
   'mongols-spearman-3d': foot('mongols/spearman', 'persians/infantry_spearman_b'),
@@ -269,9 +277,9 @@ export const SOLDIERS = {
   'ostrogoths-knight-3d': horse('ostrogoths/knight', 'seleucids/cavalry_spearman_b_m', { coat: 'black', extra: IRON }),
   'ostrogoths-general-3d': horse('ostrogoths/general', 'seleucids/cavalry_spearman_e_m', { coat: 'white', extra: BRONZE }),
   'ostrogoths-gothic_lancer-3d': horse('ostrogoths/gothic_lancer', 'seleucids/cavalry_spearman_c_m', { coat: 'black', extra: IRON }),
-  'vikings-scout-3d': horse('vikings/scout', 'athenians/cavalry_javelinist_a_m', { ranged: true, coat: 'halflinger', rider: HELMET('pers_conical_a1') }),
-  'vikings-knight-3d': horse('vikings/knight', 'athenians/cavalry_swordsman_b_m', { coat: 'halflinger', extra: IRON, rider: HELMET('pers_conical_b1') }),
-  'vikings-general-3d': horse('vikings/general', 'athenians/cavalry_swordsman_e_m', { coat: 'white', extra: BRONZE, rider: HELMET('pers_conical_b1') }),
+  'vikings-scout-3d': horse('vikings/scout', 'gauls/cavalry_javelinist_a_m', { ranged: true, coat: 'halflinger', rider: { ...HELMET('pers_conical_a1'), shield: ROUND_SHIELD } }),
+  'vikings-knight-3d': horse('vikings/knight', 'gauls/cavalry_swordsman_b_m', { coat: 'halflinger', extra: IRON, rider: { ...HELMET('pers_conical_b1'), shield_arm: ROUND_SHIELD } }),
+  'vikings-general-3d': horse('vikings/general', 'gauls/cavalry_swordsman_e_m', { coat: 'white', extra: BRONZE, rider: { ...HELMET('pers_conical_b1'), shield_arm: ROUND_SHIELD } }),
   'mongols-scout-3d': horse('mongols/scout', 'persians/cavalry_javelinist_a_m', { ranged: true, coat: 'beige' }),
   'mongols-knight-3d': horse('mongols/knight', 'han/cavalry_spearman_a_m', { extra: IRON, rider: HELMET('han_cavalry_swordsman_helmet') }),
   'mongols-general-3d': horse('mongols/general', 'han/cavalry_swordsman_e_m', { coat: 'white', extra: BRONZE }),
@@ -297,7 +305,7 @@ export const SOLDIERS = {
   'germans-worker-3d': citizen('germans/worker', 'celts/female_citizen'),
   'visigoths-worker-3d': citizen('visigoths/worker', 'iberians/female_citizen'),
   'ostrogoths-worker-3d': citizen('ostrogoths/worker', 'seleucids/female_citizen'),
-  'vikings-worker-3d': citizen('vikings/worker', 'athenians/female_citizen'),
+  'vikings-worker-3d': citizen('vikings/worker', 'celts/female_citizen'),
   'mongols-worker-3d': citizen('mongols/worker', 'persians/female_citizen'),
 };
 

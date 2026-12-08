@@ -51,11 +51,15 @@ These are approximations and can be changed in `SOLDIERS` (one line per unit).
 | Germans | Britons (+ one Gaul swordsman) | Northern Celtic look: trousers, oval shields, javelins |
 | Visigoths | Iberians (+ Carthaginian elite archer) | They settled in Hispania |
 | Ostrogoths | Seleucids (+ Thracian for the warband) | Heavy late-antique infantry, pikes for the heavy spearman |
-| Vikings | Athenians, Spartans (huscarl), Gaul and Iberian warriors (berserker, ulfhednar) | Round shields, spears, helmets |
+| Vikings | Gauls (+ Iberian warrior for the ulfhednar) with round shields, conical helmets and axes | Northern European trousers and tunics; no Norse models exist |
 | Mongols | Han and Persians | Their armies absorbed Chinese and Persian infantry |
 
-"Archer" is a javelin thrower or slinger where 0 A.D. has no archer for that source (Romans, Gauls,
-Germans, Visigoths).
+Where 0 A.D. has no archer for a source (Romans, Gauls, Germans, Visigoths, Vikings), `archer()` gives
+that people's body a short bow and borrows the stance and shot of a 0 A.D. archer.
+
+Named weapons are swapped in with `props` (axes for the huscarl, chosen axeman and axe thrower; a wolf
+pelt for the ulfhednar). What is still a stand-in, and what needs new models, is listed in
+[`CIVILIZATIONS_VISUAL_AUDIT.md`](CIVILIZATIONS_VISUAL_AUDIT.md).
 
 ## Suggested next steps
 
