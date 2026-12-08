@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom Empires T2A listening room</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #171b18;
+      --panel: #242b24;
+      --line: #3c493e;
+      --accent: #ebc777;
+      --text: #f4efe2;
+      --secondary: #c0cabd;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+    main { margin: 0 auto; max-width: 67rem; padding: clamp(1rem, 4vw, 3rem); }
+    h1, h2 { font-family: Georgia, serif; font-weight: normal; }
+    h1 { color: var(--accent); margin: 0 0 .4rem; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.1; }
+    h2 { margin: 0; font-size: 1.4rem; }
+    p { margin: 0; }
+    .intro, footer, small { color: var(--secondary); }
+    .player, .group { margin-top: 1.5rem; padding: clamp(.85rem, 2.5vw, 1.35rem); background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; }
+    .player { display: grid; gap: .65rem; }
+    audio { width: 100%; }
+    label { width: fit-content; display: flex; gap: .4rem; align-items: center; }
+    .catalog { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+    .group:last-child { grid-column: 1 / -1; }
+    ul { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .4rem; }
+    .group:last-child ul { grid-template-columns: 1fr 1fr; }
+    button { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; width: 100%; min-height: 2.75rem; cursor: pointer; text-align: left; font: inherit; color: var(--text); background: #1a201b; border: 1px solid var(--line); border-radius: .3rem; padding: .45rem .65rem; }
+    button:hover, button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    footer { margin-top: 1.5rem; font-size: .9rem; }
+    @media (max-width: 39rem) {
+      .catalog, .group:last-child ul { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Classroom Empires T2A</h1>
+    <p class="intro">Choose a clip, then press Play to hear the audio shipped with the game.</p>
+    <section class="player" aria-label="Audio player">
+      <h2 id="track">Choose a clip</h2>
+      <audio controls preload="none" aria-labelledby="track"></audio>
+      <label><input id="repeat" type="checkbox"> Repeat this clip</label>
+      <small id="status" role="status">Loading the local catalog…</small>
+    </section>
+    <div id="catalog" class="catalog"></div>
+    <footer>
+      <p>Original procedural audio by Gemini for Classroom Empires. The published recordings are CC0 1.0.</p>
+      <p>Roman voice recordings are pending. The game uses placeholder tones with English subtitles.</p>
+    </footer>
+  </main>
+  <script type="module">
+    const player = document.querySelector('audio');
+    const status = document.querySelector('#status');
+    const track = document.querySelector('#track');
+    const repeat = document.querySelector('#repeat');
+    const catalog = document.querySelector('#catalog');
+    const categories = { music: 'Music', ambience: 'Ambience', sfx: 'Combat effects' };
+    const titles = {
+      peace: 'Pax in agris',
+      combat: 'Sub signis',
+      day: 'Forest ambience',
+      clash: 'Sword clash',
+      block: 'Shield block',
+      charge: 'Cavalry charge',
+      death: 'Body fall',
+      destroyed: 'Building collapse',
+      horn: 'Battle horn',
+    };
+    let active;
+
+    repeat.addEventListener('change', () => { player.loop = repeat.checked; });
+    player.addEventListener('error', () => { status.textContent = 'This clip could not be played.'; });
+
+    function choose(button, name, clip, kind) {
+      active?.setAttribute('aria-pressed', 'false');
+      active = button;
+      active.setAttribute('aria-pressed', 'true');
+      track.textContent = name;
+      player.pause();
+      repeat.checked = kind !== 'sfx';
+      player.loop = repeat.checked;
+      player.volume = clip.gain ?? 1;
+      const sources = [clip.file, clip.fallback].filter(Boolean).map((file) => {
+        const source = document.createElement('source');
+        source.src = file;
+        source.type = file.endsWith('.ogg') ? 'audio/ogg' : 'audio/mpeg';
+        return source;
+      });
+      sources.at(-1).addEventListener('error', () => { status.textContent = 'This clip could not be played.'; });
+      player.replaceChildren(...sources);
+      player.load();
+      const ratio = clip.gain ?? 1;
+      const trim = ratio < 1 ? (20 * Math.log10(ratio)).toFixed(1) + ' dB trim' : 'No recording trim';
+      status.textContent = (clip.fallback ? 'Ogg preferred, MP3 alternate' : 'MP3') + ' · ' + trim;
+    }
+
+    function addPack(pack) {
+      const group = document.createElement('section');
+      group.className = 'group';
+      const heading = document.createElement('h2');
+      heading.textContent = categories[pack.kind];
+      const list = document.createElement('ul');
+      for (const [cue, clips] of Object.entries(pack.cues)) {
+        clips.forEach((clip, index) => {
+          const name = (titles[cue] ?? cue) + (clips.length > 1 ? ' ' + (index + 1) : '');
+          const detail = document.createElement('small');
+          detail.textContent = clip.fallback ? 'Ogg / MP3' : 'MP3';
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.setAttribute('aria-pressed', 'false');
+          button.append(name, detail);
+          button.addEventListener('click', () => choose(button, name, clip, pack.kind));
+          const row = document.createElement('li');
+          row.append(button);
+          list.append(row);
+        });
+      }
+      group.append(heading, list);
+      catalog.append(group);
+    }
+
+    try {
+      const response = await fetch('packs/t2a.json');
+      if (!response.ok) throw new Error('Catalog request failed');
+      const packs = await response.json();
+      packs.filter((p) => Object.hasOwn(categories, p.kind)).forEach(addPack);
+      status.textContent = 'Playback starts only when you press Play.';
+    } catch {
+      status.textContent = 'Could not load the local audio catalog.';
+    }
+  </script>
+</body>
+</html>
