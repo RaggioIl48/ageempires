@@ -918,14 +918,23 @@ table.eco tr.me {
   border-radius: 10px;
   text-align: center;
 }
-/* Indicador de fluidez (ping, fps): pequeño, arriba a la derecha bajo la barra. */
-.perf {
+.match-status {
   position: fixed;
-  top: calc(var(--top-h) + 4px);
-  right: 8px;
+  top: calc(var(--top-h) + 6px);
+  right: 10px;
   z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.perf {
+  pointer-events: auto;
   padding: 2px 8px;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.35;
   text-align: right;
   color: #e9d7b5;
@@ -1504,16 +1513,13 @@ img.portrait {
 
 /* ---------- Guerra: marchas, batallas y resultados ---------- */
 #war-panel {
-  position: fixed;
-  top: calc(var(--top-h) + 6px);
-  right: 10px;
+  pointer-events: auto;
   width: min(320px, 42vw);
   max-height: 46vh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  z-index: 6;
 }
 #war-panel.hidden {
   display: none;
@@ -2084,11 +2090,6 @@ img.portrait {
   padding-top: 6px;
 }
 .debug-panel {
-  position: fixed;
-  top: calc(var(--top-h) + 32px);
-  right: 8px;
-  left: auto;
-  z-index: 4400;
   padding: 7px 9px;
   background: rgba(12, 16, 22, 0.88);
   border: 1px solid rgba(160, 190, 220, 0.35);

@@ -1,4 +1,5 @@
 import type { QualityPreset, ResolvedQuality } from './graphics.ts';
+import { formatLatency } from './perf.ts';
 
 export interface DebugSnapshot {
   fps: number;
@@ -18,7 +19,7 @@ export interface DebugSnapshot {
   terrainBakeMs: number;
   timings: Record<string, number>;
   hudMs: number;
-  pingMs: number;
+  pingMs: number | null;
   serverMs: number;
   heapMb: number | null;
 }
@@ -36,7 +37,7 @@ export function formatDebugSnapshot(s: DebugSnapshot): string {
     `Visible units: ${s.visibleUnits}/${s.clientUnits} · Entities: ${s.visibleEntities}/${s.clientEntities}`,
     `Sprites: ${s.renderedSprites} · Particles: ${s.particleCount} · Arrows: ${s.stuckArrows}`,
     `Terrain chunks: ${s.terrainChunksDrawn}/${s.terrainChunksTotal} (bake ${s.terrainBakeMs.toFixed(1)}ms)`,
-    `HUD: ${s.hudMs.toFixed(2)}ms · Ping: ${Math.round(s.pingMs)}ms · Server step: ${s.serverMs.toFixed(1)}ms`,
+    `HUD: ${s.hudMs.toFixed(2)}ms · Ping: ${formatLatency(s.pingMs)} · Server step: ${s.serverMs.toFixed(1)}ms`,
     ...(stageText ? [`Stages: ${stageText}`] : []),
   ].join('\n');
 }

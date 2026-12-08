@@ -80,6 +80,12 @@ export class SettingsPanel {
       } else if (act === 'mute') {
         this.hooks.onToggleMute();
         this.render();
+      } else if (act === 'performance') {
+        e.stopPropagation();
+        const next = { ...cur, showPerformanceIndicator: !cur.showPerformanceIndicator };
+        saveGraphicsPrefs(next);
+        this.hooks.onPrefsChange(next);
+        this.render();
       } else if (act === 'debug') {
         this.hooks.onToggleDebug();
         const next: GraphicsPreferences = { ...cur, debugPanel: this.hooks.isDebugOpen() };
@@ -130,6 +136,7 @@ export class SettingsPanel {
     const eff = this.hooks.getEffectiveQuality();
     const muted = this.hooks.isMuted();
     const dbg = this.hooks.isDebugOpen();
+    const showPerformance = prefs.showPerformanceIndicator;
     const guideOn = this.hooks.isGuideVisible?.() ?? false;
     const guideBtn = this.hooks.onToggleGuide
       ? `<button type="button" class="set-toggle ${guideOn ? 'on' : ''}" data-set="guide" aria-pressed="${guideOn}">
@@ -166,6 +173,9 @@ export class SettingsPanel {
         </button>
         <button type="button" class="set-toggle ${muted ? 'on' : ''}" data-set="mute" aria-pressed="${muted}">
           <span>Mute Sound <small>(M)</small></span><b>${muted ? 'MUTED' : 'ON'}</b>
+        </button>
+        <button type="button" class="set-toggle ${showPerformance ? 'on' : ''}" data-set="performance" aria-pressed="${showPerformance}">
+          <span>FPS &amp; Latency</span><b>${showPerformance ? 'ON' : 'OFF'}</b>
         </button>
         <button type="button" class="set-toggle ${dbg ? 'on' : ''}" data-set="debug" aria-pressed="${dbg}">
           <span>Performance Overlay <small>(F3)</small></span><b>${dbg ? 'ON' : 'OFF'}</b>

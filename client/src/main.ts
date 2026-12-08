@@ -68,7 +68,7 @@ let pendingJoin: { code: string; name: string; token?: string } | null = null;
 let watching: string | null = null;
 let paused = false;
 
-const net = new Net(onMessage, (s) => game.hud.setStatus(s), onOpen);
+const net = new Net(onMessage, (s) => game.setConnectionStatus(s), onOpen);
 const game = new GameView(net);
 const start = new StartScreen(join, (code) => net.send({ t: 'roomLookup', code }));
 const lobby = new LobbyScreen(

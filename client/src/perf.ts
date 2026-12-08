@@ -2,6 +2,8 @@
 // con el servidor y cuánto tarda el servidor en cada paso. Responde la pregunta
 // "¿va lento por internet o por el juego?" con un veredicto en palabras simples.
 
+import type { NetStatus } from './net.ts';
+
 export interface PerfSample {
   fps: number;
   /** ms que tarda en dibujarse un cuadro en este computador. */
@@ -20,6 +22,20 @@ export interface PerfSample {
 export const HITCH_MS = 150;
 
 export type PerfLevel = 'good' | 'warn' | 'bad';
+
+const RTT_FRESHNESS_MS = 6_000;
+
+export function formatLatency(latency: number | null): string {
+  return latency === null ? '-- ms' : `${Math.round(latency)} ms`;
+}
+
+export function formatPerfReadout(fps: number, latency: number | null, status: NetStatus): string {
+  const frames = fps > 0 ? Math.round(fps) : '--';
+  const values = `● ${frames} FPS · ${formatLatency(status === 'online' ? latency : null)}`;
+  if (status === 'offline') return `${values} · Disconnected`;
+  if (status === 'connecting') return `${values} · Connecting`;
+  return values;
+}
 
 /** Veredicto: lo peor de las tres causas posibles (red, servidor, este computador). */
 export function perfVerdict(s: PerfSample): { level: PerfLevel; text: string } {
@@ -55,6 +71,7 @@ export class PerfMeter {
   private since = -1;
   private sentAt = new Map<number, number>();
   private nextPing = 1;
+  private lastPongAt = -Infinity;
 
   /** Llamar cada cuadro con cuánto tardó en dibujarse. */
   frame(now: number, drawMs: number): void {
@@ -71,8 +88,11 @@ export class PerfMeter {
       this.hitchCur = 0;
       this.hitchSince = now;
     }
+    if (this.since < 0) {
+      this.since = now;
+      return;
+    }
     this.frames++;
-    if (this.since < 0) this.since = now;
     if (now - this.since >= 1000) {
       this.fps = (this.frames * 1000) / (now - this.since);
       this.frames = 0;
@@ -94,9 +114,24 @@ export class PerfMeter {
     if (t === undefined) return;
     this.sentAt.delete(n);
     const rtt = now - t;
-    this.ping = this.ping ? this.ping * 0.7 + rtt * 0.3 : rtt;
+    if (rtt >= RTT_FRESHNESS_MS) return;
+    const previous = this.latency(now);
+    this.ping = previous === null ? rtt : previous * 0.7 + rtt * 0.3;
+    this.lastPongAt = now;
     this.serverMs = serverMs;
     this.serverMaxMs = serverMaxMs;
+  }
+
+  latency(now: number): number | null {
+    return now - this.lastPongAt < RTT_FRESHNESS_MS ? this.ping : null;
+  }
+
+  resetConnection(): void {
+    this.sentAt.clear();
+    this.lastPongAt = -Infinity;
+    this.ping = 0;
+    this.serverMs = 0;
+    this.serverMaxMs = 0;
   }
 
   /** Empieza a contar tirones de cero (al cerrarse la pantalla de carga: lo de antes era cargar). */
@@ -112,7 +147,14 @@ export class PerfMeter {
     return Math.max(this.hitchCur, this.hitchPrev);
   }
 
-  sample(): PerfSample {
-    return { fps: this.fps, drawMs: this.drawMs, ping: this.ping, serverMs: this.serverMs, hitchMs: this.hitchMs, serverMaxMs: this.serverMaxMs };
+  sample(now: number): PerfSample {
+    return {
+      fps: this.fps,
+      drawMs: this.drawMs,
+      ping: this.latency(now) ?? 0,
+      serverMs: this.serverMs,
+      hitchMs: this.hitchMs,
+      serverMaxMs: this.serverMaxMs,
+    };
   }
 }

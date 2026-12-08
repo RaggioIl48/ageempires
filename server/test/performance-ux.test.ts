@@ -70,8 +70,9 @@ describe('Graphics Quality Presets & Auto Controller', () => {
   it('persists and normalizes graphics preferences safely', () => {
     withMockStorage((store) => {
       expect(loadGraphicsPrefs()).toEqual(DEFAULT_GRAPHICS_PREFS);
-      saveGraphicsPrefs({ quality: 'high', uiScale: 1.3, highContrast: true, debugPanel: true });
-      expect(loadGraphicsPrefs()).toEqual({ quality: 'high', uiScale: 1.3, highContrast: true, debugPanel: true });
+      const prefs = { ...DEFAULT_GRAPHICS_PREFS, quality: 'high', uiScale: 1.3, highContrast: true, debugPanel: true, showPerformanceIndicator: false } as const;
+      saveGraphicsPrefs(prefs);
+      expect(loadGraphicsPrefs()).toEqual(prefs);
 
       store.set('rts.graphics', '{"quality":"ultra","uiScale":4,"highContrast":"yes"}');
       expect(loadGraphicsPrefs()).toEqual(DEFAULT_GRAPHICS_PREFS);

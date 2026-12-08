@@ -138,7 +138,6 @@
     <section id="screen-game" class="hidden">
       <canvas id="game"></canvas>
 
-      <button id="perf" class="perf hidden" type="button" title="Game smoothness (F3 for details)"></button>
       <header id="topbar">
         <div id="resources"></div>
         <div id="top-right">
@@ -156,7 +155,11 @@
 
       <aside id="info" class="panel hidden"></aside>
       <nav id="army-bar" class="hidden" title="Select many units at once"></nav>
-      <div id="war-panel" class="hidden"></div>
+      <div class="match-status">
+        <button id="perf" class="perf hidden" type="button" title="FPS and latency (F3 for details)"></button>
+        <div id="war-panel" class="hidden"></div>
+        <div id="debug-panel" class="debug-panel hidden" role="region" aria-label="Performance debug overlay"></div>
+      </div>
       <aside id="march-menu" class="panel hidden"></aside>
       <div id="notices"></div>
       <div id="combat-alerts" class="combat-alerts" aria-live="polite"></div>
@@ -175,7 +178,6 @@
         <canvas id="minimap"></canvas>
       </footer>
       <div id="settings-panel" class="settings-panel hidden" role="dialog" aria-label="Graphics and accessibility settings"></div>
-      <div id="debug-panel" class="debug-panel hidden" role="region" aria-label="Performance debug overlay"></div>
       <div id="ui-tooltip" class="ui-tooltip hidden" role="tooltip"></div>
     </section>
 

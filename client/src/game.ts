@@ -19,14 +19,14 @@ import { GuidePanel } from './guide.ts';
 import { Hud, iconOf } from './hud.ts';
 import { Input } from './input.ts';
 import { Minimap } from './minimap.ts';
-import type { Net } from './net.ts';
+import type { Net, NetStatus } from './net.ts';
 import { OnboardingGuide } from './onboarding.ts';
 import { Renderer } from './render.ts';
 import { SettingsPanel, applyDomAccessibilityPrefs } from './settingsPanel.ts';
 import { ClientState } from './state.ts';
 import { attachTooltipRoot } from './tooltip.ts';
 import { Camera, renderDpr } from './view.ts';
-import { PerfMeter, perfVerdict } from './perf.ts';
+import { formatPerfReadout, PerfMeter, perfVerdict } from './perf.ts';
 import { Sound } from './sound.ts';
 import { LoadingScreen } from './loading.ts';
 
@@ -46,7 +46,10 @@ export class GameView {
   private needCenter = false;
   private last = performance.now();
   private lastMini = 0;
-  private lastPing = 0;
+  private lastPing = -Infinity;
+  private matchConnectionReady = false;
+  private lastPerfUpdate = -Infinity;
+  private lastPerfHtml = '';
   private perfOpen = false;
   /** Pantalla de carga en curso (una por bienvenida) y cuánto tardó la última. */
   private readonly loading = new LoadingScreen();
@@ -114,6 +117,11 @@ export class GameView {
       getPrefs: () => this.prefs,
       getEffectiveQuality: () => this.activeQuality.level,
       onPrefsChange: (next) => {
+        if (next.showPerformanceIndicator !== this.prefs.showPerformanceIndicator) {
+          this.prefs = next;
+          this.showPerf(performance.now());
+          return;
+        }
         const manualQualityChanged = next.quality !== this.prefs.quality;
         this.prefs = next;
         if (next.quality === 'auto' && manualQualityChanged) this.autoQuality.reset(this.activeQuality.level);
@@ -164,6 +172,7 @@ export class GameView {
   private toggleDebug(): void {
     const on = this.debugPanel.toggle();
     this.perfOpen = on;
+    if (this.active) this.showPerf(performance.now());
   }
 
   private applyQuality(rebakeTerrain: boolean): void {
@@ -173,16 +182,38 @@ export class GameView {
     this.settingsPanel.render();
   }
 
-  /** Indicador de fluidez (arriba): punto de color y ping; con F3, los detalles y el veredicto. */
-  private showPerf(): void {
-    const s = this.perf.sample();
-    const v = perfVerdict(s);
+  setConnectionStatus(status: NetStatus): void {
+    this.hud.setStatus(status);
+    if (status !== 'online') {
+      this.matchConnectionReady = false;
+      this.perf.resetConnection();
+    }
+    if (this.active) this.showPerf(performance.now());
+  }
+
+  private showPerf(now: number): void {
+    this.lastPerfUpdate = now;
     const box = this.perfBox;
-    box.classList.remove('hidden');
-    box.dataset.level = v.level;
-    box.innerHTML = this.perfOpen
-      ? `<b>● ${v.text}</b><br>${Math.round(s.fps)} fps · draw ${s.drawMs.toFixed(1)} ms<br>ping ${Math.round(s.ping)} ms · server ${s.serverMs.toFixed(1)} ms/step (worst ${Math.round(s.serverMaxMs ?? 0)})<br>worst frame ${Math.round(s.hitchMs ?? 0)} ms · ${this.perf.hitches} stutters · loaded in ${(this.loadMs / 1000).toFixed(1)} s<br>${this.state.units.size} units · ${this.renderer.particles.pool.filter((p) => p.alive).length} puffs<br><small>${Object.entries(this.renderer.timings).map(([k, ms]) => `${k} ${ms.toFixed(1)}`).join(' · ')}</small>`
-      : `● ${Math.round(s.ping)} ms`;
+    box.classList.toggle('hidden', !this.prefs.showPerformanceIndicator);
+    if (!this.prefs.showPerformanceIndicator) return;
+
+    const status = this.net.status === 'online' && !this.matchConnectionReady ? 'connecting' : this.net.status;
+    const latency = this.perf.latency(now);
+    const readout = formatPerfReadout(this.perf.fps, latency, status);
+    const s = this.perf.sample(now);
+    const v = perfVerdict(s);
+    let level = v.level;
+    if (status === 'offline') level = 'bad';
+    else if (status === 'connecting' || latency === null) level = 'warn';
+    if (box.dataset.level !== level) box.dataset.level = level;
+    const html = this.perfOpen
+      ? `<b>${readout}</b><br>${status === 'online' ? v.text + '<br>' : ''}draw ${s.drawMs.toFixed(1)} ms · server ${s.serverMs.toFixed(1)} ms/step (worst ${Math.round(s.serverMaxMs ?? 0)})<br>worst frame ${Math.round(s.hitchMs ?? 0)} ms · ${this.perf.hitches} stutters · loaded in ${(this.loadMs / 1000).toFixed(1)} s<br>${this.state.units.size} units · ${this.renderer.particles.pool.filter((p) => p.alive).length} puffs<br><small>${Object.entries(this.renderer.timings).map(([k, ms]) => `${k} ${ms.toFixed(1)}`).join(' · ')}</small>`
+      : readout;
+    if (html !== this.lastPerfHtml) {
+      this.lastPerfHtml = html;
+      if (this.perfOpen) box.innerHTML = html;
+      else box.textContent = html;
+    }
   }
 
   /** Mensajes de la partida (bienvenida, cambios, jugadores). */
@@ -213,6 +244,10 @@ export class GameView {
       }
     }
     if (msg.t === 'welcome') {
+      this.perf.resetConnection();
+      this.matchConnectionReady = true;
+      this.lastPing = -Infinity;
+      this.showPerf(now);
       resetMatchArtState();
       this.input.reset();
       this.war.reset();
@@ -314,7 +349,7 @@ export class GameView {
       this.resize();
     }
     // Medir la conexión cada 2 s.
-    if (now - this.lastPing > 2000) {
+    if (this.matchConnectionReady && now - this.lastPing >= 2000) {
       this.lastPing = now;
       this.net.send({ t: 'ping', n: this.perf.ping_(performance.now()) });
     }
@@ -335,8 +370,9 @@ export class GameView {
     // Quitar marcas de órdenes viejas.
     while (this.input.markers.length > 0 && now - this.input.markers[0].t0 > 700) this.input.markers.shift();
 
+    if (this.prefs.showPerformanceIndicator && now - this.lastPerfUpdate >= 500) this.showPerf(now);
+
     if (now - this.lastMini > this.activeQuality.minimapIntervalMs) {
-      this.showPerf();
       this.minimap.draw(now, this.alerts.activePings(now));
       this.renderAlerts(now);
       this.chat.update(); // los mensajes viejos se desvanecen
@@ -361,7 +397,7 @@ export class GameView {
           terrainBakeMs: r.terrainBakeMs,
           timings: this.renderer.timings,
           hudMs: this.hud.lastUpdateMs,
-          pingMs: this.perf.ping,
+          pingMs: this.perf.latency(now),
           serverMs: this.perf.serverMs,
           heapMb: readJsHeapMb(),
         };

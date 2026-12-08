@@ -87,6 +87,7 @@ export interface GraphicsPreferences {
   uiScale: UiScale;
   highContrast: boolean;
   debugPanel: boolean;
+  showPerformanceIndicator: boolean;
 }
 
 export const DEFAULT_GRAPHICS_PREFS: GraphicsPreferences = {
@@ -94,6 +95,7 @@ export const DEFAULT_GRAPHICS_PREFS: GraphicsPreferences = {
   uiScale: 1,
   highContrast: false,
   debugPanel: false,
+  showPerformanceIndicator: true,
 };
 
 const PREFS_KEY = 'rts.graphics';
@@ -108,6 +110,7 @@ export function normalizePrefs(raw: Partial<GraphicsPreferences> | null | undefi
     uiScale,
     highContrast: raw?.highContrast === true,
     debugPanel: raw?.debugPanel === true,
+    showPerformanceIndicator: raw?.showPerformanceIndicator !== false,
   };
 }
 
