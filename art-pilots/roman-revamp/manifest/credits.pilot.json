@@ -1,0 +1,25 @@
+{
+  "note": "Original 3D pilot assets generated for the Roman civilization visual overhaul.",
+  "packs": {
+    "ce-roman-pilot": {
+      "title": "Classroom Empires Roman Visual Overhaul Pilot",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  },
+  "items": {
+    "ce:roman-pilot": {
+      "pack": "ce-roman-pilot",
+      "title": "Classroom Empires Roman Overhaul Pilot (original 3D assets)",
+      "authors": [
+        "Classroom Empires Technical Art Team"
+      ],
+      "licenses": [
+        "CC0"
+      ],
+      "urls": [
+        "https://creativecommons.org/publicdomain/zero/1.0/"
+      ],
+      "notes": "Original procedural 3D Roman buildings and animated 8-direction soldiers modeled and rendered with Blender 5.2 Cycles."
+    }
+  }
+}
