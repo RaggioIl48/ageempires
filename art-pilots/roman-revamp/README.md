@@ -54,7 +54,15 @@ npx vitest run server/test/roman-pilot-art.test.ts server/test/art.test.ts --max
 
 ---
 
-## 4. Non-Destructive Integration Instructions
+## 4. T1 catalog integration
+
+The T1 candidate applies the pilot with `tools/art/roman-revamp/install.mjs` after the standard art
+generator writes its catalogs. The installer copies the packaged exports, adds their credits and
+updates only the six approved Roman aliases. Era 1 keeps the Roman civic centre from 0 A.D.
+Forum & Curia Romana appears from Era 2 onwards. The Castrum and both infantry types use the
+existing building and unit renderers.
+
+### Original pilot handoff
 
 Once Claude completes the cross-civilization historical review and approves visual integration:
 

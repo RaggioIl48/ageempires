@@ -35,6 +35,10 @@
    "title": "0 A.D. (soldiers, fortresses, towers, walls, ram, war chariot and trebuchet)",
    "url": "https://github.com/0ad/0ad",
    "version": "61a3b9507d974084e6badb88a0826bd89a6d5b8b"
+  },
+  "ce-roman-pilot": {
+   "title": "Classroom Empires Roman Visual Overhaul Pilot",
+   "url": "https://creativecommons.org/publicdomain/zero/1.0/"
   }
  },
  "items": {
@@ -1764,6 +1768,20 @@
     "https://github.com/unknown-horizons/unknown-horizons/blob/af9c8ef5c7f6cf9ec0b8c9e7d172c555f2793615/doc/LICENSE"
    ],
    "notes": "Pre-rendered isometric buildings (one view each)."
+  },
+  "ce:roman-pilot": {
+   "pack": "ce-roman-pilot",
+   "title": "Classroom Empires Roman Overhaul Pilot (original 3D assets)",
+   "authors": [
+    "Classroom Empires Technical Art Team"
+   ],
+   "licenses": [
+    "CC0"
+   ],
+   "urls": [
+    "https://creativecommons.org/publicdomain/zero/1.0/"
+   ],
+   "notes": "Original procedural 3D Roman buildings and animated 8-direction soldiers modeled and rendered with Blender 5.2 Cycles."
   }
  }
 }

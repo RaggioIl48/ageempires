@@ -83,7 +83,11 @@ describe('hojas de soldados de 0 A.D. en el juego', () => {
   const ART = path.resolve(import.meta.dirname, '../../client/public/art');
   const units = JSON.parse(fs.readFileSync(path.join(ART, 'units.json'), 'utf8'));
 
-  it('cada receta tiene su hoja en 8 direcciones y sus unidades la usan', () => {
+  const pilot = JSON.parse(fs.readFileSync(path.resolve(
+    ART, '../../../art-pilots/roman-revamp/manifest/units.pilot.json',
+  ), 'utf8'));
+
+  it('cada receta tiene su hoja en 8 direcciones y sus unidades usan la asignación prevista', () => {
     for (const [id, r] of Object.entries(SOLDIERS as Record<string, { units: string[]; anims: Record<string, unknown> }>)) {
       const s = units.sheets[id];
       expect(s, id).toBeDefined();
@@ -91,7 +95,7 @@ describe('hojas de soldados de 0 A.D. en el juego', () => {
       expect(fs.existsSync(path.join(ART, s.file)), id).toBe(true);
       // Todas las animaciones de la receta (los trabajadores: talar, cosechar, picar y construir en vez de atacar).
       for (const name of Object.keys(r.anims)) expect(s.anims[name]?.d, `${id} ${name}`).toBe(8);
-      for (const u of r.units) expect(units.units[u], u).toBe(id);
+      for (const u of r.units) expect(units.units[u], u).toBe(pilot.units[u] ?? id);
     }
   });
 

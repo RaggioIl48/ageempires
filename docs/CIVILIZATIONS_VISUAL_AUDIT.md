@@ -32,9 +32,10 @@ Prioridad de reemplazo: **P1** se ve en cada partida y confunde · **P2** sustit
 
 **Dos costos de estas correcciones**, para decidir con conocimiento:
 
-1. Los romanos ya **no cambian de aspecto** al avanzar de época (salvo la torre). Antes la Tribal se
-   distinguía, aunque con una arquitectura equivocada. Se resuelve con un set romano temprano (ver
-   [paquete romano](#paquete-visual-romano-en-desarrollo-por-gemini)).
+1. En esta entrega de Claude, la ciudad romana comparte arquitectura entre épocas. La integración T1
+   conserva el Centro Urbano romano de 0 A.D. en la Edad Tribal y activa Forum & Curia Romana en la
+   Edad Media. El foro sigue en las épocas 3 y 4 como edificio cívico de la misma ciudad. Los demás
+   edificios conservan sus asignaciones y los conjuntos específicos para las épocas tardías siguen pendientes.
 2. Germanos y vikingos usan **la misma casa que los galos**. El color del jugador sigue distinguiendo
    bandos; las casas largas propias quedan pendientes.
 

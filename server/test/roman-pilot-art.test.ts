@@ -1,6 +1,6 @@
 // Validation suite for the isolated Roman civilization visual overhaul pilot pack.
 // Ensures reproducible sources, exports, team masks, oga8 sheets, strides, licenses,
-// comparison captures, and strict isolation from the official client/public/art catalog.
+// comparison captures, and narrow activation in the official client/public/art catalog.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -152,11 +152,33 @@ describe('roman visual overhaul pilot', () => {
     }
   });
 
-  it('keeps the official client/public/art manifests strictly isolated and unaltered', () => {
-    for (const file of ['buildings.json', 'units.json', 'credits.json']) {
-      const raw = fs.readFileSync(path.join(OFFICIAL_ART, file), 'utf8');
-      expect(raw.includes('pilot-romans-'), `${file} clean`).toBe(false);
-      expect(raw.includes('ce:roman-pilot'), `${file} clean`).toBe(false);
+  it('publishes the approved Roman resources with their renderer metadata and credits', () => {
+    const read = (root: string, file: string) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+    const buildings = read(OFFICIAL_ART, 'buildings.json');
+    const units = read(OFFICIAL_ART, 'units.json');
+    const credits = read(OFFICIAL_ART, 'credits.json');
+    const pilotBuildings = read(PILOT, 'manifest/buildings.pilot.json');
+    const pilotUnits = read(PILOT, 'manifest/units.pilot.json');
+    const pilotCredits = read(PILOT, 'manifest/credits.pilot.json');
+
+    expect(buildings.map['romans@1/town_center']).toEqual(['city-romans-town_center']);
+    for (const [key, ids] of Object.entries(pilotBuildings.map)) expect(buildings.map[key], key).toEqual(ids);
+    for (const [key, id] of Object.entries(pilotUnits.units)) expect(units.units[key], key).toBe(id);
+    expect(credits.items['ce:roman-pilot']).toEqual(pilotCredits.items['ce:roman-pilot']);
+    expect(credits.packs['ce-roman-pilot']).toEqual(pilotCredits.packs['ce-roman-pilot']);
+    expect(buildings.credits.filter((id: string) => id === 'ce:roman-pilot')).toHaveLength(1);
+
+    const publishedFile = (file: string) => {
+      const relative = file.replace(/^exports\//, '');
+      const source = fs.readFileSync(path.join(PILOT, file));
+      expect(fs.readFileSync(path.join(OFFICIAL_ART, relative)).equals(source), relative).toBe(true);
+      return relative;
+    };
+    for (const [id, sp] of Object.entries<{ file: string; mask: string }>(pilotBuildings.sprites)) {
+      expect(buildings.sprites[id], id).toEqual({ ...sp, file: publishedFile(sp.file), mask: publishedFile(sp.mask) });
+    }
+    for (const [id, sheet] of Object.entries<{ file: string; lo: string }>(pilotUnits.sheets)) {
+      expect(units.sheets[id], id).toEqual({ ...sheet, file: publishedFile(sheet.file), lo: publishedFile(sheet.lo) });
     }
   });
 });
