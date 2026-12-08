@@ -45,3 +45,21 @@ new module is not imported by the game, so nothing plays twice.
 
 One intentional change when it is replaced: the single master level of 0.55 becomes
 adjustable channels (default master 80 %, effects 70 %, which is about the same 0.56).
+
+## T2A match visibility
+
+The match processes only the events in the applied server delta. One-point effects already
+arrive through the server's visible-point filter. A projectile may be sent when either endpoint
+is visible. The event does not say which one passed the server filter. The audio listener
+therefore checks a conservative subset of current vision before choosing where to place it.
+
+The listener uses the latest synchronized own and allied sight sources, bounds mobile sight
+against rounded positions and uses the lower sight value for player-built foundations whose
+progress may round up. It does not change the renderer's visibility map. This can omit
+edge-of-vision sounds when the client cannot confirm that tile. A hidden firing position never
+sets the pan. An arrow may sound at its confirmed visible arrival. Hidden musket and cannon
+launches stay silent. The teacher spectator retains full-map audio.
+
+Own damage drives the original alert and combat-music paths even if its source is hidden.
+Marches are already scoped to their sender and target by the server. Public battle announcements
+retain a centered horn. The audio integration does not change projectile transport or rendering.
