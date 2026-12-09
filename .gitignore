@@ -12,3 +12,6 @@ dist-portable/
 .anim-baseline/
 # Comparison videos: regenerate with tools/anim-compare.mjs
 docs/unit-visuals-v2/*.webm
+
+# Python bytecode from the art tools
+__pycache__/

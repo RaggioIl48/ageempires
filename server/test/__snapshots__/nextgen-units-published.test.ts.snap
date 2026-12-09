@@ -1,0 +1,29 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`next-gen units published in the official catalog > does not change combat stats to fit the art 1`] = `
+{
+  "attack": {
+    "cooldown": 1.5,
+    "damage": 11,
+    "range": 0,
+    "type": "melee",
+  },
+  "hp": 90,
+  "range": undefined,
+  "speed": 1.3,
+}
+`;
+
+exports[`next-gen units published in the official catalog > does not change combat stats to fit the art 2`] = `
+{
+  "attack": {
+    "cooldown": 1.6,
+    "damage": 7,
+    "range": 5,
+    "type": "ranged",
+  },
+  "hp": 70,
+  "range": undefined,
+  "speed": 2.6,
+}
+`;
