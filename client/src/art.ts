@@ -13,52 +13,8 @@ import { attackFrame, chargeFrame, defaultHit, firingOnTheMove, swingStillRecove
 import { advanceCycle, cycleFrame, type Cycle } from './unitAnim.ts';
 import { shadowStyle } from './unitMarks.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
-
-interface AnimMeta {
-  /** Esquina del bloque (x: columna, si la hoja tiene las animaciones lado a lado; y: fila);
-   *  w×h = tamaño de cada cuadro; n = cuadros; d = direcciones. */
-  x?: number;
-  /** Sin `r`: fila del bloque. Con `r` (atlas recortado) no se usa. */
-  y?: number;
-  w: number;
-  h: number;
-  n: number;
-  d: number;
-  /** Punto del cuadro que va sobre la posición de la unidad (los pies). */
-  ax: number;
-  ay: number;
-  fps: number;
-  /** Cuadro del impacto del ataque (corte, estocada, disparo); si falta, la mitad. */
-  hit?: number;
-  loop: boolean;
-  /** Zancada: casillas que avanza el cuerpo en un ciclo (tools/art/stride.mjs). */
-  st?: number;
-  /** Atlas recortado (tools/art/trim.mjs): 6 números por cuadro [x, y, w, h, dx, dy] (dx, dy dentro de la celda). */
-  r?: number[];
-  /** Recortes de color de equipo: 6 números por cuadro [x, y, w, h, dx, dy]. */
-  m: number[];
-}
-
-interface SheetMeta {
-  file: string;
-  /** Copia liviana (media resolución): la que se usa a tamaño normal (ver tools/art/lo.mjs). */
-  lo?: string;
-  scale: number;
-  /** Orden de las filas: 'lpc4' = N, O, S, E · 'oga8' = S, SE, E, NE, N, NO, O, SO. */
-  o: 'lpc4' | 'oga8';
-  credits: string[];
-  license: string;
-  anims: Record<string, AnimMeta>;
-  maskY: number;
-  /** Optional: what this unit throws (see client/src/projectiles.ts). */
-  projectile?: string;
-}
-
-interface Manifest {
-  v: number;
-  sheets: Record<string, SheetMeta>;
-  units: Record<string, string>;
-}
+// The shape of a unit sheet lives with its validator.
+import type { AnimMeta, Manifest, SheetMeta } from './spriteContract.ts';
 
 /** Edificios (Unknown Horizons): una imagen por edificio y estilo de construcción. */
 interface BuildingArt {
