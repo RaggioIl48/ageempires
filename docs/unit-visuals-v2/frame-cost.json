@@ -1,0 +1,68 @@
+[
+  {
+    "scene": "battle",
+    "quality": "high",
+    "units": 65,
+    "beforeMs": 2.5,
+    "afterMs": 2.2,
+    "beforeP95": 4.1,
+    "afterP95": 3.6,
+    "rounds": 5,
+    "change": "-12.0%"
+  },
+  {
+    "scene": "battle",
+    "quality": "low",
+    "units": 65,
+    "beforeMs": 0.6,
+    "afterMs": 0.9,
+    "beforeP95": 1.3,
+    "afterP95": 2.4,
+    "rounds": 5,
+    "change": "50.0%"
+  },
+  {
+    "scene": "groups",
+    "quality": "high",
+    "units": 90,
+    "beforeMs": 2.5,
+    "afterMs": 2.7,
+    "beforeP95": 4.2,
+    "afterP95": 5.4,
+    "rounds": 5,
+    "change": "8.0%"
+  },
+  {
+    "scene": "groups",
+    "quality": "low",
+    "units": 90,
+    "beforeMs": 1.9,
+    "afterMs": 2,
+    "beforeP95": 2.9,
+    "afterP95": 3.2,
+    "rounds": 5,
+    "change": "5.3%"
+  },
+  {
+    "scene": "ranged",
+    "quality": "high",
+    "units": 28,
+    "beforeMs": 0.5,
+    "afterMs": 0.5,
+    "beforeP95": 0.9,
+    "afterP95": 0.9,
+    "rounds": 5,
+    "change": "0.0%"
+  },
+  {
+    "scene": "ranged",
+    "quality": "low",
+    "units": 28,
+    "beforeMs": 0.4,
+    "afterMs": 0.5,
+    "beforeP95": 0.7,
+    "afterP95": 0.8,
+    "rounds": 5,
+    "change": "25.0%"
+  }
+]

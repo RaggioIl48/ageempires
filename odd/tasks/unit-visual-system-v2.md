@@ -1,4 +1,4 @@
-# T3 / Claude: Unit Visual System 2.0
+done6d10667 |done76fd1ea |doneb42360b |donea07a821 |doneb2e9d00 |# T3 / Claude: Unit Visual System 2.0
 
 Unit and regiment presentation (animation, orientation, combat, readability) without touching the simulation.
 Branch `feature/unit-visual-system-v2` from `a73b038` · local commits only, no merge, push or deploy · runner `npx vitest run`, `npx tsc --noEmit`, `npx vite build`.
@@ -21,15 +21,20 @@ Quoted verbatim from the user's request (Spanish). Section letters are the user'
 
 | ID | Task | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Ground-driven gait, steady heading, swing transitions, reconnect reset | S2, S3, S5 | inline | pending | |
-| T2 | Projectile looks, shooter facing, corpse depth and facing | S3, S5 | inline | pending | |
-| T3 | Relation rings, selection contrast, contact shadows, routing flags | S4, S5 | inline | pending | |
-| T4 | Sprite contract and validator | S6 | inline | pending | |
-| T5 | Before/after demo scene, captures, video | S7, S9 | inline | pending | |
-| T6 | Live match check, performance, report and handoff | S7, S8, S9 | inline | pending | |
+| T1 | Ground-driven gait, steady heading, swing transitions, reconnect reset | S2, S3, S5 | inline | done | b2e9d00 |
+| T2 | Projectile looks, shooter facing, corpse depth and facing | S3, S5 | inline | done | a07a821 |
+| T3 | Relation rings, selection contrast, contact shadows, routing flags | S4, S5 | inline | done | b42360b |
+| T4 | Sprite contract and validator | S6 | inline | done | 76fd1ea |
+| T5 | Before/after demo scene, captures, video | S7, S9 | inline | done | 6d10667 a276fd4 |
+| T6 | Live match check, performance, report and handoff | S7, S8, S9 | inline | done | see Log L8 |
 
 ## Log
 
 - **L1** (2026-12-08) Request: "CLASSROOM EMPIRES — T3 / CLAUDE · Unit Visual System 2.0 — Animaciones y presentación de calidad superior. Actúa como ingeniero senior de gráficos 2D, animación de personajes, desarrollo de RTS y TypeScript. Tu misión es elevar significativamente la calidad visual de los ejércitos de Classroom Empires, tomando como referencia la fluidez y claridad de los mejores juegos comerciales de estrategia." "No queremos unidades que parezcan pequeños iconos deslizándose sobre el terreno." "Criterio de éxito: al observar los ejércitos en movimiento y combate, el jugador debe percibir una mejora importante en fluidez, orientación, coherencia y calidad de presentación, sin modificar el resultado de las batallas ni comprometer el online." The numbered sections are quoted in S1–S9.
 - **L2** Base verified: official worktree `integration/classroom-empires-upgrade` is at `a73b038` (fast-forward 2026-12-08 22:29), no tracked changes, and port 8080 answers `X-Classroom-Empires-Build: a73b038…`. Baseline: 677 tests pass, typecheck clean. Master guide: `Downloads/Classroom_Empires_Vision_y_Hoja_de_Ruta.md`.
 - **L3** Findings (code evidence): walk frame = `floor(absoluteTime × speedDependentFps)`, so every speed change jumps phase; gait selection follows the newest tick while the body is drawn one tick behind; foot soldiers get the rider's long shadow at high quality (`sheet.anims.run` test); every non-bullet, non-shell shot is an arrow (axes, javelins, bolts) and stone engines explode like cannons; `drawClock` survives `welcome`; a stale `hitAt` keeps a raised weapon at the start of a new fight; corpses draw under every unit while still falling and take `face` instead of the drawn angle.
+- **L4** Environment: `gentle-ai` is not on this shell's PATH, so CodeGraph init and `gentle-ai review assess` could not run for any commit; no review was started. Risk line below stands on the task-size list only.
+- **L5** Flakes seen in full runs, both green alone and in the next full run, with no change under `server` or `shared`: `tunnel.test.ts` (timing) and `net.test.ts` (teacher PIN through a proxy).
+- **L6** Final: 80 files / 725 tests, `tsc --noEmit` clean, `vite build` ok, `check:sheets` 0 errors / 31 warnings on the official manifest.
+- **L7** Live match on port 8095 (real server, headless Chrome student, scripted student, fog on): 60 FPS, no console or server errors, reload mid-battle rejoins. Frame cost before/after: within noise at high quality; about +0.1 to +0.3 ms at low quality (registered).
+- **L8** Handoff: report `docs/UNIT_VISUAL_SYSTEM_V2.md`; evidence `docs/unit-visuals-v2/`. Nothing merged, pushed or deployed.
