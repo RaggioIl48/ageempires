@@ -157,6 +157,25 @@ const SCENES: Record<string, Scene> = {
       },
     },
   },
+  t3: {
+    title: 'T3 next-gen art: Viking Huscarls against Mongol Horse Archers, with Romans alongside',
+    zoom: 1.6,
+    center: [20, 19],
+    factions: ['vikings', 'mongols', 'romans'],
+    setup: (s) => {
+      s.block('huscarls', 1, 'huscarl', 12, 14, 17, 4, 0.75);
+      s.block('riders', 2, 'horse_archer', 8, 25, 16, 4, 1.1);
+      s.block('legion', 3, 'legionary', 8, 14, 22, 4, 0.75);
+    },
+    script: {
+      10: (s) => {
+        s.move('huscarls', 1, 24, 17, { amove: true });
+        s.move('riders', 2, 18, 18, { amove: true });
+        s.move('legion', 3, 18, 22, { walk: true });
+      },
+    },
+    select: (s) => s.groups.get('huscarls')!.map((u) => u.id),
+  },
   reconnect: {
     title: 'Battle with a 3 s connection loss and reconnection',
     zoom: 1.3,
