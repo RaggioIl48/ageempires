@@ -93,7 +93,16 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 // Pantalla inicial.
-if (isTeacherPage) showScreen('screen-teacher');
+if (isTeacherPage) {
+  showScreen('screen-teacher');
+  const revision = document.querySelector<HTMLMetaElement>('meta[name="classroom-empires-build"]')?.content;
+  if (revision) {
+    const label = el('teacher-build');
+    label.textContent = 'Classroom Empires · Build ' + revision.slice(0, 7) +
+      (revision.endsWith('-local') ? ' (local changes)' : '');
+    label.hidden = false;
+  }
+}
 else {
   showScreen('screen-start');
   start.focus();

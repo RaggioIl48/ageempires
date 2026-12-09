@@ -62,6 +62,7 @@ test('the launcher rejects a correct bundle paired with the wrong server revisio
 test('the Online launcher uses the official loopback port and validates named mode as one configuration', async () => {
   const { readOnlineSettings } = await import('./desktop-online.mjs');
   assert.deepEqual(readOnlineSettings({}, []), { port: 8080 });
+  assert.deepEqual(readOnlineSettings({}, ['--no-auto-tunnel']), { port: 8080, deferTunnel: true });
   assert.deepEqual(readOnlineSettings({ CE_ORIGIN_PORT: '18082' }, []), { port: 18082 });
   assert.throws(() => readOnlineSettings({}, ['--lan']), /Aula/);
   assert.throws(() => readOnlineSettings({ CE_ORIGIN_PORT: '0' }, []), /port/i);

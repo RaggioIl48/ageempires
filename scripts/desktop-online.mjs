@@ -117,7 +117,8 @@ export function readOnlineSettings(env = process.env, args = process.argv.slice(
   if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid game origin port.');
   const origin = env.CE_TUNNEL_ORIGIN?.trim();
   const tokenFile = env.CE_TUNNEL_TOKEN_FILE?.trim();
-  if (!origin && !tokenFile) return { port };
+  const startup = args.includes('--no-auto-tunnel') ? { port, deferTunnel: true } : { port };
+  if (!origin && !tokenFile) return startup;
   if (!origin || !tokenFile) throw new Error('Set both CE_TUNNEL_ORIGIN and CE_TUNNEL_TOKEN_FILE for a named tunnel.');
   let endpoint;
   try { endpoint = new URL(origin); } catch { throw new Error('Use an HTTPS origin for the named tunnel.'); }
@@ -138,7 +139,7 @@ export function readOnlineSettings(env = process.env, args = process.argv.slice(
   if (!isAbsolute(fromRoot) && fromRoot !== '..' && !fromRoot.startsWith('..' + sep)) {
     throw new Error('Store the named tunnel token file outside the installation directory.');
   }
-  return { port, named: { origin: endpoint.origin, tokenFile: path } };
+  return { ...startup, named: { origin: endpoint.origin, tokenFile: path } };
 }
 
 async function openMatchingRelease(local, revision) {
@@ -149,7 +150,7 @@ async function openMatchingRelease(local, revision) {
 
 export async function runOnline(packageBuild) {
   if (!packageBuild) process.chdir(ROOT);
-  const { port, named } = readOnlineSettings();
+  const { port, named, deferTunnel } = readOnlineSettings();
   const local = 'http://127.0.0.1:' + port;
   const revision = packageBuild?.revision ?? currentRevision();
   if (await portBusy(port)) {
@@ -203,7 +204,8 @@ export async function runOnline(packageBuild) {
     if (stopped) return;
     await verifyStudentUrl(local, entry, bundle, revision);
     if (stopped) return;
-    server.startTunnel();
+    if (deferTunnel) console.log('Public link is off. Use the teacher panel to prepare it.');
+    else server.startTunnel();
     console.log('TEACHER: ' + local + '/teacher');
     openBrowser(local + '/teacher');
     console.log('Press Enter or Ctrl+C in this window to close the game and its tunnel.');
