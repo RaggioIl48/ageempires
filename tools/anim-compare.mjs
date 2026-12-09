@@ -6,6 +6,7 @@
 //   node tools/anim-compare.mjs --baseline=<commit>   default a73b038
 //   ... --capture=<dir> --only=ranged,battle           only those scenes
 //   ... --only=ranged --ticks=21,23 --zoom=3           close-ups (no videos)
+//   node tools/anim-compare.mjs --bench[=rounds]       frame cost before/after, alternating rounds
 //
 // The baseline is extracted with `git archive` into .anim-baseline/ (ignored by git, removed on
 // exit): inside the checkout, so it finds the same node_modules with its own Vite cache. Needs
@@ -34,6 +35,7 @@ const ONLY = arg('only')?.split(',');
 const picked = (table) => Object.entries(table).filter(([scene]) => !ONLY || ONLY.includes(scene));
 const TICKS = arg('ticks')?.split(',').map(Number);
 const ZOOM = arg('zoom');
+const BENCH = process.argv.find((a) => a === '--bench' || a.startsWith('--bench='));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -192,6 +194,53 @@ async function capture(dir) {
   }
 }
 
+/** Median frame cost of each scene and quality, before and after, in alternating rounds. */
+async function bench(rounds) {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ce-anim-chrome-'));
+  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${userData}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  try {
+    await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json`);
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json();
+    const page = new Page((targets.find((t) => t.type === 'page') ?? targets[0]).webSocketDebuggerUrl);
+    await page.call('Page.enable');
+    await page.call('Runtime.enable');
+    await page.call('Emulation.setDeviceMetricsOverride', { ...SIZE, deviceScaleFactor: 1, mobile: false });
+    const sides = [['before', BEFORE_PORT], ['after', AFTER_PORT]];
+    const table = [];
+    for (const scene of ONLY ?? ['battle', 'groups', 'ranged']) {
+      for (const quality of ['high', 'low']) {
+        const runs = { before: [], after: [] };
+        let units = 0;
+        for (let round = 0; round < rounds; round++) {
+          for (const [side, port] of round % 2 ? [...sides].reverse() : sides) {
+            await page.call('Page.navigate', { url: `http://127.0.0.1:${port}/anim-demo.html?scene=${scene}&quality=${quality}&bench=1` });
+            let result = null;
+            for (let i = 0; i < 600 && !result; i++) {
+              await sleep(100);
+              result = await page.eval('window.demo?.bench ?? null').catch(() => null);
+            }
+            if (!result) throw new Error(`no bench result for ${scene} ${side}: ${page.errors.join(' | ')}`);
+            runs[side].push(result);
+            units = result.units;
+          }
+        }
+        const median = (list, key) => [...list].map((r) => r[key]).sort((a, b) => a - b)[Math.floor(list.length / 2)];
+        const row = { scene, quality, units, beforeMs: median(runs.before, 'medianMs'), afterMs: median(runs.after, 'medianMs'), beforeP95: median(runs.before, 'p95Ms'), afterP95: median(runs.after, 'p95Ms'), rounds };
+        row.change = `${(((row.afterMs - row.beforeMs) / row.beforeMs) * 100).toFixed(1)}%`;
+        table.push(row);
+        console.log(row);
+      }
+    }
+    if (OUT) fs.writeFileSync(path.join(path.resolve(OUT), 'frame-cost.json'), JSON.stringify(table, null, 2));
+    page.ws.close();
+  } finally {
+    const exited = new Promise((done) => chrome.once('exit', done));
+    chrome.kill();
+    await Promise.race([exited, sleep(5000)]);
+    try { fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* Windows still holds it */ }
+  }
+}
+
 const baselineDir = extractBaseline();
 const servers = [serve(baselineDir, BEFORE_PORT), serve(ROOT, AFTER_PORT)];
 const cleanup = async () => {
@@ -210,7 +259,11 @@ const cleanup = async () => {
 try {
   await waitForHttp(`http://127.0.0.1:${BEFORE_PORT}/anim-demo.html`);
   await waitForHttp(`http://127.0.0.1:${AFTER_PORT}/anim-demo.html`);
-  if (OUT) {
+  if (BENCH) {
+    if (OUT) fs.mkdirSync(path.resolve(OUT), { recursive: true });
+    await bench(Number(BENCH.split('=')[1]) || 5);
+    await cleanup();
+  } else if (OUT) {
     await capture(OUT);
     await cleanup();
   } else {

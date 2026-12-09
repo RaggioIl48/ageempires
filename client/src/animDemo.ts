@@ -240,6 +240,38 @@ async function main(): Promise<void> {
   let last = performance.now();
   let owed = 0;
   let down = false;
+
+  // ?bench=1: frames back to back on a simulated clock (no waiting for the browser), timing only the
+  // drawing calls (CPU side; the headless software rasterizer would drown the difference).
+  // Result: window.demo.bench.
+  if (params.get('bench')) {
+    const frames = Number(params.get('frames')) || 600;
+    const costs: number[] = [];
+    let clock = performance.now();
+    for (let i = 0; i < frames + 60; i++) {
+      clock += 1000 / 60;
+      owed += 1000 / 60;
+      while (owed >= TICK) {
+        owed -= TICK;
+        const tick = world.tick + 1;
+        scene.script?.[tick]?.(stage);
+        game.step();
+        const frame = buildFrame(game, 0);
+        sync.collect(frame);
+        state.apply(sync.build(frame, game), clock);
+      }
+      const t0 = performance.now();
+      renderer.draw(ctx, dpr, cam, state, sel, [], null, clock, null);
+      if (i >= 60) costs.push(performance.now() - t0); // the first second warms caches
+    }
+    costs.sort((a, b) => a - b);
+    const at = (q: number) => Number(costs[Math.min(costs.length - 1, Math.floor(costs.length * q))].toFixed(3));
+    const units = state.units.size;
+    (window as unknown as { demo: unknown }).demo = { scene: name, tick: world.tick, avgMs: 0, bench: { frames: costs.length, units, medianMs: at(0.5), p95Ms: at(0.95), meanMs: Number((costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(3)) } };
+    status.textContent = 'bench done';
+    return;
+  }
+
   const loop = (now: number) => {
     owed = Math.min(owed + now - last, 500);
     last = now;
