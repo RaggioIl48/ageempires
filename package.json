@@ -2,7 +2,7 @@
   "name": "rts-educativo",
   "version": "0.1.0",
   "private": true,
-  "description": "RTS multijugador para navegador, pensado para clases (servidor LAN autoritativo).",
+  "description": "RTS multijugador para navegador, pensado para clases (servidor autoritativo mediante Cloudflare Tunnel).",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -14,9 +14,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "art": "node tools/art/build.mjs",
-    "online": "node scripts/online.mjs",
-    "aula": "node scripts/classroom.mjs",
-    "portable": "node scripts/portable.mjs"
+    "online": "node --import tsx scripts/desktop-online.mjs",
+    "portable": "node --import tsx scripts/portable.mjs"
   },
   "engines": {
     "node": ">=20"
