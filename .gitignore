@@ -8,3 +8,7 @@ tools/art/.cache/
 # Arte experimental de prueba (licencia sin confirmar): solo local, no se publica.
 client/public/art/experimental/
 dist-portable/
+# Baseline checkout extracted by tools/anim-compare.mjs
+.anim-baseline/
+# Comparison videos: regenerate with tools/anim-compare.mjs
+docs/unit-visuals-v2/*.webm

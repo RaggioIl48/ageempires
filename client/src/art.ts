@@ -9,52 +9,12 @@
 import { BUILDING_DEFS, UNIT_DEFS, type FactionId, type UnitType } from '../../shared/data.ts';
 import type { BuildingView, UnitView } from '../../shared/protocol.ts';
 import { stickyRow } from './motion.ts';
-import { attackFrame, chargeFrame, defaultHit, firingOnTheMove } from './attackSync.ts';
+import { attackFrame, chargeFrame, defaultHit, firingOnTheMove, swingStillRecovering } from './attackSync.ts';
+import { advanceCycle, cycleFrame, type Cycle } from './unitAnim.ts';
+import { shadowStyle } from './unitMarks.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
-
-interface AnimMeta {
-  /** Esquina del bloque (x: columna, si la hoja tiene las animaciones lado a lado; y: fila);
-   *  w×h = tamaño de cada cuadro; n = cuadros; d = direcciones. */
-  x?: number;
-  /** Sin `r`: fila del bloque. Con `r` (atlas recortado) no se usa. */
-  y?: number;
-  w: number;
-  h: number;
-  n: number;
-  d: number;
-  /** Punto del cuadro que va sobre la posición de la unidad (los pies). */
-  ax: number;
-  ay: number;
-  fps: number;
-  /** Cuadro del impacto del ataque (corte, estocada, disparo); si falta, la mitad. */
-  hit?: number;
-  loop: boolean;
-  /** Zancada: casillas que avanza el cuerpo en un ciclo (tools/art/stride.mjs). */
-  st?: number;
-  /** Atlas recortado (tools/art/trim.mjs): 6 números por cuadro [x, y, w, h, dx, dy] (dx, dy dentro de la celda). */
-  r?: number[];
-  /** Recortes de color de equipo: 6 números por cuadro [x, y, w, h, dx, dy]. */
-  m: number[];
-}
-
-interface SheetMeta {
-  file: string;
-  /** Copia liviana (media resolución): la que se usa a tamaño normal (ver tools/art/lo.mjs). */
-  lo?: string;
-  scale: number;
-  /** Orden de las filas: 'lpc4' = N, O, S, E · 'oga8' = S, SE, E, NE, N, NO, O, SO. */
-  o: 'lpc4' | 'oga8';
-  credits: string[];
-  license: string;
-  anims: Record<string, AnimMeta>;
-  maskY: number;
-}
-
-interface Manifest {
-  v: number;
-  sheets: Record<string, SheetMeta>;
-  units: Record<string, string>;
-}
+// The shape of a unit sheet lives with its validator.
+import type { AnimMeta, Manifest, SheetMeta } from './spriteContract.ts';
 
 /** Edificios (Unknown Horizons): una imagen por edificio y estilo de construcción. */
 interface BuildingArt {
@@ -266,6 +226,7 @@ export function resetMatchArtState(): void {
   lastRow.clear();
   galloping.clear();
   lastAnim.clear();
+  cycles.clear();
   for (const url of portraits.values()) {
     if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
       URL.revokeObjectURL(url);
@@ -376,6 +337,12 @@ function anyPeople(type: UnitType): string | undefined {
 /** Datos de una hoja (experimental o normal). */
 const sheetMeta = (id: string): SheetMeta => experimental?.sheets[id] ?? manifest!.sheets[id];
 
+/** Projectile declared by the sheet this unit is drawn with, if any. */
+export function sheetProjectile(faction: FactionId, type: UnitType): string | undefined {
+  const id = sheetId(faction, type);
+  return id ? sheetMeta(id).projectile : undefined;
+}
+
 /** Imagen lista de una hoja, o null (y la pide si aún no se pidió). */
 function imageOf(_id: string, sheet: SheetMeta): ArtImage | null {
   return artImage(sheet.file);
@@ -463,7 +430,7 @@ const RUN_FROM = 1.0;
 const WALK_BELOW = 0.9;
 const galloping = new Set<number>();
 
-function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
+export function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
   // Jinetes: trote al marchar, galope al correr o cargar.
   if (u.walk === 1) {
     if (!sheet?.anims.run) return 'walk';
@@ -493,8 +460,12 @@ function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
       return u.task === 'wood' ? 'chop' : u.task === 'food' ? 'farm' : 'mine';
     case 'building':
       return 'build';
-    default:
+    default: {
+      // The target fell or the order ended in mid-swing: finish the follow-through first.
+      const a = sheet?.anims.attack;
+      if (a && u.cool && swingStillRecovering(now, u.ha, { n: a.n, fps: a.fps, hit: a.hit ?? defaultHit(a.n), cooldownMs: u.cool })) return 'attack';
       return 'idle';
+    }
   }
 }
 
@@ -509,9 +480,18 @@ export interface SpriteInfo {
  * Dibuja la unidad con su hoja de sprites. Devuelve false si no hay hoja (o no cargó)
  * para que se use el dibujo de formas.
  */
+/** A unit as it is about to be drawn: the wire view plus what only the screen knows. */
+export type DrawUnit = UnitView & {
+  /** Ground covered while drawn (tiles): the walk cycle follows it. */
+  od?: number;
+};
+
+/** Where each unit is inside its walk, run or charge cycle. */
+const cycles = new Map<number, Cycle>();
+
 export function drawSpriteUnit(
   ctx: CanvasRenderingContext2D,
-  u: UnitView,
+  u: DrawUnit,
   x: number,
   y: number,
   color: string,
@@ -546,19 +526,25 @@ export function drawSpriteUnit(
   // La carga va sobre el galope: misma zancada.
   const stride = a.st ?? (name === 'charge' ? sheet.anims.run?.st : undefined);
   const fps = marching && stride ? Math.min(a.fps * 3, Math.max(a.fps * 0.5, (u.sp! / stride) * a.n)) : a.fps * pace;
+  // Marching: the cycle is accumulated (never recomputed from the clock) and, when the stride is
+  // measured, it advances with the ground actually drawn, so the feet stay planted.
+  let cycle: Cycle | undefined;
+  if (name === 'walk' || name === 'run' || name === 'charge') {
+    if (cycles.size > 5000) cycles.clear();
+    cycle = advanceCycle(cycles.get(u.id), now, { n: a.n, fps: marching && stride && u.od === undefined ? fps : a.fps * (stride ? 1 : pace), stride, odometer: u.od, seed: u.id * 0.37 });
+    cycles.set(u.id, cycle);
+  }
   // Carga: el golpe (o la flecha) al galope cae en el instante real del servidor, como el ataque a pie.
   const f =
     name === 'attack' && u.cool
       ? attackFrame(now, u.ha, { n: a.n, fps: a.fps, hit: a.hit ?? defaultHit(a.n), cooldownMs: u.cool }).frame
-      : name === 'charge'
+      : name === 'charge' && u.ha !== undefined
         ? chargeFrame(now, u.ha, a.n, a.hit ?? defaultHit(a.n), fps, t)
-        : Math.floor(t * fps) % a.n;
+        : cycle
+          ? cycleFrame(cycle, a.n)
+          : Math.floor(t * fps) % a.n;
   if (shadow > 0) {
-    if (frameConfig.shadowMode === 'simple') drawShadow(ctx, x, y, shadow);
-    else if (frameConfig.shadowMode === 'soft') {
-      if (rider) drawLongShadow(ctx, x, y, face, shadow);
-      else drawShadow(ctx, x, y, shadow);
-    } else if (rider || sheet.anims.run) drawLongShadow(ctx, x, y, face, shadow);
+    if (shadowStyle(frameConfig.shadowMode, rider) === 'long') drawLongShadow(ctx, x, y, face, shadow);
     else drawShadow(ctx, x, y, shadow);
   }
   const row = rowOf(u, sheet, a.d, face);
@@ -626,8 +612,10 @@ export function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, 
     shadowImg.height = 32;
     const g = shadowImg.getContext('2d')!;
     const grad = g.createRadialGradient(32, 16, 2, 32, 16, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.42)');
-    grad.addColorStop(0.55, 'rgba(0,0,0,0.26)');
+    // A darker contact core under the feet, fading softly outwards.
+    grad.addColorStop(0, 'rgba(0,0,0,0.56)');
+    grad.addColorStop(0.28, 'rgba(0,0,0,0.44)');
+    grad.addColorStop(0.58, 'rgba(0,0,0,0.24)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.setTransform(1, 0, 0, 0.5, 0, 8);
     g.fillStyle = grad;
@@ -676,7 +664,7 @@ export function drawDyingUnit(
   const img = a ? pick(ctx, sheet, performance.now()) : null;
   if (!a || !img) return false;
   const f = Math.min(a.n - 1, Math.floor(age * a.fps));
-  drawFrame(ctx, id, sheet, img, a, dirRow(sheet.o, a.d, face), f, x, y, color);
+  drawFrame(ctx, id, sheet, img, a, rowOf(u, sheet, a.d, face), f, x, y, color);
   return true;
 }
 

@@ -7,7 +7,7 @@ import { HeightField } from '../../shared/terrain.ts';
 import { addExplored, computeVisible, type VisionSource } from '../../shared/vision.ts';
 import { setHeightField } from './view.ts';
 import { decodeBuilding, decodeEvent, decodeUnit, NODE_TYPES, TACTICAL_UNIT_TUPLE_LENGTH } from '../../shared/codec.ts';
-import { BUILDING_DEFS, FACTIONS, RELATIONS, TICK_MS, TILE_GRASS, type BuildingType, type FactionId, type Relation, type UnitType } from '../../shared/data.ts';
+import { BUILDING_DEFS, FACTIONS, RELATIONS, TICK_MS, TILE_GRASS, UNIT_DEFS, type BuildingType, type FactionId, type Relation, type UnitType } from '../../shared/data.ts';
 import {
   decodeTiles,
   type BuildingView,
@@ -24,11 +24,17 @@ import {
   type ServerMessage,
   type UnitView,
 } from '../../shared/protocol.ts';
-import { TickClock, posAt, type TickPos } from './motion.ts';
+import { TickClock, headingDelta, posAt, type TickPos } from './motion.ts';
+import type { Gait } from './unitAnim.ts';
+import { projectileFor, type ProjectileLook } from './projectiles.ts';
 import { NO_TECHS, buildingMaxHp, stageOf, unitLabel, unitStats, type TechMask, type UnitStats } from '../../shared/stats.ts';
 
 /** Cuánto manda el giro de una orden recién dada antes de que el servidor confirme (ms). */
 export const AIM_MS = 600;
+/** A shot leaves from at most this far (tiles) from where its shooter ended the step. */
+const SHOOTER_REACH = 0.6;
+/** Beyond this distance (tiles) a melee soldier is not striking its chosen target. */
+const MELEE_LOOK_REACH = 2.2;
 
 export interface ClientUnit {
   /** Tactical defaults are known only for tuples that include the tactical fields. */
@@ -55,6 +61,8 @@ export interface ClientUnit {
   hurtAt?: number;
   /** Cuándo lo derribó una carga (para animar la caída y el levantarse). */
   downAt?: number;
+  /** Gait measured on the drawn position (filled in by the renderer). */
+  gait?: Gait;
 }
 
 /** Unidad recién caída (para animar su muerte unos segundos). */
@@ -94,6 +102,9 @@ export interface Effect {
   t0: number;
   /** Ya soltó sus partículas (polvo, humo). */
   fx?: boolean;
+  /** Shots only: how it looks, and who fired it when the shooter is in sight. */
+  look?: ProjectileLook;
+  by?: { type: UnitType; owner: number };
 }
 
 export class ClientState {
@@ -250,6 +261,10 @@ export class ClientState {
         }
         this.buildings.clear();
         this.units.clear();
+        // A new connection or match: the server steps may restart, so the drawing clock does too.
+        this.drawClock = new TickClock(TICK_MS);
+        this.stateGap = TICK_MS;
+        this.lastStateAt = 0;
         this.economy = null;
         this.economies.clear();
         this.effects = [];
@@ -286,6 +301,8 @@ export class ClientState {
 
   private applyDelta(d: DeltaMessage, now: number): void {
     this.lastDamaged.length = 0;
+    /** Units whose hit is new in this step: the only candidates to have fired a shot. */
+    const struck = new Set<ClientUnit>();
     // Posición anterior de cada unidad según el servidor (para su velocidad y su rumbo).
     for (const cu of this.units.values()) {
       cu.prevX = cu.v.x;
@@ -298,7 +315,12 @@ export class ClientState {
       const cu = old ?? { v, prevX: v.x, prevY: v.y, hist: [], face: Math.PI / 2 };
       // Golpe nuevo confirmado por el servidor: el instante en que llegó (el paso `sk` fue
       // hace (k − sk) pasos). La animación pone el impacto ahí, a la vez que la vida que baja.
-      if (v.sk !== undefined && v.sk !== old?.v.sk) cu.hitAt = now - Math.max(0, d.k - v.sk) * TICK_MS;
+      if (v.sk !== undefined && v.sk !== old?.v.sk) {
+        cu.hitAt = now - Math.max(0, d.k - v.sk) * TICK_MS;
+        struck.add(cu);
+      }
+      // The server stops reporting an old hit: the next fight starts on guard, not mid-swing.
+      else if (v.sk === undefined) cu.hitAt = undefined;
       if (old && v.hp < old.v.hp) {
         cu.hurtAt = now;
         if (v.owner === this.you) {
@@ -333,7 +355,7 @@ export class ClientState {
       // Si cayó en combate (hay un evento de muerte donde estaba), queda en el suelo un momento.
       const e = cu && deaths.length ? deaths.find((ev) => Math.abs(ev.x - cu.v.x) < 0.8 && Math.abs(ev.y - cu.v.y) < 0.8) : undefined;
       if (cu && e && e.k === 'death') {
-        this.corpses.push({ v: { ...cu.v }, face: cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
+        this.corpses.push({ v: { ...cu.v }, face: cu.turn ?? cu.face, t0: now, ...(e.d !== undefined ? { blow: (e.d / 16) * Math.PI * 2 } : {}), ...(e.h ? { heavy: true } : {}) });
         if (this.corpses.length > 220) this.corpses.shift();
       }
       this.units.delete(id);
@@ -364,7 +386,7 @@ export class ClientState {
     }
     if (structural) this.nodesVersion++;
 
-    for (const e of events) this.effects.push({ e, t0: now });
+    for (const e of events) this.effects.push(e.k === 'shot' ? this.shotEffect(e, now, struck) : { e, t0: now });
     if (d.eco) this.economy = d.eco;
     if (d.ecoAll) this.economies = new Map(Object.entries(d.ecoAll).map(([id, e]) => [Number(id), e]));
     if (d.no) this.notices.push(...d.no);
@@ -414,6 +436,33 @@ export class ClientState {
   }
 
   /**
+   * The event does not name the shooter: it is the soldier that struck in this step from that spot.
+   * He turns toward where the missile goes (unless marching). No match, no guess.
+   */
+  private shotEffect(e: Extract<GameEvent, { k: 'shot' }>, now: number, struck: Set<ClientUnit>): Effect {
+    let shooter: ClientUnit | undefined, best = SHOOTER_REACH;
+    for (const cu of struck) {
+      if (UNIT_DEFS[cu.v.type].attack.type !== 'ranged') continue;
+      const d = Math.hypot(cu.v.x - e.x1, cu.v.y - e.y1);
+      if (d <= best) [shooter, best] = [cu, d];
+    }
+    if (shooter) {
+      struck.delete(shooter);
+      const dx = e.x2 - e.x1, dy = e.y2 - e.y1;
+      if (!shooter.moving && dx * dx + dy * dy > 1e-4) {
+        shooter.face = Math.atan2((dx + dy) * 0.5, dx - dy);
+        shooter.aimUntil = now + AIM_MS;
+      }
+    }
+    return {
+      e,
+      t0: now,
+      look: projectileFor(shooter?.v.type, e.s),
+      ...(shooter ? { by: { type: shooter.v.type, owner: shooter.v.owner } } : {}),
+    };
+  }
+
+  /**
    * Hacia dónde mira una unidad: hacia donde camina; si pelea o construye, hacia su
    * objetivo; si recolecta, hacia el recurso de al lado.
    */
@@ -442,6 +491,7 @@ export class ClientState {
     const moving = (v.walk === 1 && cu.speed > 0.35) || cu.speed > 1.2;
     cu.moving = moving;
     if (!moving) [dx, dy] = [0, 0];
+    else if (cu.hist.length > 1) [dx, dy] = headingDelta(cu.hist);
     if (!moving && cu.aimUntil !== undefined && now < cu.aimUntil) return; // sigue mirando adonde se le ordenó
     if (!moving) {
       // Quieto: mira adonde dice el servidor (p. ej. el frente de la formación).
@@ -451,6 +501,13 @@ export class ClientState {
       }
       let t: { x: number; y: number } | null = null;
       if (v.targetId !== undefined && (v.state === 'attacking' || v.state === 'building')) t = this.targetPos(v.targetId);
+      // A melee soldier whose chosen target is far is fighting someone in the way: keep the
+      // server's facing instead of looking past the blocker.
+      if (t && v.state === 'attacking' && v.fc !== undefined && UNIT_DEFS[v.type].attack.type === 'melee') {
+        const b = this.buildings.get(v.targetId!);
+        const reach = MELEE_LOOK_REACH + (b ? BUILDING_DEFS[b.type].size / 2 : 0);
+        if (Math.hypot(t.x - v.x, t.y - v.y) > reach) t = null;
+      }
       else if (v.state === 'gathering') t = this.nodeNear(v.x, v.y);
       if (t) [dx, dy] = [t.x - v.x, t.y - v.y];
     }

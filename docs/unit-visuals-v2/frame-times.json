@@ -1,0 +1,26 @@
+{
+  "soldier": {
+    "before": 0.67,
+    "after": 0.36
+  },
+  "ranged": {
+    "before": 2.25,
+    "after": 2.36
+  },
+  "battle": {
+    "before": 3.53,
+    "after": 4.07
+  },
+  "retreat": {
+    "before": 3.44,
+    "after": 2.85
+  },
+  "groups": {
+    "before": 3.83,
+    "after": 4.42
+  },
+  "reconnect": {
+    "before": 3.63,
+    "after": 3.79
+  }
+}

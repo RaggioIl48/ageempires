@@ -55,6 +55,13 @@ export function attackFrame(now: number, lastHit: number | undefined, t: SwingTi
   return { frame: k, phase: 'windup' };
 }
 
+/** Is the follow-through of the last confirmed hit still on screen? */
+export function swingStillRecovering(now: number, lastHit: number | undefined, t: SwingTiming): boolean {
+  if (lastHit === undefined) return false;
+  const e = now - lastHit;
+  return e >= 0 && e < swingDurations(t).recover;
+}
+
 /** Cuadro de impacto por defecto cuando la hoja no lo indica: la mitad del movimiento. */
 export const defaultHit = (n: number): number => Math.floor(n / 2);
 

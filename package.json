@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "art": "node tools/art/build.mjs",
+    "check:sheets": "tsx tools/art/check-sheets.ts",
     "online": "node --import tsx scripts/desktop-online.mjs",
     "portable": "node --import tsx scripts/portable.mjs"
   },

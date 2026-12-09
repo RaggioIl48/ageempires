@@ -83,6 +83,20 @@ export class TickClock {
 }
 
 /**
+ * Displacement used for the heading of a marching unit. A small bend against the previous step is
+ * mostly separation noise, so both steps are averaged; a clear turn (60° or more) wins at once.
+ */
+export function headingDelta(hist: TickPos[]): [number, number] {
+  const n = hist.length;
+  if (n < 2) return [0, 0];
+  const ax = hist[n - 1].x - hist[n - 2].x, ay = hist[n - 1].y - hist[n - 2].y;
+  if (n < 3) return [ax, ay];
+  const bx = hist[n - 2].x - hist[n - 3].x, by = hist[n - 2].y - hist[n - 3].y;
+  const agree = ax * bx + ay * by > 0.5 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+  return agree ? [ax + bx, ay + by] : [ax, ay];
+}
+
+/**
  * Posición en el paso `rt` según el historial (ordenado por paso): interpola entre los dos que lo
  * rodean; pasado el último, sigue medio paso más a la misma velocidad (si un estado se atrasa, la
  * tropa no se frena en seco); antes del primero, el primero.

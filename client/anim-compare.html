@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Unit animation: before and after</title>
+    <style>
+      body { margin: 0; display: flex; flex-direction: column; height: 100vh; background: #1d2218; color: #f3ead2; font: 13px system-ui, sans-serif; }
+      header { display: flex; gap: 8px; padding: 8px 12px; background: #2b2418; align-items: center; }
+      button { font: inherit; padding: 4px 10px; cursor: pointer; }
+      button[aria-pressed="true"] { background: #ffe27a; }
+      main { flex: 1; display: flex; gap: 4px; }
+      iframe { flex: 1; border: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Development only: start with `node tools/anim-compare.mjs`. Left: baseline. Right: this version. -->
+    <header></header>
+    <main>
+      <iframe id="before" title="Before"></iframe>
+      <iframe id="after" title="After"></iframe>
+    </main>
+    <script type="module">
+      const scenes = ['soldier', 'ranged', 'battle', 'retreat', 'groups', 'reconnect'];
+      const header = document.querySelector('header');
+      // Both frames reload together, so the two simulations start at the same moment.
+      const show = (scene) => {
+        for (const b of header.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.textContent === scene));
+        document.getElementById('before').src = `http://127.0.0.1:5181/anim-demo.html?scene=${scene}&label=BEFORE`;
+        document.getElementById('after').src = `http://127.0.0.1:5182/anim-demo.html?scene=${scene}&label=AFTER`;
+      };
+      for (const scene of scenes) {
+        const b = document.createElement('button');
+        b.textContent = scene;
+        b.onclick = () => show(scene);
+        header.append(b);
+      }
+      show('battle');
+    </script>
+  </body>
+</html>
