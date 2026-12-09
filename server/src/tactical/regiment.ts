@@ -143,6 +143,12 @@ export function extent(r: Regiment): { w: number; d: number } {
   return { w: Math.max(1, r.files) * s, d: ranks(r) * s };
 }
 
+/** Radius of the circle around the rectangle (broad phase of the geometric tests). */
+export function radius(r: Regiment): number {
+  const { w, d } = extent(r);
+  return Math.hypot(w, d) / 2;
+}
+
 /** A point in the regiment's own frame: f forward, r to its right. */
 export function local(r: Regiment, x: number, y: number): { f: number; r: number } {
   const dx = x - r.x, dy = y - r.y;
@@ -174,6 +180,9 @@ function outline(r: Regiment): Vec[] {
 
 /** Do two rectangles overlap (separating axis test), shrunk by `margin`? */
 export function overlaps(a: Regiment, b: Regiment, margin = 0): boolean {
+  // Broad phase: circles apart means rectangles apart.
+  // A negative margin widens the test, so the circles get that much slack.
+  if (Math.hypot(a.x - b.x, a.y - b.y) > radius(a) + radius(b) + Math.max(0, -margin)) return false;
   for (const r of [a, b])
     for (const [ax, ay] of [[r.fx, r.fy], [-r.fy, r.fx]] as const) {
       const pa = project(a, ax, ay), pb = project(b, ax, ay);

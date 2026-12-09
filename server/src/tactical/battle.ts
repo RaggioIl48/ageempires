@@ -16,7 +16,7 @@ import { BRACE, COHESION, TEMPO, TERRAIN, TURN, WITHDRAWAL } from '../../../shar
 import { elevationDamage } from '../../../shared/terrain.ts';
 import { FORMATIONS, allowedFormation, defaultFiles } from './formations.ts';
 import {
-  alive, center, createRegiment, extent, faceSegment, faceToward, gap, men, menOnFace, overlaps, pointDistance, ranks, rule, steady, touchWidth,
+  alive, center, createRegiment, extent, radius, faceSegment, faceToward, gap, men, menOnFace, overlaps, pointDistance, ranks, rule, steady, touchWidth,
   type Regiment,
 } from './regiment.ts';
 import { explain } from './report.ts';
@@ -28,6 +28,7 @@ import type { BattleResult, Face, Order, RegFrame, Replay, ScenarioSpec, Scripte
 
 const RAD = Math.PI / 180;
 const STATE_CODE = { ready: 0, moving: 1, engaged: 2, reforming: 3, routing: 4, shattered: 5, destroyed: 6 } as const;
+const GRID_CELL = 8, GRID_SLACK = 3;
 const KNIFE: AttackDef = { damage: RANGED_RULES.meleeDamage, range: 0, cooldown: 1.5, type: 'melee' };
 
 /** One pair of enemy regiments in melee contact this step. */
@@ -249,7 +250,7 @@ export class TacticalBattle {
   private collides(r: Regiment, goal: Vec | null, from: Vec): Regiment | null {
     const mine = goal ? dist(r, goal) : 0;
     this.crowded = false;
-    for (const o of this.regs) {
+    for (const o of this.near(r.x, r.y, radius(r) + CONTACT_RULES.reach)) {
       if (o === r || !alive(o) || o.state === 'shattered') continue;
       if (o.state === 'routing' || r.state === 'routing') continue; // routers stream through
       if (o.side !== r.side) {
@@ -264,6 +265,42 @@ export class TacticalBattle {
       this.crowded = true;
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------- neighbours
+
+  /**
+   * A uniform grid of regiment centres, rebuilt before movement each step, so collision and
+   * free-face checks look at neighbours instead of the whole field. Regiments move less than
+   * GRID_SLACK tiles within one step, which every query adds to its reach. Results are kept in
+   * regiment order, so the simulation stays identical to a full scan.
+   */
+  private grid = new Map<number, Regiment[]>();
+  private gridMax = 0;
+
+  private buildGrid(): void {
+    this.grid.clear();
+    this.gridMax = 0;
+    for (const r of this.regs) {
+      if (!alive(r) || r.state === 'shattered') continue;
+      const k = Math.floor(r.x / GRID_CELL) * 4096 + Math.floor(r.y / GRID_CELL);
+      const cell = this.grid.get(k);
+      if (cell) cell.push(r);
+      else this.grid.set(k, [r]);
+      this.gridMax = Math.max(this.gridMax, radius(r));
+    }
+  }
+
+  /** Regiments whose centre may lie within `reach` of (x, y) plus the largest regiment radius, in id order. */
+  private near(x: number, y: number, reach: number): Regiment[] {
+    const R = reach + this.gridMax + GRID_SLACK;
+    const out: Regiment[] = [];
+    for (let cx = Math.floor((x - R) / GRID_CELL); cx <= Math.floor((x + R) / GRID_CELL); cx++)
+      for (let cy = Math.floor((y - R) / GRID_CELL); cy <= Math.floor((y + R) / GRID_CELL); cy++) {
+        const cell = this.grid.get(cx * 4096 + cy);
+        if (cell) for (const o of cell) out.push(o);
+      }
+    return out.sort((a, b) => a.id - b.id);
   }
 
   /** Set by `collides`: the last step went through friends. */
@@ -491,7 +528,11 @@ export class TacticalBattle {
         const p = { x: seg.c.x + seg.ax * a + nx * half, y: seg.c.y + seg.ay * a + ny * half };
         if (!this.terrain.passable(p.x, p.y)) continue;
         let taken = false;
-        for (const o of this.regs) if (o !== r && o.side === r.side && steady(o) && pointDistance(o, p.x, p.y) < 1) taken = true;
+        for (const o of this.near(p.x, p.y, 1))
+          if (o !== r && o.side === r.side && steady(o) && Math.hypot(o.x - p.x, o.y - p.y) < radius(o) + 1 && pointDistance(o, p.x, p.y) < 1) {
+            taken = true;
+            break;
+          }
         if (taken) continue;
         const cost = Math.hypot(p.x - r.x, p.y - r.y);
         if (cost < bestCost) [best, bestCost] = [p, cost];
@@ -512,9 +553,11 @@ export class TacticalBattle {
   private findContacts(): Contact[] {
     const out: Contact[] = [];
     const live = this.regs.filter((r) => alive(r) && r.state !== 'shattered' && !this.screened(r));
-    for (let i = 0; i < live.length; i++)
-      for (let j = i + 1; j < live.length; j++) {
-        const a = live[i], b = live[j];
+    const inPlay = new Set(live);
+    this.buildGrid();
+    for (const a of live)
+      for (const b of this.near(a.x, a.y, radius(a) + CONTACT_RULES.reach)) {
+        if (b.id <= a.id || !inPlay.has(b)) continue;
         if (a.side === b.side || (a.state === 'routing' && b.state === 'routing')) continue;
         const ea = extent(a), eb = extent(b);
         if (dist(a, b) > (Math.hypot(ea.w, ea.d) + Math.hypot(eb.w, eb.d)) / 2 + CONTACT_RULES.reach) continue;
@@ -813,6 +856,7 @@ export class TacticalBattle {
     if (this.tick % 5 === 0) this.updateVisibility();
     this.runOrders();
     const was = new Map(this.regs.map((r) => [r.id, r.step.inContact]));
+    this.buildGrid();
     for (const r of this.regs) this.move(r, was.get(r.id) ?? false);
     for (const r of this.regs) r.step = { fighters: 0, shooting: 0, enemyFighters: 0, faces: { front: 0, left: 0, right: 0, rear: 0 }, inContact: false, hpLost: 0 };
     this.contacts = this.findContacts();
