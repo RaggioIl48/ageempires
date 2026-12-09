@@ -30,6 +30,7 @@ export class Minimap {
   private dots = new Map<number, Set<number>>();
   private fogVersion = -1;
   private baseVersion = -1;
+  private baseTexture: HTMLCanvasElement | null = null;
   private lastBaseAt = 0;
   private dragging = false;
   private maxDpr = 1.5;
@@ -116,6 +117,7 @@ export class Minimap {
     this.base.width = Math.round(this.W * dpr);
     this.base.height = Math.round(this.H * dpr);
     const ctx = this.base.getContext('2d')!;
+    this.baseTexture = tex;
     const s = this.s;
     const texScale = tex.width / Math.max(1, this.state.size);
     ctx.setTransform((dpr * s) / texScale, (dpr * s) / (2 * texScale), (-dpr * s) / texScale, (dpr * s) / (2 * texScale), (dpr * this.W) / 2, 0);
@@ -139,7 +141,9 @@ export class Minimap {
       this.baseVersion = -1;
     }
     // Los recursos cambian a menudo; basta con redibujarlos una vez por segundo.
-    if (this.baseVersion !== this.state.nodesVersion && (this.baseVersion === -1 || now - this.lastBaseAt > 1000)) {
+    const textureChanged = this.baseTexture !== this.renderer.terrainTexture;
+    if (textureChanged || (this.baseVersion !== this.state.nodesVersion &&
+      (this.baseVersion === -1 || now - this.lastBaseAt > 1000))) {
       if (this.rebuildBase(dpr)) {
         this.baseVersion = this.state.nodesVersion;
         this.lastBaseAt = now;

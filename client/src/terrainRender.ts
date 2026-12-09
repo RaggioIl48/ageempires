@@ -4,6 +4,7 @@
 import { MAX_LEVEL, TILE_MOUNTAIN, TILE_WATER } from '../../shared/data.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 import { hash } from './sprites.ts';
+import { loadWorldEnvironment, terrainBiome, type TerrainMaterials, type WorldEnvironment } from './worldEnvironment.ts';
 import type { ClientState } from './state.ts';
 import { ELEV_PX, TILE_H, TILE_W } from './view.ts';
 
@@ -114,7 +115,9 @@ function smoothNoise(x: number, y: number): number {
 }
 
 /** Builds flat per-texel terrain texture (used by minimap and chunk baker). */
-export function buildTerrainTexture(state: ClientState, tex = TEX, details = true): HTMLCanvasElement {
+export function buildTerrainTexture(
+  state: ClientState, tex = TEX, details = true, materials?: TerrainMaterials,
+): HTMLCanvasElement {
   const n = state.size;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = n * tex;
@@ -165,6 +168,11 @@ export function buildTerrainTexture(state: ClientState, tex = TEX, details = tru
 
       const fHint = forestHint[ty * n + tx];
       const rHint = rockyHint[ty * n + tx];
+      // Cosmetic trails stay off obstacle tiles and end before a blocked edge.
+      const roadTile = materials && kind !== TILE_WATER && kind !== TILE_MOUNTAIN &&
+        landN && landS && landW && landE &&
+        kindAt(tx - 1, ty) !== TILE_MOUNTAIN && kindAt(tx + 1, ty) !== TILE_MOUNTAIN &&
+        kindAt(tx, ty - 1) !== TILE_MOUNTAIN && kindAt(tx, ty + 1) !== TILE_MOUNTAIN;
 
       for (let v = 0; v < tex; v++) {
         const fv = (v + 0.5) / tex;
@@ -180,6 +188,8 @@ export function buildTerrainTexture(state: ClientState, tex = TEX, details = tru
           let rCol: number;
           let gCol: number;
           let bCol: number;
+          let edge = 2;
+          let elevation = 0;
 
           if (kind === TILE_WATER) {
             let shoreDist = 2;
@@ -192,6 +202,7 @@ export function buildTerrainTexture(state: ClientState, tex = TEX, details = tru
             if (landSW) shoreDist = Math.min(shoreDist, Math.hypot(fu, 1 - fv));
             if (landSE) shoreDist = Math.min(shoreDist, Math.hypot(1 - fu, 1 - fv));
 
+            edge = shoreDist;
             if (shoreDist < 0.16) {
               // Soft shoreline foam & sunlit shallow sand shelf
               const foam = details && r > 0.68 ? 22 : 0;
@@ -230,7 +241,9 @@ export function buildTerrainTexture(state: ClientState, tex = TEX, details = tru
             if (waterSW) beachDist = Math.min(beachDist, Math.hypot(fu, 1 - fv));
             if (waterSE) beachDist = Math.min(beachDist, Math.hypot(1 - fu, 1 - fv));
 
+            edge = beachDist;
             const z = state.height.at(wx, wy);
+            elevation = z;
             // Rich historical meadow palette: lush olive-green valleys, warmer dry grass on hills
             let gr = 74 + macro * 28 + micro * 12 + r * 8 + z * 11;
             let gg = 124 + macro * 26 + micro * 14 + r * 10 + z * 5;
@@ -263,6 +276,39 @@ export function buildTerrainTexture(state: ClientState, tex = TEX, details = tru
               gCol = gg;
               bCol = gb;
             }
+          }
+
+          if (materials) {
+            let swatch = materials.primary[macro >= 0.48 ? 1 : 0];
+            let mix = 0.78;
+            if (kind === TILE_WATER) {
+              swatch = materials.water;
+              mix *= Math.min(1, 0.42 + edge);
+            } else if (kind === TILE_MOUNTAIN || rHint > 0.8 || elevation > 1.85) {
+              swatch = materials.slope;
+            } else if (edge < 0.42) {
+              swatch = materials.shore;
+              mix *= 1 - edge;
+            } else if (fHint > 0.4) {
+              swatch = materials.forest;
+            }
+            if (roadTile) {
+              const trail = Math.min(
+                Math.abs(wx - n * 0.52 - 3 * Math.sin(wy * 0.10)),
+                Math.abs(wy - n * 0.48 - 3 * Math.sin(wx * 0.10)),
+              );
+              if (trail < 0.38) {
+                swatch = materials.path;
+                mix *= Math.min(1, (0.38 - trail) / 0.12);
+              }
+            }
+            // Periodic sampling follows world coordinates across every chunk boundary.
+            const sx = Math.floor(wx * swatch.width / 4) % swatch.width;
+            const sy = Math.floor(wy * swatch.height / 4) % swatch.height;
+            const sample = (sy * swatch.width + sx) * 4;
+            rCol += (swatch.data[sample] - rCol) * mix;
+            gCol += (swatch.data[sample + 1] - gCol) * mix;
+            bCol += (swatch.data[sample + 2] - bCol) * mix;
           }
 
           const i = (gy * n * tex + gx) * 4;
@@ -389,16 +435,28 @@ export class TerrainCache {
   private state: ClientState | null = null;
   private grid: ChunkGridSpec | null = null;
   private tex = TEX;
+  environment: WorldEnvironment | null = null;
   lastBakeMs = 0;
   lastDrawnChunks = 0;
   totalChunks = 0;
 
   build(state: ClientState, config: QualityConfig = QUALITY_CONFIGS.medium): void {
+    this.bake(state, config, null);
+    const pendingGrid = this.grid;
+    const biome = terrainBiome(state.tiles, state.height.levels);
+    void loadWorldEnvironment(biome, config.level).then((environment) => {
+      // A different map, graphics preset or disposal supersedes this request.
+      if (environment && this.grid === pendingGrid) this.bake(state, config, environment);
+    });
+  }
+
+  private bake(state: ClientState, config: QualityConfig, environment: WorldEnvironment | null): void {
     this.dispose();
     const t0 = performance.now();
     this.state = state;
+    this.environment = environment;
     this.tex = config.terrainTex;
-    this.flat = buildTerrainTexture(state, this.tex, config.terrainDetails);
+    this.flat = buildTerrainTexture(state, this.tex, config.terrainDetails, environment?.materials);
     const flatCtx = this.flat.getContext('2d')!;
     this.flatData = flatCtx.getImageData(0, 0, this.flat.width, this.flat.height).data;
     this.grid = computeChunkGrid(state.size, config.terrainBakeScale, TERRAIN_CHUNK_PX);
@@ -477,6 +535,7 @@ export class TerrainCache {
     }
     this.flatData = null;
     this.state = null;
+    this.environment = null;
     this.lastDrawnChunks = 0;
     this.totalChunks = 0;
   }

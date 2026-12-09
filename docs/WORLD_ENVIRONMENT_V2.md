@@ -147,3 +147,11 @@ Definido formalmente en [terrain-contract.ts](file:///C:/Users/Usuario%20Admin/D
 - **Siguiente paso sugerido tras revisión**:
   1. Revisar las capturas y abrir `viewer.html` desde un servidor local estático para inspeccionar los 3 biomas.
   2. Cuando se apruebe la integración, conectar `TerrainCache` en `client/src/terrainRender.ts` contra `terrain-contract.ts` y exponer `TacticalTerrainVisualMeta` hacia el módulo de Opus.
+
+## T4 match renderer
+
+The match client samples the approved ground, path, rocky slope, shoreline and water materials in the existing terrain chunks. It uses the approved peak and tree atlases in the depth-sorted draw list. The biome is chosen from the received tiles and elevation levels, so the teacher and students see the same palette when they reconnect. Trees shrink as wood is gathered. The minimap refreshes after the new ground texture is ready.
+
+Trails are decorative and end before adjacent obstacles. Water uses the first frame of the corresponding biome animation. Navigation, terrain generation, elevation projection and combat still follow the authoritative map. Bridge art remains available in the art pilot and requires a map with authoritative crossing data before it can appear in matches.
+
+Low quality loads half-resolution materials and atlases. Medium uses full-resolution materials and half-resolution atlases. High uses full resolution for both. If the new assets fail to load, the existing procedural ground and sprites continue to render.

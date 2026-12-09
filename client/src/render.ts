@@ -538,6 +538,7 @@ export class Renderer {
 
     this.mark();
     this.terrainCache.draw(ctx, cam.visiblePx(32), this.quality.smoothTerrain);
+    this.stats.terrainBakeMs = this.terrainCache.lastBakeMs;
     this.stats.terrainChunksDrawn = this.terrainCache.lastDrawnChunks;
     this.stats.terrainChunksTotal = this.terrainCache.totalChunks;
     this.mark('terrain');
@@ -810,12 +811,21 @@ export class Renderer {
           drawDyingUnit(ctx, c.v, d.px, d.py, state.color(c.v.owner), state.faction(c.v.owner), c.face, d.anim!);
           break;
         }
-        case 'mountain':
-          drawMountain(ctx, d.px, d.py, hash(d.tx, d.ty));
+        case 'mountain': {
+          const variant = hash(d.tx, d.ty);
+          const environment = this.terrainCache.environment;
+          if (environment) environment.drawPeak(ctx, d.px, d.py, variant);
+          else drawMountain(ctx, d.px, d.py, variant);
           break;
-        case 'node':
-          drawNode(ctx, d.n!, d.px, d.py);
+        }
+        case 'node': {
+          const node = d.n!;
+          const environment = this.terrainCache.environment;
+          if (environment && node.type === 'tree') {
+            environment.drawTree(ctx, d.px, d.py, hash(node.tx, node.ty), node.amount);
+          } else drawNode(ctx, node, d.px, d.py);
           break;
+        }
         case 'building': {
           const b = d.b!;
           const color = state.color(b.owner);
