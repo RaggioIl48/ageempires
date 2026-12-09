@@ -7,77 +7,24 @@ projects (LPC and OpenGameArt), with credits inside the game (*Art credits*).
 
 - The teacher runs the server on their computer.
 - Students open a URL in Chrome, Edge, Firefox or Safari (Windows or macOS). They install nothing.
-- No external services needed: it works on the school's local network (or online, on Render).
+- Students connect through a Cloudflare Tunnel using HTTPS and WebSockets.
 - All game texts are in English.
 
 > Current status: **Phase 5 done + historical peoples** (Romans, Mongols, Gauls, Germans, Visigoths, Ostrogoths and Vikings, each with unique Medieval units and building; four ages; AoE-style long walls; teams and diplomacy). See [docs/PROGRESO.md](docs/PROGRESO.md) and the [roadmap](docs/HOJA_DE_RUTA.md).
 
-## Requirements
+## Requirements and start
 
-- [Node.js](https://nodejs.org) 20 or newer (only on the teacher's computer).
-- Or nothing at all, with the **portable package**: `npm run portable` makes
-  `dist-portable/ClassroomEmpires-portable.zip` (≈200 MB) with its own `node.exe`, the server in one
-  file, the built game and cloudflared. Unzip it on any Windows 10/11 computer, double click
-  `Crear icono en el escritorio.bat` once, then the desktop icon starts the server (see `LEEME.txt`
-  inside). Rebuild it after changing the game.
+Install Node.js 20 or newer and `cloudflared` on the teacher’s computer. From the source checkout, run `npm ci` once. Then open **Classroom Empires.bat** on Windows or run `npm run online`. The desktop shortcut installer creates one shortcut named **Classroom Empires**. Creator and deployment instructions are in the [Online operations guide](docs/JUGAR_ONLINE.md).
 
-## Playing online (students at home)
+The launcher builds the current release, binds the game to loopback on port 8080 and opens the teacher panel. The panel publishes the student HTTPS link after it checks the game version and secure WebSocket. A configured named Cloudflare Tunnel gives the class a stable hostname. The default Quick Tunnel is temporary and may need a fresh invitation after recovery.
 
-No GitHub or Render needed: the game runs on the teacher's computer and a free Cloudflare
-"quick tunnel" gives it a public `https://` address.
+1. The teacher opens `http://127.0.0.1:8080/teacher` on the server computer and creates a room.
+2. Once Online is ready, share the room invitation. Students enter through the HTTPS link, choose a faction and join using the room code.
+3. The teacher starts, pauses and closes the room from the same panel.
 
-```bash
-winget install --id Cloudflare.cloudflared   # first time only
-npm run online
-```
+A student reconnects to the same player while the original server and public hostname stay available. After a Quick Tunnel changes its hostname, the teacher shares the new invitation and the browser uses a separate session. Keep the launcher window open during class.
 
-The console shows the link for the students (`https://something.trycloudflare.com`) and the teacher
-panel (`…/teacher`, which asks for the teacher PIN from outside; `http://localhost:8080/teacher` on this
-computer needs none). Keep that window open while playing. The link **changes every time** you run
-`npm run online`, so send it to the class each session. It is much faster than the free Render plan
-(the simulation uses the teacher's CPU instead of ~0.1 CPU).
-
-Other ways to play online (a fixed link with Tailscale Funnel or a named Cloudflare tunnel, a cloud server that does not need your computer, Render) are compared in [docs/JUGAR_ONLINE.md](docs/JUGAR_ONLINE.md).
-
-## Playing in class (LAN mode)
-
-**1. The teacher starts the server**: double click **`Jugar en el aula.bat`** (Windows; it builds the game if needed, starts the server and opens the teacher panel), or in a terminal in the project folder:
-
-```bash
-npm install        # first time only
-npm run build      # builds the game for the browser
-npm start          # starts the server
-```
-
-The console shows something like:
-
-```
-  TEACHER:      open http://localhost:8080/teacher on this computer
-                (from another computer, the teacher PIN is: 4821)
-
-  STUDENTS:     http://192.168.1.20:8080
-```
-
-If Windows asks whether to allow Node.js on the network, answer **Allow** (private networks).
-
-**2. The teacher opens `http://localhost:8080/teacher`** (the old `/profesor` address still works) and creates a game: number of
-players (1–16), map size and duration. The panel shows a **4-letter code** (for example
-`KBTR`) and the direct link for the students (`http://192.168.1.20:8080/?c=KBTR`).
-
-**3. The students open the link** (or the address and type the code), type their
-name and choose their **faction** and **color** in the waiting lobby.
-
-**4. The teacher presses "▶ Start game"**. From the panel they can also: watch the
-game (whole map and each student's economy), pause/resume, end, remove a student and
-close the room.
-
-If a student loses the connection or closes the tab, they only need to open the link
-again: **they come back to their same player** automatically.
-
-**Testing alone (without students):** in the panel press **"🧪 Try as a student"**, type
-a name and pick a faction. Since you are on the server computer, the waiting lobby shows the
-**"▶ Start game"** button: pressing it starts the game. To have a rival, press **"🤖 + Computer"**
-(Easy or Normal) before starting: the computer plays a full empire with the same rules as a student.
+For local development use `npm run dev`. Localhost also supports diagnostics and recovery. It is the origin behind Cloudflare, rather than a classroom address.
 
 **Questions to advance an age:** when creating the game, choose the built-in **history questions**, write
 **your own** (one per line: `Question | right answer | wrong answer | wrong answer`) or turn them off.
@@ -87,29 +34,6 @@ again in 20 seconds.
 **After the game:** the end screen has **📈 Charts** (economy, army, workers and losses over time, with
 alliances, betrayals and conquests marked, plus talking points for the class) and a **📜 Chronicle** of
 everything that happened.
-
-### How students connect
-
-Through the **school's local network** (the same Wi-Fi or cable as the teacher's computer).
-No internet, accounts or installation needed: just Chrome, Edge, Firefox or Safari.
-
-1. Everyone must be on the **same network** as the teacher's computer.
-2. The address (e.g. `http://10.126.197.163:8080`) is shown in the teacher panel. It **can change
-   from one day to the next**: always copy it from the panel. Write it on the board or project it.
-3. The first time, Windows asks whether to allow Node.js on the network: answer **Allow**.
-4. ⚠️ **Guest Wi-Fi networks often isolate devices** from each other (students would not be able to
-   reach the teacher's computer). **Test before class:** connect a phone to the same Wi-Fi and open
-   the address. If the game's start screen appears, it works. If not: ask IT for a network without
-   isolation, or use a small dedicated router or a phone's hotspot for the class.
-
-Options (environment variables):
-
-| Variable | Meaning | Default |
-|---|---|---|
-| `PORT` | Server port | `8080` |
-| `TEACHER_PIN` | Teacher PIN (to enter the panel from another computer) | 4 random digits |
-
-Example in PowerShell: `$env:TEACHER_PIN="2468"; npm start`
 
 ## Controls
 

@@ -6,6 +6,7 @@
     <title>Classroom Empires</title>
   </head>
   <body>
+    <div id="connection-notice" role="status"></div>
     <!-- Start screen: the student types their name and the code -->
     <section id="screen-start" class="screen hidden">
       <form id="form-join" class="box" autocomplete="off">
@@ -18,7 +19,7 @@
         </div>
         <button type="submit" class="big" id="join-button">Continue</button>
         <p class="error" id="start-error" role="alert"></p>
-        <p class="hint-box">Your teacher gives you the <b>code</b>: they create the game in their panel first.</p>
+        <p class="hint-box">Open the public game link from your teacher and enter the <b>game code</b> if prompted.</p>
         <a class="small-link" href="/teacher">I am the teacher →</a>
         <a class="small-link" href="#" data-credits>Art credits</a>
       </form>
@@ -57,14 +58,13 @@
       <div class="box wide">
         <h1>Teacher panel</h1>
         <form id="form-pin" class="hidden">
-          <p>You are connecting from <b>another computer</b>, so the teacher PIN is needed.
-            It appears in the window where the server was started, on the "TEACHER" line (on Render: the TEACHER_PIN setting).</p>
-          <p class="muted">On the server computer no PIN is needed: open <b>http://localhost:8080/teacher</b> there.</p>
+          <p>Enter the teacher PIN shown in the Classroom Empires launcher.</p>
+          <p class="muted">On the host computer, open the launcher’s local teacher panel.</p>
           <label>PIN <input id="in-pin" maxlength="12" /></label>
           <button type="submit">Enter</button>
         </form>
         <div id="teacher-main" class="hidden">
-          <div id="online-box" class="online-box hidden"></div>
+          <div id="online-box" class="online-box" role="status"></div>
           <form id="form-room" class="new-room">
             <h3>New game</h3>
             <label>Players <select id="in-max"></select></label>

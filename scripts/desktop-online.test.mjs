@@ -57,3 +57,36 @@ test('the launcher rejects a correct bundle paired with the wrong server revisio
     assert.rejects(check(url), /expected release revision/),
   { ...success, meta: '' });
 });
+
+
+test('the Online launcher uses the official loopback port and validates named mode as one configuration', async () => {
+  const { readOnlineSettings } = await import('./desktop-online.mjs');
+  assert.deepEqual(readOnlineSettings({}, []), { port: 8080 });
+  assert.deepEqual(readOnlineSettings({ CE_ORIGIN_PORT: '18082' }, []), { port: 18082 });
+  assert.throws(() => readOnlineSettings({}, ['--lan']), /Aula/);
+  assert.throws(() => readOnlineSettings({ CE_ORIGIN_PORT: '0' }, []), /port/i);
+  assert.throws(() => readOnlineSettings({ CE_TUNNEL_ORIGIN: 'https://game.example.org' }, []), /both/i);
+  assert.throws(() => readOnlineSettings({ CE_TUNNEL_ORIGIN: 'https://game.example.org/something', CE_TUNNEL_TOKEN_FILE: 'token.txt' }, []), /origin/i);
+});
+
+test('the public gate requires HTTPS before probing or sharing a URL', async () => {
+  const { verifyPublicStudentUrl } = await import('./desktop-online.mjs');
+  await fixture(['text/javascript', asset], (url) =>
+    assert.rejects(verifyPublicStudentUrl(url, '/assets/main.js', asset), /HTTPS/));
+});
+
+test('reopening a correctly stamped running release reuses it and rejects stale origins', async () => {
+  const { verifyRunningRelease } = await import('./desktop-online.mjs');
+  const rev = 'release';
+  const identity = { meta: '<meta name="classroom-empires-build" content="release">', headers: { 'X-Classroom-Empires-Build': rev } };
+  await fixture(['text/javascript', asset], async (url) => {
+    await verifyRunningRelease(url, rev);
+    await assert.rejects(verifyRunningRelease(url, 'other-release'), /expected release revision/);
+  }, identity);
+});
+
+test('the development proxy uses the same IPv4 loopback as the origin', async () => {
+  const { default: config } = await import('../vite.config.ts');
+  assert.equal(config.server.host, '127.0.0.1');
+  assert.equal(new URL(config.server.proxy['/ws'].target).hostname, '127.0.0.1');
+});

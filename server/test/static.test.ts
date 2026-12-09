@@ -3,8 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startGameServer, type RunningServer } from '../src/net/server.ts';
+import { TICK_MS } from '../../shared/data.ts';
+import type { Conn } from '../src/lobby/conn.ts';
+import type { ServerMessage } from '../../shared/protocol.ts';
 
 let server: RunningServer;
 let base: string;
@@ -30,7 +33,7 @@ beforeAll(async () => {
   mkdirSync(join(base, 'dist', 'art'), { recursive: true });
   writeFileSync(join(base, 'dist', 'art', 'units.png'), 'PNG');
   writeFileSync(join(base, 'secreto.txt'), 'NO DEBE VERSE');
-  server = await startGameServer({ port: 0, pin: '1234', autoTick: false, staticDir: join(base, 'dist') });
+  server = await startGameServer({ port: 0, pin: '1234', host: '127.0.0.1', autoTick: false, staticDir: join(base, 'dist') });
 });
 
 afterAll(async () => {
@@ -90,5 +93,45 @@ describe('who counts as "this computer" (teacher without a PIN)', () => {
     }
     expect(isLocalAddress('203.0.113.77')).toBe(false); // another computer
     expect(isLocalAddress(undefined)).toBe(false);
+  });
+});
+
+describe('online-only server', () => {
+  it('does not start the simulation when another server owns the port', async () => {
+    const interval = vi.spyOn(globalThis, 'setInterval');
+    try {
+      await expect(startGameServer({ port: server.port, host: '127.0.0.1', pin: '1234' }))
+        .rejects.toMatchObject({ code: 'EADDRINUSE' });
+      expect(interval.mock.calls.some(([, delay]) => delay === TICK_MS)).toBe(false);
+    } finally {
+      interval.mock.calls.forEach(([, delay], index) => {
+        const result = interval.mock.results[index];
+        if (delay === TICK_MS && result?.type === 'return') clearInterval(result.value);
+      });
+      interval.mockRestore();
+    }
+  });
+
+
+  it('withholds all sharing URLs until the public tunnel is verified', async () => {
+    const instance = await startGameServer({
+      port: 0, host: '127.0.0.1', pin: '1234', autoTick: false,
+      urls: () => ['http://192.168.1.42:8080'],
+      studentSite: 'https://pages.example.test/',
+      tunnel: { verify: async () => {} },
+    });
+    try {
+      const inbox: ServerMessage[] = [];
+      const teacher: Conn = {
+        role: 'none', room: null, pinFails: 0, isLocal: true,
+        send: (message) => inbox.push(message), close: () => {}, congested: () => false,
+      };
+      instance.lobby.handle(teacher, { t: 'teacher' });
+      expect(inbox.find((message) => message.t === 'teacherOk')?.urls).toEqual([]);
+      expect(inbox.find((message) => message.t === 'tunnel')).toMatchObject({ state: 'off', urls: [] });
+      expect(instance.startTunnel).toBeTypeOf('function');
+    } finally {
+      await instance.close();
+    }
   });
 });

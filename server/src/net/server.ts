@@ -12,7 +12,7 @@ import { TICK_MS } from '../../../shared/data.ts';
 import { parseClientMessage, type ServerMessage } from '../../../shared/protocol.ts';
 import type { Conn } from '../lobby/conn.ts';
 import { Lobby } from '../lobby/lobby.ts';
-import { Tunnel } from './tunnel.ts';
+import { Tunnel, type VerifiedTunnel } from './tunnel.ts';
 import type { TunnelView } from '../../../shared/protocol.ts';
 import type { Room } from '../lobby/room.ts';
 
@@ -32,7 +32,7 @@ export interface GameServerOptions {
   /** Semilla fija de mapa (pruebas). */
   seed?: number;
   /** Botón "modo online" del panel del profesor (index.ts lo activa; las pruebas no). */
-  tunnel?: boolean;
+  tunnel?: boolean | VerifiedTunnel;
   /** Abrir el túnel apenas arranca (Jugar online.bat). */
   autoTunnel?: boolean;
   /** Avisa los cambios del modo online (para mostrar el enlace en la consola). */
@@ -50,6 +50,7 @@ export interface RunningServer {
   lobby: Lobby;
   /** Avanza un paso todas las partidas (lo usa el reloj interno; las pruebas lo llaman a mano). */
   tick(): void;
+  startTunnel(): void;
   close(): Promise<void>;
 }
 
@@ -117,6 +118,7 @@ export function viaProxy(headers: Record<string, string | string[] | undefined>)
 export function startGameServer(opts: GameServerOptions): Promise<RunningServer> {
   let port = opts.port;
   // Modo online: el enlace público va primero en las direcciones para los estudiantes.
+  const verifiedTunnel = typeof opts.tunnel === 'object' ? opts.tunnel : undefined;
   const tunnel = opts.tunnel
     ? new Tunnel(
         () => port,
@@ -124,9 +126,11 @@ export function startGameServer(opts: GameServerOptions): Promise<RunningServer>
           lobby.tunnelChanged();
           opts.onTunnel?.(v);
         },
+        undefined, undefined, undefined, undefined, undefined, verifiedTunnel,
       )
     : null;
   const urls = () => {
+    if (verifiedTunnel) return tunnel?.url ? [tunnel.url] : [];
     const base = opts.urls?.(port) ?? [`http://localhost:${port}`];
     if (!tunnel?.url) return base;
     const site = opts.studentSite ? [`${opts.studentSite.replace(/\/*$/, '/')}?server=${new URL(tunnel.url).host}`] : [];
@@ -182,19 +186,28 @@ export function startGameServer(opts: GameServerOptions): Promise<RunningServer>
       }
     }
   };
-  const timer = opts.autoTick === false ? null : setInterval(tick, TICK_MS);
 
   return new Promise((resolvePromise, reject) => {
-    http.once('error', reject);
+    const rejectBind = (error: Error) => {
+      wss.close();
+      reject(error);
+    };
+    // The WebSocket server forwards errors from its attached HTTP server.
+    wss.once('error', rejectBind);
     http.listen(opts.port, opts.host ?? '0.0.0.0', () => {
+      wss.off('error', rejectBind);
       port = (http.address() as AddressInfo).port;
+      const timer = opts.autoTick === false ? null : setInterval(tick, TICK_MS);
       if (opts.autoTunnel) tunnel?.start();
+      let closing = false;
       resolvePromise({
         port,
         lobby,
         tick,
+        startTunnel: () => { if (!closing) tunnel?.start(); },
         close: () =>
           new Promise<void>((done) => {
+            closing = true;
             if (timer) clearInterval(timer);
             tunnel?.stop();
             for (const c of wss.clients) c.terminate();

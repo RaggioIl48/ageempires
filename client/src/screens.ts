@@ -27,6 +27,35 @@ export function joinLink(base: string, code: string): string {
   return base.includes('?') ? `${base}&c=${code}` : `${base.replace(/\/+$/, '')}/?c=${code}`;
 }
 
+function verifiedStudentOrigin(tunnel: TunnelView): string | null {
+  if (tunnel.state !== 'on' || !tunnel.url) return null;
+  try {
+    const url = new URL(tunnel.url);
+    const publicName = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/i.test(url.hostname) &&
+      !/\.(?:localhost|local)$/i.test(url.hostname);
+    if (publicName && url.protocol === 'https:' && url.href === `${url.origin}/` && !url.port) return url.origin;
+  } catch {
+    // An invalid address is never a student invitation.
+  }
+  return null;
+}
+
+function copyLink(url: string): string {
+  const link = esc(url);
+  return `<a class="join-link" href="${link}" target="_blank" rel="noopener">${link}</a> <button type="button" data-copy="${link}">Copy link</button>`;
+}
+
+function copyClickedLink(target: HTMLElement): boolean {
+  const button = target.closest<HTMLElement>('[data-copy]');
+  if (!button) return false;
+  const link = button.dataset.copy;
+  if (link) void navigator.clipboard?.writeText(link).then(
+    () => { button.textContent = 'Copied'; },
+    () => { button.textContent = 'Select the link to copy it'; },
+  );
+  return true;
+}
+
 const MAP_LABEL = { small: 'small', normal: 'normal', large: 'large' } as const;
 export function settingsText(s: RoomSettings): string {
   return [
@@ -302,7 +331,7 @@ const PHASE_TEXT = { lobby: 'In the waiting room', playing: 'Playing', ended: 'F
 export class TeacherScreen {
   private rooms = new Map<string, RoomView>();
   private summaries: RoomSummary[] = [];
-  private urls: string[] = [];
+  private studentOrigin: string | null = null;
 
   constructor(
     private send: Send,
@@ -353,8 +382,7 @@ export class TeacherScreen {
       const t = e.target as HTMLElement;
       const toggle = t.closest<HTMLElement>('[data-tunnel]');
       if (toggle) this.send({ t: 'tunnel', on: toggle.dataset.tunnel === '1' });
-      const copy = t.closest<HTMLElement>('[data-copy]');
-      if (copy) void navigator.clipboard?.writeText(copy.dataset.copy ?? '').then(() => (copy.textContent = '✔ Copied'));
+      copyClickedLink(t);
     });
     el('teacher-rooms').addEventListener('change', (e) => {
       const sel = e.target as HTMLInputElement | HTMLSelectElement;
@@ -366,7 +394,9 @@ export class TeacherScreen {
         this.send({ t: 'setTeam', code: sel.dataset.code!, memberId: Number(sel.dataset.id), team: Number(sel.value) });
     });
     el('teacher-rooms').addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      const target = e.target as HTMLElement;
+      if (copyClickedLink(target)) return;
+      const btn = target.closest<HTMLElement>('[data-act]');
       if (!btn) return;
       const code = btn.dataset.code!;
       switch (btn.dataset.act) {
@@ -383,8 +413,7 @@ export class TeacherScreen {
         case 'watch':
           return this.onWatch(code);
         case 'try':
-          // Abre otra pestaña como si fuera un estudiante (para probar solo en un computador).
-          window.open(`/?c=${code}`, '_blank');
+          if (this.studentOrigin) window.open(joinLink(this.studentOrigin, code), '_blank', 'noopener');
           return;
         case 'teams2':
         case 'ffa': {
@@ -426,41 +455,31 @@ export class TeacherScreen {
     el('teacher-error').textContent = message;
   }
 
-  /** Modo online: estado del túnel, su enlace y el botón para abrirlo o cerrarlo. */
-  setTunnel(v: TunnelView & { urls: string[]; canToggle: boolean }): void {
-    this.urls = v.urls;
+  setTunnel(v: TunnelView & { canToggle: boolean }): void {
+    this.studentOrigin = verifiedStudentOrigin(v);
     const box = el('online-box');
-    box.classList.remove('hidden');
-    const btn = (on: boolean, label: string, cls = '') => (v.canToggle ? `<button data-tunnel="${on ? 1 : 0}" class="${cls}">${label}</button>` : '');
-    const copy = (u: string) => `<code class="big-link">${esc(u)}</code> <button data-copy="${esc(u)}">📋 Copy</button>`;
-    const lan = v.urls.filter((u) => u !== v.url && !u.includes('trycloudflare.com'));
-    // Para la casa: la copia del juego en GitHub Pages apuntando al túnel (rápida); si no hay, el túnel.
-    const home = v.urls.find((u) => u.includes('?server=')) ?? v.url ?? '';
-    const classroom = `<div class="join-row">🏫 <b>In the classroom</b> (same Wi-Fi, fastest): ${lan.length ? lan.map(copy).join(' ') : '<span class="muted">no local network found</span>'}</div>`;
-    const online: Record<TunnelView['state'], string> = {
-      off: `🌐 <b>From home</b> (internet): off. ${btn(true, '🌐 Turn on online play', 'primary')}`,
-      starting: '🌐 <b>From home</b>: opening the online link… (a few seconds)',
-      on: `🌐 <b>From home</b> (internet): ${copy(home)} ${btn(false, 'Turn off')}
-        <div class="muted">The internet link changes every time you turn it on. Keep this computer on while you play.</div>`,
-      missing: `🌐 <b>From home</b> needs a free program (cloudflared). Install it once: open a terminal and run
-        <code>winget install --id Cloudflare.cloudflared</code>, then ${btn(true, 'Try again')}`,
-      error: `🌐 <b>From home</b>: could not start (${esc(v.message ?? '')}). ${btn(true, 'Try again')}`,
+    const prepare = (label: string) => v.canToggle ? ` <button type="button" class="primary" data-tunnel="1">${label}</button>` : '';
+    const message = v.message ? esc(v.message) : '';
+    const status: Record<TunnelView['state'], string> = {
+      off: `The public link is off.${prepare('Prepare public link')}`,
+      starting: message || 'Preparing the public connection…',
+      on: this.studentOrigin
+        ? `<strong>Public link ready.</strong> ${copyLink(this.studentOrigin)}<div class="muted">Keep Classroom Empires open during the game.</div>`
+        : 'Waiting for a verified HTTPS link.',
+      missing: `Cloudflared is unavailable. Install it with <code>winget install --id Cloudflare.cloudflared</code>.${prepare('Try again')}`,
+      error: `<strong>Public connection unavailable.</strong> ${message}${prepare('Try again')}`,
     };
-    box.innerHTML = `<h3>How students join</h3>${classroom}<div class="join-row">${online[v.state]}</div>`;
-    box.dataset.state = v.state;
+    box.innerHTML = `<h3>Student access</h3><div class="join-row">${status[v.state]}</div>`;
+    box.dataset.state = this.studentOrigin ? 'on' : v.state === 'on' ? 'starting' : v.state;
     this.render();
   }
 
-  loggedIn(urls: string[], rooms: RoomSummary[]): void {
-    // Si el panel se abrió por una dirección pública (internet), esa es la que sirve a los estudiantes.
-    const here = location.origin;
-    const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-    this.urls = !isLocalHost && !urls.includes(here) ? [here, ...urls] : urls;
+  loggedIn(rooms: RoomSummary[]): void {
     this.summaries = rooms;
     el('form-pin').classList.add('hidden');
     el('teacher-main').classList.remove('hidden');
     el('teacher-error').textContent = '';
-    this.render();
+    this.setTunnel({ state: 'starting', canToggle: false, message: 'Waiting for public tunnel status…' });
   }
 
   error(text: string): void {
@@ -496,7 +515,7 @@ export class TeacherScreen {
         · Available player slots ${r.slotsAvailable}</p>
       <label><input type="checkbox" data-late-join data-code="${r.code}" ${r.settings.allowLateJoin !== false ? 'checked' : ''} />
         Allow late join</label>`;
-    const links = this.urls.map((u) => `<code>${esc(joinLink(u, r.code))}</code>`).join(' ');
+    const invite = this.studentOrigin ? copyLink(joinLink(this.studentOrigin, r.code)) : '';
     const members = r.members
       .map(
         (m) => `<div class="member ${m.connected ? '' : 'off'}"><i style="background:${m.color}"></i><b>${m.bot ? '🤖 ' : ''}${esc(m.name)}</b>
@@ -518,7 +537,7 @@ export class TeacherScreen {
     if (r.phase === 'lobby')
       actions =
         b('start', '▶ Start game', r.members.length === 0 ? 'disabled title="At least one player must join first"' : 'class="primary"') +
-        b('try', '🧪 Try as a student', 'title="Opens a new tab as if you were a student"') +
+        (invite ? b('try', 'Try public link', 'title="Opens the verified invitation in a new tab"') : '') +
         b('bot', '🤖 + Computer (Easy)', 'data-level="easy" title="Adds a computer rival that plays slowly"') +
         b('bot', '🤖 + Computer (Normal)', 'data-level="normal" title="Adds a computer rival that counters your army and attacks in waves"') +
         (r.members.length > 1 ? b('teams2', '⚖ Split into 2 teams') + b('ffa', 'Everyone for themselves') : '') +
@@ -533,8 +552,8 @@ export class TeacherScreen {
       <div class="room-head">
         <div><div class="muted">Code</div><div class="code big-code">${r.code}</div></div>
         <div class="room-info"><b>${status}</b> · ${r.members.length} player(s)<br>
-          <span class="muted">${settingsText(r.settings)}</span><br>
-          <span class="muted">Students join at:</span> ${links}</div>
+          <span class="muted">${settingsText(r.settings)}</span>
+          ${invite && r.phase !== 'ended' ? `<div class="join-row"><span class="muted">Student invitation</span> ${invite}</div>` : ''}</div>
       </div>
       <div class="members">${members || '<span class="muted">Nobody has joined yet.</span>'}</div>
       ${admission}

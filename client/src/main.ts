@@ -8,7 +8,7 @@ import { reportHtml } from './report.ts';
 import { loadArt } from './art.ts';
 import { setupCredits } from './credits.ts';
 import { GameView } from './game.ts';
-import { Net } from './net.ts';
+import { connectionNotice, Net, type NetStatus } from './net.ts';
 import { el, esc, LobbyScreen, showScreen, StartScreen, TeacherScreen } from './screens.ts';
 import './style.css';
 
@@ -68,7 +68,8 @@ let pendingJoin: { code: string; name: string; token?: string } | null = null;
 let watching: string | null = null;
 let paused = false;
 
-const net = new Net(onMessage, (s) => game.setConnectionStatus(s), onOpen, (cmd) => game.audio.onOrder(cmd));
+let previouslyConnected = false;
+const net = new Net(onMessage, onConnectionStatus, onOpen, (cmd) => game.audio.onOrder(cmd));
 const game = new GameView(net);
 const start = new StartScreen(join, (code) => net.send({ t: 'roomLookup', code }));
 const lobby = new LobbyScreen(
@@ -97,7 +98,22 @@ else {
   showScreen('screen-start');
   start.focus();
 }
+window.addEventListener('offline', renderConnectionNotice);
+window.addEventListener('online', renderConnectionNotice);
 net.connect();
+
+function renderConnectionNotice(): void {
+  el('connection-notice').textContent = connectionNotice(net.status, navigator.onLine, previouslyConnected);
+}
+
+function onConnectionStatus(status: NetStatus): void {
+  game.setConnectionStatus(status);
+  if (status === 'online') previouslyConnected = true;
+  if (isTeacherPage && status !== 'online') {
+    teacher.setTunnel({ state: 'starting', canToggle: false, message: 'Public tunnel status is unavailable while the panel reconnects.' });
+  }
+  renderConnectionNotice();
+}
 
 /** Conectado (o reconectado): volver a entrar donde estaba. */
 function onOpen(): void {
@@ -258,7 +274,7 @@ function onMessage(msg: ServerMessage): void {
       leaveToStart(msg.message);
       return;
     case 'teacherOk':
-      teacher.loggedIn(msg.urls, msg.rooms);
+      teacher.loggedIn(msg.rooms);
       // Si estaba mirando una partida antes de un corte, vuelve a mirarla.
       if (watching) watch(watching);
       return;

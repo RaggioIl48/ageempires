@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { connect } from 'node:net';
-import { networkInterfaces, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { connect, isIP } from 'node:net';
+import { realpathSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
@@ -11,13 +12,10 @@ import { openBrowser, ROOT } from './prepare.mjs';
 import { startGameServer } from '../server/src/net/server.ts';
 
 const FOUNDATIONS = 'e7e0a2edcf5e4980188265aedc889776ce5466ff';
-const PORT = 8080;
-const LOCAL = 'http://127.0.0.1:' + PORT;
 const TIMEOUT = 8000;
 const MODULE_ENTRY = /<script\b[^>]*\btype="module"[^>]*\bsrc="(\/assets\/[^"]+\.js)"/;
-const VIRTUAL = /vethernet|virtual|vmware|vbox|wsl|hyper-v|docker|tailscale|zerotier|hamachi|bluetooth/i;
 
-function currentRevision() {
+export function currentRevision() {
   const run = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 5000 });
   const head = run(['rev-parse', 'HEAD']);
   const commit = head.stdout?.trim();
@@ -30,7 +28,7 @@ function currentRevision() {
   return changes.stdout.trim() ? commit + '-local' : commit;
 }
 
-function buildMeta(revision) {
+export function buildMeta(revision) {
   return '<meta name="classroom-empires-build" content="' + revision + '">';
 }
 
@@ -82,9 +80,9 @@ export async function verifyStudentUrl(origin, entry, expected, revision) {
   await verifySocket(origin);
 }
 
-function portBusy() {
+function portBusy(port) {
   return new Promise((done) => {
-    const socket = connect(PORT, '127.0.0.1');
+    const socket = connect(port, '127.0.0.1');
     socket.setTimeout(1000, () => socket.destroy());
     socket.once('connect', () => { socket.destroy(); done(true); });
     socket.once('error', () => done(false));
@@ -92,29 +90,77 @@ function portBusy() {
   });
 }
 
-function studentLanUrls(port) {
-  const adapters = Object.entries(networkInterfaces()).filter(([name]) => !VIRTUAL.test(name));
-  return adapters.flatMap(([, addresses]) => (addresses ?? [])
-    .filter(({ family, internal }) => family === 'IPv4' && !internal)
-    .map(({ address }) => 'http://' + address + ':' + port));
+export async function verifyPublicStudentUrl(origin, entry, expected, revision) {
+  if (new URL(origin).protocol !== 'https:') throw new Error('The student link requires HTTPS and WSS.');
+  await verifyStudentUrl(origin, entry, expected, revision);
 }
 
-function duplicateError() {
-  return new Error('El puerto ' + PORT + ' ya está en uso. Si Classroom Empires está abierto, usa esa ventana. Si lo ocupa otro programa, cierra ese programa y vuelve a intentar.');
+export async function verifyRunningRelease(origin, revision) {
+  const page = await fetch(new URL('/', origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
+  const html = await page.text();
+  if (!page.ok || page.headers.get('x-classroom-empires-build') !== revision || !html.includes(buildMeta(revision))) {
+    throw new Error('The process on the game port does not report the expected release revision.');
+  }
+  const entry = html.match(MODULE_ENTRY)?.[1];
+  if (!entry) throw new Error('The running release has no compiled JavaScript entry.');
+  const chunk = await fetch(new URL(entry, origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
+  if (!chunk.ok || !chunk.headers.get('content-type')?.includes('javascript') || !(await chunk.arrayBuffer()).byteLength) {
+    throw new Error('The running release has no usable compiled JavaScript.');
+  }
+  await verifySocket(origin);
 }
 
-async function main() {
-  process.chdir(ROOT);
-  if (await portBusy()) throw duplicateError();
-  const revision = currentRevision();
-  const lanOnly = process.argv.includes('--lan');
-  console.log('Classroom Empires Foundations · compilación ' + revision);
+export function readOnlineSettings(env = process.env, args = process.argv.slice(2)) {
+  if (args.includes('--lan')) throw new Error('Aula mode has been retired. Open the Classroom Empires Online launcher.');
+  const rawPort = env.CE_ORIGIN_PORT ?? '8080';
+  const port = Number(rawPort);
+  if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid game origin port.');
+  const origin = env.CE_TUNNEL_ORIGIN?.trim();
+  const tokenFile = env.CE_TUNNEL_TOKEN_FILE?.trim();
+  if (!origin && !tokenFile) return { port };
+  if (!origin || !tokenFile) throw new Error('Set both CE_TUNNEL_ORIGIN and CE_TUNNEL_TOKEN_FILE for a named tunnel.');
+  let endpoint;
+  try { endpoint = new URL(origin); } catch { throw new Error('Use an HTTPS origin for the named tunnel.'); }
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.port ||
+      isIP(endpoint.hostname) || !endpoint.hostname.includes('.') || endpoint.hostname.endsWith('.localhost') ||
+      endpoint.pathname !== '/' || endpoint.search || endpoint.hash) {
+    throw new Error('Use a public HTTPS origin with no path, port or credentials for the named tunnel.');
+  }
+  if (!isAbsolute(tokenFile)) throw new Error('The named tunnel token file requires an absolute path.');
+  let path;
+  try {
+    path = realpathSync(tokenFile);
+    if (!statSync(path).isFile()) throw new Error();
+  } catch {
+    throw new Error('The configured named tunnel token file cannot be read.');
+  }
+  const fromRoot = relative(realpathSync(ROOT), path);
+  if (!isAbsolute(fromRoot) && fromRoot !== '..' && !fromRoot.startsWith('..' + sep)) {
+    throw new Error('Store the named tunnel token file outside the installation directory.');
+  }
+  return { port, named: { origin: endpoint.origin, tokenFile: path } };
+}
 
+async function openMatchingRelease(local, revision) {
+  await verifyRunningRelease(local, revision);
+  console.log('Classroom Empires is already running this release. Opening the teacher panel.');
+  openBrowser(local + '/teacher');
+}
+
+export async function runOnline(packageBuild) {
+  if (!packageBuild) process.chdir(ROOT);
+  const { port, named } = readOnlineSettings();
+  const local = 'http://127.0.0.1:' + port;
+  const revision = packageBuild?.revision ?? currentRevision();
+  if (await portBusy(port)) {
+    await openMatchingRelease(local, revision);
+    return;
+  }
+  console.log('Classroom Empires · build ' + revision);
   const tempRoot = resolve(tmpdir());
-  const dist = await mkdtemp(join(tempRoot, 'classroom-empires-'));
+  const dist = packageBuild?.directory ?? await mkdtemp(join(tempRoot, 'classroom-empires-'));
   let server;
   let reader;
-  let publicUrl;
   let stopped = false;
   let requestStop;
   const stopping = new Promise((done) => { requestStop = done; });
@@ -126,79 +172,63 @@ async function main() {
   for (const signal of signals) process.once(signal, stop);
 
   try {
-    console.log('Preparando el cliente de esta versión…');
-    const { build } = await import('vite');
-    await build({ build: { outDir: dist, emptyOutDir: false } });
-    if (stopped) return;
     const indexPath = join(dist, 'index.html');
+    if (!packageBuild) {
+      console.log('Building the client for this release…');
+      const { build } = await import('vite');
+      await build({ root: join(ROOT, 'client'), configFile: join(ROOT, 'vite.config.ts'), build: { outDir: dist, emptyOutDir: false } });
+      if (stopped) return;
+      const source = await readFile(indexPath, 'utf8');
+      if (!source.includes('</head>')) throw new Error('The compiled page has no document head.');
+      await writeFile(indexPath, source.replace('</head>', buildMeta(revision) + '</head>'));
+    }
     const index = await readFile(indexPath, 'utf8');
     const entry = index.match(MODULE_ENTRY)?.[1];
-    if (!entry) throw new Error('La compilación no contiene el archivo inicial de JavaScript.');
-    if (!index.includes('</head>')) throw new Error('La página del juego no contiene la cabecera de compilación.');
-    await writeFile(indexPath, index.replace('</head>', buildMeta(revision) + '</head>'));
+    if (!entry) throw new Error('The compiled page has no JavaScript entry.');
     const bundle = await readFile(join(dist, entry.slice(1)));
-    const lanUrls = studentLanUrls(PORT);
-    console.log(lanOnly ? 'Iniciando el servidor de aula…' : 'Iniciando el servidor y Cloudflare…');
     server = await startGameServer({
-      port: PORT,
-      pin: String(randomInt(1000, 10000)),
+      port,
+      host: '127.0.0.1',
+      pin: process.env.TEACHER_PIN?.trim() || String(randomInt(1000, 10000)),
       staticDir: dist,
-      tunnel: true,
-      autoTunnel: !lanOnly,
       buildRevision: revision,
-      urls: () => lanUrls,
+      tunnel: { named, verify: (url) => verifyPublicStudentUrl(url, entry, bundle, revision) },
       onTunnel(view) {
-        publicUrl = view.state === 'on' ? view.url : undefined;
         if (stopped) return;
-        if (view.state === 'on') {
-          const url = view.url;
-          void verifyStudentUrl(url, entry, bundle, revision).then(() => {
-            if (!stopped && publicUrl === url) console.log('\nESTUDIANTES POR INTERNET: ' + url + '\n');
-          }, () => {
-            if (!stopped && publicUrl === url) {
-              console.error('Cloudflare anunció un enlace, pero falló la verificación del cliente o de la conexión al juego. Comprueba la red y reinicia el modo online desde el panel local.');
-            }
-          });
-        } else if (view.state === 'starting') {
-          console.log('Esperando a que Cloudflare confirme el enlace público…');
-        } else if (view.state === 'missing') {
-          console.error('No se encontró cloudflared. Instala Cloudflare cloudflared y vuelve a iniciar el modo online.');
-        } else if (view.state === 'error') {
-          console.error('Cloudflare no pudo abrir el enlace. La partida sigue disponible en la red local; comprueba Internet y vuelve a intentar desde el panel del profesor.');
-        } else {
-          console.log('Modo online apagado.');
-        }
+        if (view.state === 'on') console.log('\nSTUDENTS ONLINE: ' + view.url + '\n');
+        else if (view.state === 'starting') console.log('Preparing or reconnecting Cloudflare Tunnel…');
+        else if (view.state === 'missing' || view.state === 'error') console.error(view.message ?? 'Cloudflare Tunnel is unavailable.');
       },
     });
     if (stopped) return;
-    await verifyStudentUrl(LOCAL, entry, bundle, revision);
+    await verifyStudentUrl(local, entry, bundle, revision);
     if (stopped) return;
-    console.log('PROFESOR: ' + LOCAL + '/teacher');
-    for (const url of lanUrls) console.log('ESTUDIANTES EN LA RED LOCAL: ' + url);
-    openBrowser(LOCAL + '/teacher');
-    console.log('Pulsa Enter o Ctrl+C en esta ventana para cerrar el juego y el túnel.');
+    server.startTunnel();
+    console.log('TEACHER: ' + local + '/teacher');
+    openBrowser(local + '/teacher');
+    console.log('Press Enter or Ctrl+C in this window to close the game and its tunnel.');
     reader = createInterface({ input: process.stdin });
     reader.once('line', stop);
     reader.once('close', stop);
     await stopping;
   } catch (error) {
-    if (error.code === 'EADDRINUSE') throw duplicateError();
-    throw error;
+    if (error.code !== 'EADDRINUSE') throw error;
+    await openMatchingRelease(local, revision);
   } finally {
     stopped = true;
     reader?.close();
     await server?.close();
     for (const signal of signals) process.removeListener(signal, stop);
-    if (dirname(dist) === tempRoot && basename(dist).startsWith('classroom-empires-')) {
+    if (!packageBuild && dirname(dist) === tempRoot && basename(dist).startsWith('classroom-empires-')) {
       await rm(dist, { recursive: true, force: true, maxRetries: 3 });
     }
-    if (server) console.log('Servidor y túnel cerrados.');
+    if (server) console.log('Game server and tunnel closed.');
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await main().catch((error) => {
-    console.error('\nNo se pudo iniciar Classroom Empires. ' + error.message);
-    process.exit(1);
+  await runOnline().catch((error) => {
+    console.error('\nCould not start Classroom Empires. ' + error.message);
+    process.exitCode = 1;
   });
 }
