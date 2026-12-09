@@ -275,17 +275,23 @@ def make_periodic_ground_material(
         v_freq = voronoi_freq if voronoi_freq > 0.0 else noise_freq * 2.4
         vor = nt.nodes.new("ShaderNodeTexVoronoi")
         vor.voronoi_dimensions = "4D"
-        vor.feature = "F1"
+        vor.feature = "DISTANCE_TO_EDGE" if voronoi_mix >= 0.34 else "F1"
         vor.inputs["Scale"].default_value = v_freq
         nt.links.new(vec4, vor.inputs["Vector"])
         nt.links.new(w4, vor.inputs["W"])
 
         if col_accent is not None:
             ramp = nt.nodes.new("ShaderNodeValToRGB")
-            ramp.color_ramp.elements[0].position = 0.32
-            ramp.color_ramp.elements[0].color = (0, 0, 0, 1)
-            ramp.color_ramp.elements[1].position = 0.68
-            ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+            if vor.feature == "DISTANCE_TO_EDGE":
+                ramp.color_ramp.elements[0].position = 0.02
+                ramp.color_ramp.elements[0].color = (1, 1, 1, 1)
+                ramp.color_ramp.elements[1].position = 0.22
+                ramp.color_ramp.elements[1].color = (0, 0, 0, 1)
+            else:
+                ramp.color_ramp.elements[0].position = 0.35
+                ramp.color_ramp.elements[0].color = (0, 0, 0, 1)
+                ramp.color_ramp.elements[1].position = 0.72
+                ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
             nt.links.new(vor.outputs["Distance"], ramp.inputs["Fac"])
 
             mix2 = nt.nodes.new("ShaderNodeMix")
@@ -304,7 +310,7 @@ def make_periodic_ground_material(
         nt.links.new(noise1.outputs["Fac"], h_mix.inputs[0])
         h_mul = nt.nodes.new("ShaderNodeMath")
         h_mul.operation = "MULTIPLY"
-        h_mul.inputs[1].default_value = 0.45
+        h_mul.inputs[1].default_value = 0.35 if vor.feature == "DISTANCE_TO_EDGE" else 0.25
         nt.links.new(vor.outputs["Distance"], h_mul.inputs[0])
         nt.links.new(h_mul.outputs["Value"], h_mix.inputs[1])
         height_out = h_mix.outputs["Value"]
@@ -314,7 +320,7 @@ def make_periodic_ground_material(
     if bump_strength > 0.0:
         bump = nt.nodes.new("ShaderNodeBump")
         bump.inputs["Strength"].default_value = bump_strength
-        bump.inputs["Distance"].default_value = 0.04
+        bump.inputs["Distance"].default_value = 0.06
         nt.links.new(height_out, bump.inputs["Height"])
         nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 

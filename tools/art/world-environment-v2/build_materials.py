@@ -173,38 +173,38 @@ def build_decal_gravel_patch(seed=303):
 
 def build_decal_dry_cracks(seed=404):
     rng = random.Random(seed)
-    mat_crust = C.make_object_pbr_material("DryCrust", (0.31, 0.24, 0.14), (0.22, 0.16, 0.09), roughness=0.92, bump_strength=0.25)
-    mat_scrub = C.make_object_pbr_material("DryGrassBlade", (0.26, 0.22, 0.08), (0.19, 0.16, 0.06), roughness=0.88, bump_strength=0.1)
+    mat_crust = C.make_object_pbr_material("DryCrust", (0.34, 0.27, 0.16), (0.25, 0.19, 0.11), roughness=0.88, bump_strength=0.18)
+    mat_scrub = C.make_object_pbr_material("DryGrassBlade", (0.32, 0.27, 0.11), (0.24, 0.20, 0.08), roughness=0.84, bump_strength=0.1)
     objs = []
-    for i in range(18):
+    for i in range(16):
         angle = rng.uniform(0, math.tau)
         dist = math.sqrt(rng.uniform(0.02, 0.38))
         x = math.cos(angle) * dist
         y = math.sin(angle) * dist
-        bm = bmesh.new()
-        sides = rng.randint(4, 6)
-        rad = rng.uniform(0.05, 0.10)
-        verts = []
-        for k in range(sides):
-            ka = (k / sides) * math.tau + rng.uniform(-0.2, 0.2)
-            kr = rad * rng.uniform(0.7, 1.15)
-            verts.append(bm.verts.new((math.cos(ka) * kr, math.sin(ka) * kr, 0.008)))
-        bm.faces.new(verts)
-        bmesh.ops.extrude_face_region(bm, geom=list(bm.faces))
-        obj = C.finalize_bmesh(bm, f"Crust_{i}", mat=mat_crust)
-        obj.location = (x, y, 0.0)
-        objs.append(obj)
-    for i in range(14):
+        objs.append(
+            C.make_icosphere_rock(
+                f"DryPebble_{i}",
+                radius=rng.uniform(0.032, 0.068),
+                scale_xyz=(1.4, 1.1, 0.25),
+                loc=(x, y, 0.01),
+                rot=(0, 0, rng.uniform(0, math.tau)),
+                subdiv=1,
+                seed=seed + i,
+                roughness=0.22,
+                mat=mat_crust,
+            )
+        )
+    for i in range(16):
         angle = rng.uniform(0, math.tau)
         dist = math.sqrt(rng.uniform(0.02, 0.36))
         bm = bmesh.new()
         for b in range(4):
             ba = rng.uniform(0, math.tau)
-            bx = math.cos(ba) * 0.04
-            by = math.sin(ba) * 0.04
-            v0 = bm.verts.new((0.0, -0.008, 0.0))
-            v1 = bm.verts.new((0.0, 0.008, 0.0))
-            v2 = bm.verts.new((bx, by, rng.uniform(0.06, 0.12)))
+            bx = math.cos(ba) * 0.055
+            by = math.sin(ba) * 0.055
+            v0 = bm.verts.new((0.0, -0.010, 0.0))
+            v1 = bm.verts.new((0.0, 0.010, 0.0))
+            v2 = bm.verts.new((bx, by, rng.uniform(0.08, 0.15)))
             bm.faces.new((v0, v1, v2))
         tuft = C.finalize_bmesh(bm, f"DryTuft_{i}", mat=mat_scrub)
         tuft.location = (math.cos(angle) * dist, math.sin(angle) * dist, 0.0)

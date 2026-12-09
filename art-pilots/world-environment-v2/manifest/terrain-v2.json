@@ -282,7 +282,7 @@
       "id": "decals-skirts",
       "file": "atlases/decals-skirts.png",
       "lo": "atlases/decals-skirts.lo.png",
-      "w": 1478,
+      "w": 1468,
       "h": 206
     }
   },
@@ -1375,33 +1375,33 @@
       "anchorMode": "ground_center",
       "sourceBlend": "source/ground_materials.blend"
     },
-    "decal_gravel_patch": {
-      "id": "decal_gravel_patch",
-      "atlas": "decals-skirts",
-      "biome": "mountain",
-      "category": "decal",
-      "x": 1234,
-      "y": 4,
-      "w": 122,
-      "h": 60,
-      "ax": 61,
-      "ay": 28,
-      "tiles": 1,
-      "elevLevels": 0,
-      "anchorMode": "ground_center",
-      "sourceBlend": "source/ground_materials.blend"
-    },
     "decal_dry_cracks": {
       "id": "decal_dry_cracks",
       "atlas": "decals-skirts",
       "biome": "steppe",
       "category": "decal",
-      "x": 1360,
+      "x": 1234,
       "y": 4,
-      "w": 114,
-      "h": 48,
-      "ax": 56,
-      "ay": 25,
+      "w": 104,
+      "h": 64,
+      "ax": 52,
+      "ay": 35,
+      "tiles": 1,
+      "elevLevels": 0,
+      "anchorMode": "ground_center",
+      "sourceBlend": "source/ground_materials.blend"
+    },
+    "decal_gravel_patch": {
+      "id": "decal_gravel_patch",
+      "atlas": "decals-skirts",
+      "biome": "mountain",
+      "category": "decal",
+      "x": 1342,
+      "y": 4,
+      "w": 122,
+      "h": 60,
+      "ax": 61,
+      "ay": 28,
       "tiles": 1,
       "elevLevels": 0,
       "anchorMode": "ground_center",
@@ -1438,11 +1438,11 @@
     }
   ],
   "stats": {
-    "totalPackedBytes": 1861173,
+    "totalPackedBytes": 1861885,
     "totalMaterialsBytes": 1260249,
-    "totalAtlasesBytes": 227774,
-    "totalLoBytes": 373150,
-    "decodedFullVramBytes": 11603184,
-    "decodedLoVramBytes": 2900796
+    "totalAtlasesBytes": 228459,
+    "totalLoBytes": 373177,
+    "decodedFullVramBytes": 11594944,
+    "decodedLoVramBytes": 2898736
   }
 }

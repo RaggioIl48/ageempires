@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Classroom Empires — World Environment 2.0 Viewer</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #171f27;
+      --border: #2a3642;
+      --text: #e6edf3;
+      --muted: #93a4b5;
+      --accent: #e0a83d;
+      --accent2: #4aa3df;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+    }
+    #app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    .brand {
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(0, 0, 0, 0.24);
+      padding: 3px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    button {
+      background: transparent;
+      color: var(--muted);
+      border: 0;
+      border-radius: 4px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+    button.active { background: var(--accent); color: #111; }
+    label.toggle {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      padding: 0 4px;
+    }
+    label.toggle input { accent-color: var(--accent); }
+    .spacer { flex: 1; }
+    .meta-pill {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.05);
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    #stageWrap {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background: #0b1015;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+    .hud-overlay {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: rgba(15, 20, 25, 0.86);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      pointer-events: none;
+      max-width: 440px;
+      line-height: 1.45;
+    }
+    .hud-title {
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    .hud-sub {
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <span class="brand">WORLD ENV 2.0</span>
+      <div class="group" id="biomeBtns">
+        <button data-biome="mountain" class="active">Montaña y Paso</button>
+        <button data-biome="temperate">Bosque Templado</button>
+        <button data-biome="steppe">Estepa</button>
+      </div>
+      <div class="group" id="modeBtns">
+        <button data-mode="split" class="active">Antes / Después</button>
+        <button data-mode="v2">Arte Nuevo (v2)</button>
+        <button data-mode="v1">Arte Actual (v1)</button>
+        <button data-mode="catalog">Catálogo Assets</button>
+      </div>
+      <div class="group" id="zoomBtns">
+        <button data-zoom="0.65">0.65× Vista</button>
+        <button data-zoom="1.0" class="active">1.0× Real</button>
+        <button data-zoom="1.8">1.8× Detalle</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="chkUnits" checked /> Unidades/Edificios</label>
+      <label class="toggle"><input type="checkbox" id="chkRings" checked /> Selección</label>
+      <label class="toggle"><input type="checkbox" id="chkTactical" /> Etiquetas Opus</label>
+      <label class="toggle"><input type="checkbox" id="chkAnim" checked /> Agua animada</label>
+      <div class="spacer"></div>
+      <span class="meta-pill" id="statsPill">Cargando…</span>
+    </header>
+    <div id="stageWrap">
+      <canvas id="canvas"></canvas>
+      <div class="hud-overlay" id="hudInfo">
+        <div class="hud-title" id="hudTitle">Escenario</div>
+        <div class="hud-sub" id="hudDesc">Arrastra para mover · Rueda para zoom · Arrastra la línea divisoria en modo Antes / Después</div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>
