@@ -18,10 +18,10 @@ export default defineConfig({
   root: 'client',
   define: { __ART_VERSION__: JSON.stringify(ART_VERSION) },
   server: {
-    host: true, // accesible desde otros equipos de la red local
+    host: '127.0.0.1',
     port: 5173,
     proxy: {
-      '/ws': { target: `ws://localhost:${GAME_SERVER_PORT}`, ws: true },
+      '/ws': { target: `ws://127.0.0.1:${GAME_SERVER_PORT}`, ws: true },
     },
   },
   build: {

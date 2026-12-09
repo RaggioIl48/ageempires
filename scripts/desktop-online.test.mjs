@@ -84,3 +84,9 @@ test('reopening a correctly stamped running release reuses it and rejects stale 
     await assert.rejects(verifyRunningRelease(url, 'other-release'), /expected release revision/);
   }, identity);
 });
+
+test('the development proxy uses the same IPv4 loopback as the origin', async () => {
+  const { default: config } = await import('../vite.config.ts');
+  assert.equal(config.server.host, '127.0.0.1');
+  assert.equal(new URL(config.server.proxy['/ws'].target).hostname, '127.0.0.1');
+});
