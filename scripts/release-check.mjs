@@ -212,7 +212,7 @@ async function main() {
 
   // B. Launcher test suite (not part of `npm test`).
   await step('launcher suite (scripts/desktop-online.test.mjs)', () => {
-    const r = spawnSync(process.execPath, ['--import', 'tsx', '--test', 'scripts/desktop-online.test.mjs'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', 'scripts/desktop-online.test.mjs'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
     const summary = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(r.stdout ?? '');
     if (r.status !== 0 || !summary || summary[2] !== '0') throw new Error((r.stdout ?? '').slice(-600) || r.stderr);
     return `${summary[1]} passed`;
@@ -260,7 +260,12 @@ async function main() {
   else warn('desktop launcher', launcher.message);
 
   // F. Rollback reference.
-  console.log(`\n  Rollback: the official worktree can return to ${head.slice(0, 7)} with\n    git switch --detach ${head.slice(0, 7)}   (see docs/ONLINE_RELEASE_CONTRACT.md)`);
+  const previous = git(ROOT, ['rev-parse', '--short', args.base]);
+  if (previous && !head.startsWith(previous)) {
+    console.log(`\n  Rollback after promoting ${head.slice(0, 7)}: tag the current official revision first\n    git tag official-pre-${head.slice(0, 7)} ${previous}\n  and, if needed, in the official worktree: git switch --detach official-pre-${head.slice(0, 7)}`);
+  } else {
+    console.log(`\n  This revision is the official one (${head.slice(0, 7)}). Rollback targets are the official-pre-* tags (docs/ONLINE_RELEASE_CONTRACT.md).`);
+  }
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${failed.length ? 'NOT READY' : 'READY'}: ${results.length - failed.length}/${results.length} checks passed.`);
   process.exitCode = failed.length ? 1 : 0;
