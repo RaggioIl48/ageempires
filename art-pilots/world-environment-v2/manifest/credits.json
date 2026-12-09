@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "items": {
+    "ce:world-env-v2": {
+      "pack": "ce-world-environment-v2",
+      "title": "Classroom Empires World Environment 2.0 (original procedural 3D terrain & biome assets)",
+      "authors": [
+        "Classroom Empires Technical Art Team"
+      ],
+      "licenses": [
+        "CC0"
+      ],
+      "urls": [
+        "https://creativecommons.org/publicdomain/zero/1.0/"
+      ],
+      "notes": "Original procedural 3D PBR terrain materials, cliffs, peaks, vegetation, water tiles, roads, and bridges modeled and rendered in Blender 5.2 Cycles."
+    },
+    "ce:reference-sprites-note": {
+      "pack": "ce-official-references",
+      "title": "Read-only official reference sprites (buildings, units, legacy trees)",
+      "authors": [
+        "Unknown Horizons contributors",
+        "0 A.D. / Wildfire Games",
+        "OpenGameArt contributors"
+      ],
+      "licenses": [
+        "CC-BY-SA 3.0",
+        "GPL 2.0",
+        "GPL 3.0"
+      ],
+      "urls": [
+        "https://github.com/unknown-horizons/unknown-horizons",
+        "https://play0ad.com/"
+      ],
+      "notes": "Referenced read-only from client/public/art/ in comparison scenes; see client/public/art/LICENSE.txt."
+    }
+  },
+  "generatedBundleLicense": "CC-BY-SA 4.0"
+}
