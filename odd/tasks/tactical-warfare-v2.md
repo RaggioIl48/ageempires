@@ -18,12 +18,12 @@ Branch: `feature/tactical-warfare-v2` from `a73b038` (worktree `Age of empires-w
 
 ## Tasks
 
-- [ ] T1 Real-engine baseline: 30 v 90 pass scenario in the existing lab (test-only) — S2, S3 — inline
-- [ ] T2 Tactical core: terrain, formations, regiments, contact faces, combat, morale/fatigue/cohesion, charge/brace, ranged/LoS — S4, S5 — inline
-- [ ] T3 Scenarios + invariants + determinism tests — S3, S6 — inline
-- [ ] T4 CLI comparison tool, report and HTML replay — S7 — inline
-- [ ] T5 World adapter (explicit, inactive) + performance benchmark — S5, S8 — inline
-- [ ] T6 `docs/TACTICAL_WARFARE_V2.md` + handoff — S10 — inline
+- [x] T1 Real-engine baseline: 30 v 90 pass scenario in the existing lab (test-only) — S2, S3 — inline — 20d94a3
+- [x] T2 Tactical core: terrain, formations, regiments, contact faces, combat, morale/fatigue/cohesion, charge/brace, ranged/LoS — S4, S5 — inline — 988d4d3, 8acc69d
+- [x] T3 Scenarios + invariants + determinism tests — S3, S6 — inline — 988d4d3
+- [x] T4 CLI comparison tool, report and HTML replay — S7 — inline — 148359f
+- [x] T5 World adapter (explicit, inactive) + performance benchmark — S5, S8 — inline — 3efcd8c, 148359f
+- [x] T6 `docs/TACTICAL_WARFARE_V2.md` + handoff — S10 — inline — docs commit
 
 Route evidence: one sequential author, units depend on each other (core → scenarios → tool), so no Writer trigger reason; all inline.
 
@@ -32,3 +32,7 @@ Route evidence: one sequential author, units depend on each other (core → scen
 - L1 (2026-12-08) User request: "CLASSROOM EMPIRES — T4 / OPUS 5.5 TACTICAL WARFARE 2.0 — COMBATE ESTRATÉGICO DE NUEVA GENERACIÓN" (full prompt in conversation; specs above quote its requirements).
 - L2 Git: `integration/classroom-empires-upgrade` still at `a73b038`; another agent works on `integration/t3-online-units`. Worktree created at `a73b038`. `CLASSROOM_EMPIRES_GUIA_MAESTRA.md` not found in any worktree.
 - L3 Audit: per-soldier engine already has contact slots (combat width), facing/turn rates, cohesion, brace, formations line/column/loose + shield wall flag, situation morale, fatigue tiers, withdrawal, uphill speed, elevation damage, charge slope. Its own report (docs/BATTLE_ENGINE_V2_REPORT.md §11): "A favourable defence resists 3–4× but does not reliably win".
+- L4 Core built and tuned against the 30 v 90. Fixes found by tracing: regiments wheeled into a cliff could never step out (now may step while the centre is open); enemies blocked steps that moved away from them (cavalry could not pull out); surplus attackers queued behind the target's centre (now pick a free face: they envelop on open ground, queue in a pass); per-soldier turn rates let a regiment about-face in ~1.5 s (now scaled ×0.375 for a formed block); a pinned regiment wheeled its whole rectangle and turned contact into a corner (now its threatened face turns about); cavalry pulled out on a timer just before a rout (now presses flank/rear blows and wavering enemies); four scenarios started Blue facing away from the enemy (fixed).
+- L5 Results (20 seeds): in the pass a tired Red loses 19/20 and a spear-heavy Red 20/20; the same armies on open ground win 19/20. Fresh balanced Red forces the pass 20/20 at +44 % cost. Pin-and-flank wins 20/20 at half the frontal cost; unpinned flank march 10/20. Details in docs/tactical-v2/results.md.
+- L6 Cost: 30 v 90 core 0.94 ms per simulated second vs 11.8 ms per-soldier; 160 regiments 71 ms, 320 regiments 191 ms per simulated second after a circle broad phase and a spatial grid (exact: outcomes unchanged).
+- L7 Verification: `npx vitest run server/test/tactical/` 66/66; full suite 744/744; typecheck clean. Replay page checked in the browser pane (served from a throwaway localhost:5187 server, stopped after).
