@@ -83,9 +83,11 @@ describe('hojas de soldados de 0 A.D. en el juego', () => {
   const ART = path.resolve(import.meta.dirname, '../../client/public/art');
   const units = JSON.parse(fs.readFileSync(path.join(ART, 'units.json'), 'utf8'));
 
-  const pilot = JSON.parse(fs.readFileSync(path.resolve(
-    ART, '../../../art-pilots/roman-revamp/manifest/units.pilot.json',
-  ), 'utf8'));
+  // Published pilots replace the 0 A.D. sheet of the units they cover (the 0 A.D. sheet stays for rollback).
+  const pilotUnits = (dir: string) => JSON.parse(fs.readFileSync(path.resolve(
+    ART, `../../../art-pilots/${dir}/manifest/units.pilot.json`,
+  ), 'utf8')).units as Record<string, string>;
+  const pilot = { units: { ...pilotUnits('roman-revamp'), ...pilotUnits('nextgen-units') } };
 
   it('cada receta tiene su hoja en 8 direcciones y sus unidades usan la asignación prevista', () => {
     for (const [id, r] of Object.entries(SOLDIERS as Record<string, { units: string[]; anims: Record<string, unknown> }>)) {

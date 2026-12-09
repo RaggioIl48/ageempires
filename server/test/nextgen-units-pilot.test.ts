@@ -156,13 +156,15 @@ describe('nextgen units pilot (T3)', () => {
     }
   });
 
-  it('remains strictly isolated from official client/public/art manifests', () => {
+  // The pilot was isolated until T3 integration; it is now published (see nextgen-units-published.test.ts),
+  // keeping the 0 A.D. sheets in the catalog for rollback.
+  it('is published in the official catalog with the previous sheets kept for rollback', () => {
     const officialUnits = JSON.parse(fs.readFileSync(path.join(OFFICIAL_ART, 'units.json'), 'utf8'));
     const officialCredits = JSON.parse(fs.readFileSync(path.join(OFFICIAL_ART, 'credits.json'), 'utf8'));
-    expect(officialUnits.sheets['pilot-vikings-huscarl-3d']).toBeUndefined();
-    expect(officialUnits.sheets['pilot-mongols-horse_archer-3d']).toBeUndefined();
-    expect(officialUnits.units['vikings/huscarl']).toBe('vikings-huscarl-3d');
-    expect(officialUnits.units['mongols/horse_archer']).toBe('mongols-horse_archer-3d');
-    expect(officialCredits.items['ce:nextgen-units-t3']).toBeUndefined();
+    expect(officialUnits.units['vikings/huscarl']).toBe('pilot-vikings-huscarl-3d');
+    expect(officialUnits.units['mongols/horse_archer']).toBe('pilot-mongols-horse_archer-3d');
+    expect(officialUnits.sheets['vikings-huscarl-3d']).toBeDefined();
+    expect(officialUnits.sheets['mongols-horse_archer-3d']).toBeDefined();
+    expect(officialCredits.items['ce:nextgen-units-t3']).toBeDefined();
   });
 });
