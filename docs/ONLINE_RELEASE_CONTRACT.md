@@ -6,13 +6,13 @@ Every change to Classroom Empires — art, interface, sound, combat or network �
 
 | Item | Value |
 | --- | --- |
-| Official branch | `integration/classroom-empires-upgrade` (not `main`, which is behind and is never merged without explicit approval) |
+| Official branch | `integration/classroom-empires-upgrade`. Keep `main` unchanged for Classroom Empires deliveries. |
 | Official installation | `C:\Users\Usuario Admin\.codex\worktrees\classroom-empires-upgrade\Age of empires`, a worktree of the canonical repository |
 | Canonical remote | `origin` → `https://github.com/RaggioIl48/ageempires.git` (push only with explicit approval; never force-push) |
 | Internal port | `127.0.0.1:8080`, used by Node.js and the Cloudflare connector only. It is not a student entry point. |
 | Desktop entry | `Desktop\Classroom Empires.bat`, which enters the official installation (`pushd`) and runs its launcher. The launcher builds the checked-out revision, stamps it and refuses a port held by another revision. The previous `(aula)`/`(online)` shortcuts are archived in a backup folder on the desktop. `Crear icono en el escritorio.bat` in the installation can add an iconed shortcut to its own `Classroom Empires.bat`. |
 
-Agents may work in their own branches and worktrees. An approved delivery is finished only when it is merged into the official branch, verified with this contract, and the official installation serves its revision. A worktree that is no longer needed is removed with `git worktree remove` after its branch is merged; branches and tags stay for recovery.
+Agents may work in their own branches and worktrees. Do not create additional game installations or publish experimental builds as official. An approved delivery is finished only when it is merged into the official branch, verified with this contract, and the official installation serves its revision. When publication is authorized, completion also requires verified GitHub synchronization. A worktree that is no longer needed is removed with `git worktree remove` after its branch is merged; branches and tags stay for recovery.
 
 ## A. Before integrating
 
@@ -66,6 +66,17 @@ npm run release:check -- --promote --public https://<current public origin>
 3. In the official worktree: `git merge --ff-only <integration branch>`. If it is not a fast-forward, stop: integrate again on top of the official branch. Never `reset --hard`, never force.
 4. Close the running launcher window (Enter), open **Classroom Empires** from the desktop, and confirm the console prints the new revision and the browser page carries the same `classroom-empires-build`.
 5. Run `npm run release:check -- --promote --public <origin>` from the official worktree.
+
+## GitHub synchronization
+
+After each approved and validated integration, synchronize the official branch with the identically named branch on the original `origin` while explicit authorization for that publication is current. When authorization is missing or has expired, leave synchronization pending and record why in the delivery report.
+
+1. Before the push, confirm the official worktree belongs to the canonical repository and that `origin` resolves to `https://github.com/RaggioIl48/ageempires.git` for both fetch and push. Confirm the current branch is `integration/classroom-empires-upgrade` and record the full SHA of its approved and validated `HEAD`.
+2. Verify that the authorized GitHub identity has write access to the exact target branch and that any applicable branch rules allow the push. Read the current remote branch tip, refresh its history from `origin`, and verify that the remote tip is equal to or an ancestor of the approved local SHA. Stop and report if the remote branch is missing, the remote is ahead or diverged, or any precondition cannot be verified.
+3. Recheck that the official branch and its HEAD still match the approved candidate. Push only the approved SHA to the exact destination with `git push origin <approved-local-sha>:refs/heads/integration/classroom-empires-upgrade`. Never force-push, including with `--force-with-lease`. If the push is rejected, stop and report the reason.
+4. Query the live ref with `git ls-remote --exit-code --refs origin refs/heads/integration/classroom-empires-upgrade`. Confirm its full SHA equals the recorded approved local SHA exactly. Record the remote, branch, local SHA, observed remote SHA and result in the delivery report. If the query fails or the SHAs differ, report synchronization as unverified.
+
+Verify the running release independently during promotion. Confirm that the build stamp served by the official server on `127.0.0.1:8080` matches the approved local SHA and record that result in the delivery report. Keep the official installation and active matches running until the promotion conditions are met.
 
 ## Rollback
 
