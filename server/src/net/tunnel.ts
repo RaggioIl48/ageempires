@@ -1,6 +1,4 @@
-// Modo online desde el panel del profesor: abre (o cierra) un túnel rápido de Cloudflare hacia este
-// servidor y avisa el enlace público https://…trycloudflare.com. Gratis y sin cuenta; el enlace
-// cambia cada vez que se abre. Necesita cloudflared instalado (winget install --id Cloudflare.cloudflared).
+// Cloudflare connector lifecycle. A link is shared only after the configured readiness check.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import dns from 'node:dns/promises';
@@ -11,7 +9,7 @@ import type { TunnelView } from '../../../shared/protocol.ts';
 /** Dónde puede estar cloudflared: el que trae el paquete portátil (CLOUDFLARED), el PATH o donde lo deja el instalador de Windows. */
 const CANDIDATES = [...(process.env.CLOUDFLARED ? [process.env.CLOUDFLARED] : []), 'cloudflared', 'C:/Program Files (x86)/cloudflared/cloudflared.exe', 'C:/Program Files/cloudflared/cloudflared.exe'];
 /** Si en este tiempo no dio un enlace, algo anda mal (sin internet, bloqueado por la red). */
-const START_TIMEOUT_MS = 45_000;
+const START_TIMEOUT_MS = 90_000;
 /**
  * Vigilante: los túneles rápidos gratuitos a veces se caen sin aviso (cloudflared sigue corriendo
  * pero el enlace deja de existir: medido, el panel mostraba "encendido" con un enlace muerto). Cada
@@ -100,14 +98,49 @@ export function findCloudflared(): string | null {
 
 /** Saca el enlace público de lo que escribe cloudflared. */
 export function parseTunnelUrl(text: string): string | null {
-  return /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(text)?.[0] ?? null;
+  return /https:\/\/[a-z0-9-]+\.trycloudflare\.com(?=$|[\s|])/i.exec(text)?.[0] ?? null;
+}
+
+export interface VerifiedTunnel {
+  /** Public HTTPS origin assigned to an existing remotely managed tunnel. */
+  named?: { origin: string; tokenFile: string };
+  /** Reject until this origin serves the expected release and game WebSocket. */
+  verify(url: string): Promise<void>;
+}
+
+interface Attempt {
+  child: ChildProcess;
+  retiring: boolean;
+  url?: string;
+  verified: boolean;
+  failures: number;
+  successes: number;
+  poll?: NodeJS.Timeout;
+  deadline?: NodeJS.Timeout;
+  probeTimeout?: NodeJS.Timeout;
+  retirementTimeout?: NodeJS.Timeout;
+}
+
+const MAX_RESTARTS = 3;
+const PROBE_TIMEOUT_MS = 30_000;
+const RETIREMENT_TIMEOUT_MS = 5_000;
+
+function namedOrigin(origin: string): string | null {
+  try {
+    const url = new URL(origin);
+    if (url.protocol === 'https:' && !url.username && !url.password &&
+        url.pathname === '/' && !url.search && !url.hash) return url.origin;
+  } catch {
+    // A malformed origin must never reach the verifier or be shared.
+  }
+  return null;
 }
 
 export class Tunnel {
-  private child: ChildProcess | null = null;
-  private timer: NodeJS.Timeout | null = null;
-  private watch: NodeJS.Timeout | null = null;
-  private fails = 0;
+  private attempt: Attempt | null = null;
+  private wanted = false;
+  private restarts = 0;
+  private restartTimer: NodeJS.Timeout | null = null;
   private state: TunnelView = { state: 'off' };
 
   constructor(
@@ -118,112 +151,198 @@ export class Tunnel {
     private readonly checkMs = CHECK_MS,
     private readonly spawner: typeof spawn = spawn,
     private readonly firstCheckMs = Math.min(FIRST_CHECK_MS, checkMs),
+    private readonly options?: VerifiedTunnel,
   ) {}
 
   view(): TunnelView {
     return this.state;
   }
 
-  /** Enlace público mientras el túnel está abierto. */
   get url(): string | null {
     return this.state.state === 'on' ? (this.state.url ?? null) : null;
   }
 
   start(): void {
-    if (this.child) return;
-    const exe = this.find();
-    if (!exe) return this.set({ state: 'missing', message: 'cloudflared is not installed on this computer.' });
-    this.set({ state: 'starting' });
-    const child = this.spawner(exe, ['tunnel', '--no-autoupdate', '--url', `http://localhost:${this.port()}`], { stdio: ['ignore', 'pipe', 'pipe'] });
-    this.child = child;
-    const scan = (chunk: Buffer) => {
-      const url = parseTunnelUrl(String(chunk));
-      if (url && this.child === child && !this.pending && this.state.state !== 'on') {
-        this.pending = url;
-        void this.confirm(child, url);
-      }
-    };
-    child.stdout?.on('data', scan);
-    child.stderr?.on('data', scan);
-    child.once('error', (err) => {
-      if (this.child !== child) return;
-      this.child = null;
-      this.clearTimer();
-      this.set({ state: 'error', message: err.message });
-    });
-    child.once('exit', () => {
-      if (this.child !== child) return;
-      this.child = null;
-      this.clearTimer();
-      this.set(this.state.state === 'on' || this.state.state === 'starting' ? { state: 'error', message: 'The tunnel closed (internet connection lost?).' } : { state: 'off' });
-    });
-    this.timer = setTimeout(() => {
-      if (this.child !== child || this.state.state === 'on') return;
-      this.stop();
-      this.set({ state: 'error', message: 'No working public link after 90 s: check the internet connection (some networks block it).' });
-    }, START_TIMEOUT_MS * 2);
-  }
-
-  private pending: string | null = null;
-
-  /**
-   * Un enlace recién creado tarda 10–20 s en existir en internet. Si un estudiante lo abría antes,
-   * su navegador recibía "no existe" y lo recordaba varios minutos (en su casa no abría aunque ya
-   * funcionara). Por eso se muestra recién cuando responde desde aquí.
-   */
-  private async confirm(child: ChildProcess, url: string): Promise<void> {
-    // No preguntar por el nombre antes de que exista (ver FIRST_CHECK_MS).
-    await new Promise((r) => setTimeout(r, this.firstCheckMs));
-    for (let i = 0; i < 20 && this.child === child; i++) {
-      if (await this.alive(url)) {
-        if (this.child !== child) return;
-        this.pending = null;
-        this.clearTimer();
-        this.set({ state: 'on', url });
-        this.startWatch();
-        return;
-      }
-      await new Promise((r) => setTimeout(r, Math.min(3000, this.checkMs)));
+    if (this.wanted) return;
+    if (this.attempt?.retiring && !this.attempt.retirementTimeout) {
+      this.set({ state: 'error', message: 'The previous connector is still stopping.' });
+      return;
     }
-  }
-
-  /** Reabre el túnel (enlace nuevo) si el actual dejó de responder. */
-  private startWatch(): void {
-    this.stopWatch();
-    this.fails = 0;
-    this.watch = setInterval(() => {
-      const url = this.url;
-      if (!url) return;
-      void this.alive(url).then((ok) => {
-        if (this.url !== url) return;
-        this.fails = ok ? 0 : this.fails + 1;
-        if (this.fails < CHECK_FAILS) return;
-        console.log('\n  The online link stopped answering: opening a new one…\n');
-        this.stop();
-        this.start();
-      });
-    }, this.checkMs);
-    this.watch.unref?.();
-  }
-
-  private stopWatch(): void {
-    if (this.watch) clearInterval(this.watch);
-    this.watch = null;
+    this.wanted = true;
+    this.restarts = 0;
+    this.set({ state: 'starting' });
+    this.launchIfIdle();
   }
 
   stop(): void {
-    this.pending = null;
-    this.stopWatch();
-    this.clearTimer();
-    const child = this.child;
-    this.child = null;
-    child?.kill();
+    this.wanted = false;
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    if (this.attempt) this.retire(this.attempt);
     this.set({ state: 'off' });
   }
 
-  private clearTimer(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+  private launchIfIdle(): void {
+    if (!this.wanted || this.attempt || this.restartTimer) return;
+    const named = this.options?.named;
+    const origin = named ? namedOrigin(named.origin) : undefined;
+    if (named && (!origin || !named.tokenFile.trim())) {
+      this.wanted = false;
+      this.set({ state: 'error', message: 'The managed tunnel needs an HTTPS origin and a connector token file.' });
+      return;
+    }
+    const exe = this.find();
+    if (!exe) {
+      this.wanted = false;
+      this.set({ state: 'missing', message: 'cloudflared is not installed on this computer.' });
+      return;
+    }
+    const args = named
+      ? ['run', '--token-file', named.tokenFile]
+      : ['--url', 'http://127.0.0.1:' + this.port()];
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) {
+      if (/^TUNNEL_TOKEN(?:_FILE)?$/i.test(key)) delete env[key];
+    }
+    let child: ChildProcess;
+    try {
+      child = this.spawner(exe, ['tunnel', '--no-autoupdate', ...args], {
+        env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+      });
+    } catch {
+      this.retry('The connector could not start.');
+      return;
+    }
+    const a: Attempt = { child, retiring: false, verified: false, failures: 0, successes: 0 };
+    this.attempt = a;
+    const finish = () => {
+      if (this.attempt !== a) return;
+      this.clearChecks(a);
+      clearTimeout(a.retirementTimeout);
+      this.attempt = null;
+      if (!a.retiring && this.wanted) this.retry('The connector closed unexpectedly.');
+      else this.launchIfIdle();
+    };
+    child.once('exit', finish);
+    child.once('close', finish);
+    child.on('error', () => {
+      if (this.attempt !== a || a.retiring) return;
+      if (child.pid === undefined) finish();
+      else this.replace(a, 'The connector failed.');
+    });
+    a.deadline = setTimeout(() => {
+      if (this.isActive(a)) this.replace(a, 'The public route could not be verified before the startup deadline.');
+    }, START_TIMEOUT_MS);
+    if (origin) this.confirm(a, origin, Math.min(1000, this.firstCheckMs));
+    for (const stream of [child.stdout, child.stderr]) {
+      let tail = '';
+      stream?.on('data', (chunk: Buffer) => {
+        if (origin || !this.isActive(a) || a.url) return;
+        tail = (tail + String(chunk)).slice(-1024);
+        const url = parseTunnelUrl(tail);
+        if (url) this.confirm(a, url, this.firstCheckMs);
+      });
+    }
+  }
+
+  private isActive(a: Attempt): boolean {
+    return this.wanted && this.attempt === a && !a.retiring;
+  }
+
+  private confirm(a: Attempt, url: string, delay: number): void {
+    a.url = url;
+    this.scheduleProbe(a, url, delay);
+  }
+
+  private scheduleProbe(a: Attempt, url: string, delay: number): void {
+    if (!this.isActive(a)) return;
+    a.poll = setTimeout(() => {
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(a.probeTimeout);
+        if (this.isActive(a)) this.updateProbe(a, url, ok);
+      };
+      a.probeTimeout = setTimeout(() => finish(false), PROBE_TIMEOUT_MS);
+      void Promise.resolve().then(async () => {
+        if (this.options) {
+          await this.options.verify(url);
+          return true;
+        }
+        return this.alive(url);
+      }).then(finish, () => finish(false));
+    }, delay);
+    a.poll.unref?.();
+  }
+
+  private updateProbe(a: Attempt, url: string, ok: boolean): void {
+    if (ok) {
+      a.failures = 0;
+      if (++a.successes > CHECK_FAILS) this.restarts = 0;
+      if (!a.verified) {
+        clearTimeout(a.deadline);
+        a.verified = true;
+      }
+      if (this.url !== url) this.set({ state: 'on', url });
+      this.scheduleProbe(a, url, this.checkMs);
+      return;
+    }
+    a.successes = 0;
+    a.failures++;
+    if (a.verified && a.failures >= CHECK_FAILS) {
+      this.replace(a, 'The public route stopped answering.');
+      return;
+    }
+    if (a.verified && this.options && this.state.state === 'on') {
+      this.set({ state: 'starting', message: 'Checking the public route again.' });
+    }
+    const delay = a.verified ? this.checkMs : Math.min(this.checkMs, 3000) * Math.min(a.failures, 3);
+    this.scheduleProbe(a, url, delay);
+  }
+
+  private replace(a: Attempt, message: string): void {
+    this.retry(message);
+    this.retire(a);
+  }
+
+  private retry(message: string): void {
+    if (this.restarts >= MAX_RESTARTS) {
+      this.wanted = false;
+      this.set({ state: 'error', message: message + ' Automatic restart limit reached.' });
+      return;
+    }
+    const delay = Math.min(1000, this.checkMs) * 2 ** this.restarts++;
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      this.launchIfIdle();
+    }, delay);
+    this.set({ state: 'starting', message });
+  }
+
+  private retire(a: Attempt): void {
+    if (a.retiring) return;
+    a.retiring = true;
+    this.clearChecks(a);
+    a.retirementTimeout = setTimeout(() => {
+      a.retirementTimeout = undefined;
+      if (this.attempt === a && this.wanted) {
+        this.wanted = false;
+        this.set({ state: 'error', message: 'The previous connector did not stop. A replacement was not started.' });
+      }
+    }, RETIREMENT_TIMEOUT_MS);
+    a.retirementTimeout.unref?.();
+    try {
+      a.child.kill();
+    } catch {
+      // Keep ownership until the child exits; starting a second connector is unsafe.
+    }
+  }
+
+  private clearChecks(a: Attempt): void {
+    clearTimeout(a.poll);
+    clearTimeout(a.probeTimeout);
+    clearTimeout(a.deadline);
   }
 
   private set(v: TunnelView): void {

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startGameServer, type RunningServer } from '../src/net/server.ts';
+import type { Conn } from '../src/lobby/conn.ts';
+import type { ServerMessage } from '../../shared/protocol.ts';
 
 let server: RunningServer;
 let base: string;
@@ -90,5 +92,29 @@ describe('who counts as "this computer" (teacher without a PIN)', () => {
     }
     expect(isLocalAddress('203.0.113.77')).toBe(false); // another computer
     expect(isLocalAddress(undefined)).toBe(false);
+  });
+});
+
+describe('online-only server', () => {
+  it('withholds all sharing URLs until the public tunnel is verified', async () => {
+    const instance = await startGameServer({
+      port: 0, host: '127.0.0.1', pin: '1234', autoTick: false,
+      urls: () => ['http://192.168.1.42:8080'],
+      studentSite: 'https://pages.example.test/',
+      tunnel: { verify: async () => {} },
+    });
+    try {
+      const inbox: ServerMessage[] = [];
+      const teacher: Conn = {
+        role: 'none', room: null, pinFails: 0, isLocal: true,
+        send: (message) => inbox.push(message), close: () => {}, congested: () => false,
+      };
+      instance.lobby.handle(teacher, { t: 'teacher' });
+      expect(inbox.find((message) => message.t === 'teacherOk')?.urls).toEqual([]);
+      expect(inbox.find((message) => message.t === 'tunnel')).toMatchObject({ state: 'off', urls: [] });
+      expect(instance.startTunnel).toBeTypeOf('function');
+    } finally {
+      await instance.close();
+    }
   });
 });
