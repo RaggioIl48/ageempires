@@ -1,0 +1,25 @@
+{
+  "note": "Original 3D Next-Generation Units pilot assets (T3).",
+  "packs": {
+    "ce-nextgen-units-t3": {
+      "title": "Classroom Empires Next-Generation Units Pilot T3",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  },
+  "items": {
+    "ce:nextgen-units-t3": {
+      "pack": "ce-nextgen-units-t3",
+      "title": "Classroom Empires Next-Generation Units Pilot T3 (original 3D assets)",
+      "authors": [
+        "Classroom Empires Technical Art Team"
+      ],
+      "licenses": [
+        "CC0"
+      ],
+      "urls": [
+        "https://creativecommons.org/publicdomain/zero/1.0/"
+      ],
+      "notes": "Original procedural 3D Viking Huscarl and Mongol Horse Archer modeled, rigged, animated, and rendered with Blender 5.2 Cycles."
+    }
+  }
+}
