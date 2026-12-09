@@ -16,9 +16,9 @@ Local integration with original delivery histories, no PR requested | npm script
 
 - [x] T1 · S4 · Inline · `dfbda14` merges the exact synchronization delivery. Both contract files match `748d6ef9` byte for byte.
 - [x] T2 · S3 · Inline · `ec50a10` merges the verified laboratory tip. Focused tests include the production import isolation check. Authoritative simulation, lobby and protocol match the base.
-- [ ] T3 · S1–S2 · Inline with read-only renderer mapping · `bac5859` merges approved art. Renderer regression passed after wiring, with match captures and evidence pending.
-- [ ] T4 · S2, S5–S6 · Inline with runtime evidence · Run checks and capture comparable matches.
-- [ ] T5 · S7 · Inline · Prepare candidate and recovery reference, respecting promotion and publication conditions.
+- [x] T3 · S1–S2 · Inline with read-only renderer mapping · `bac5859` merges approved art and `04e4639` wires the game renderer. All three biomes were captured at 1× in authoritative matches.
+- [x] T4 · S2, S5–S6 · Inline with runtime evidence · Typecheck, build, 824 tests with two workers, 7 launcher tests, 6 local release checks and six browser matches passed.
+- [x] T5 · S7 · Inline · Candidate is a fast-forward from the official revision, with recovery tag `official-pre-t4`. Activation and GitHub synchronization require the release conditions and authorization.
 
 ## Log
 
@@ -114,3 +114,11 @@ Local official branch and cached origin reference both resolve to `7e18b6903d77e
 ### L3 · Isolated base and integration checks
 
 The baseline suite passed 750 tests in 84 files. The three delivery merges applied without conflicts. The seven focused laboratory and asset files passed 78 tests. The renderer regression failed before wiring, then passed with the biome assets connected. The local official worktree HEAD, HTTP response header and HTML build stamp on 8080 all returned `7e18b6903d77e1fb3bb4d6bdb565f6390b8ba3d7`. Only the isolated candidate was built and run.
+
+### L4 · Candidate evidence and promotion boundary
+
+`04e46396ccdc846f215c0775dc8a91c41703c653` is the renderer commit used in the browser measurements and test run. Chrome ran six seeded matches at 1440 × 900 and 1× with a teacher, Viking and Mongol player. Twelve terrain captures cover the same camera and seed before and after in high and low quality. The mountain match confirmed reconnection to the same seat, server-filtered fog, authoritative combat damage and Web Audio playback. Browser evidence and precise raw measurements are attached to the delivery chat.
+
+The default parallel Vitest run finished 822/824: the legacy atlas test timed out and the 800-unit simulation test measured 46.9 ms per step against a 40 ms limit. The full suite then passed 824/824 in 91 files with `npm test -- --maxWorkers=2` on the same code with identical checks and thresholds. `npm run typecheck`, `npm run build`, `npm run test:launcher` (7/7) and the local `npm run release:check` (6/6) passed. Native receipt preflight returned `immutable_review_transport_unsupported`; no receipt was issued. The verification scope for async asset loading is map, manual quality, disposal and the minimap refresh.
+
+Recovery is `official-pre-t4` at `7e18b6903d77e1fb3bb4d6bdb565f6390b8ba3d7`. The official branch, installation and 8080 still serve the base at the observed preflight. Promote the checked candidate and relaunch through the official desktop entry together in a confirmed idle window, then verify the served SHA and the public HTTPS/WSS path under current authorization. Follow the GitHub synchronization contract to read the live remote SHA separately. No official server restart or remote operation took place for this candidate.
