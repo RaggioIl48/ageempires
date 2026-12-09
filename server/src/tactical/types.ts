@@ -79,6 +79,11 @@ export interface Rect {
 
 export interface TerrainSpec {
   size: number;
+  /**
+   * Per-tile data (size × size, row-major), as the adapter copies it from a real map. Applied first;
+   * the rectangles below are drawn on top.
+   */
+  tiles?: { levels: number[]; blocked: number[]; forest?: number[] };
   /** Raised ground: integer height levels 0–3, like the official map's levels. */
   hills?: { rect: Rect; level: number }[];
   /** A slope: levels rising linearly from `from` to `to` along x or y across the rectangle. */

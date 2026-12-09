@@ -30,6 +30,12 @@ export class TacticalTerrain {
       for (let y = Math.max(0, Math.floor(r.y0)); y < Math.min(n, Math.ceil(r.y1)); y++)
         for (let x = Math.max(0, Math.floor(r.x0)); x < Math.min(n, Math.ceil(r.x1)); x++) f(y * n + x, x, y);
     };
+    if (spec.tiles)
+      for (let i = 0; i < n * n; i++) {
+        levels[i] = spec.tiles.levels[i] ?? 0;
+        blocked[i] = spec.tiles.blocked[i] ? 1 : 0;
+        forest[i] = spec.tiles.forest?.[i] ? 1 : 0;
+      }
     for (const h of spec.hills ?? []) each(h.rect, (i) => (levels[i] = h.level));
     for (const r of spec.ramps ?? []) {
       const span = r.axis === 'x' ? r.rect.x1 - r.rect.x0 - 1 : r.rect.y1 - r.rect.y0 - 1;
