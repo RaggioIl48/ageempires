@@ -49,6 +49,8 @@ interface SheetMeta {
   license: string;
   anims: Record<string, AnimMeta>;
   maskY: number;
+  /** Optional: what this unit throws (see client/src/projectiles.ts). */
+  projectile?: string;
 }
 
 interface Manifest {
@@ -378,6 +380,12 @@ function anyPeople(type: UnitType): string | undefined {
 /** Datos de una hoja (experimental o normal). */
 const sheetMeta = (id: string): SheetMeta => experimental?.sheets[id] ?? manifest!.sheets[id];
 
+/** Projectile declared by the sheet this unit is drawn with, if any. */
+export function sheetProjectile(faction: FactionId, type: UnitType): string | undefined {
+  const id = sheetId(faction, type);
+  return id ? sheetMeta(id).projectile : undefined;
+}
+
 /** Imagen lista de una hoja, o null (y la pide si aún no se pidió). */
 function imageOf(_id: string, sheet: SheetMeta): ArtImage | null {
   return artImage(sheet.file);
@@ -701,7 +709,7 @@ export function drawDyingUnit(
   const img = a ? pick(ctx, sheet, performance.now()) : null;
   if (!a || !img) return false;
   const f = Math.min(a.n - 1, Math.floor(age * a.fps));
-  drawFrame(ctx, id, sheet, img, a, dirRow(sheet.o, a.d, face), f, x, y, color);
+  drawFrame(ctx, id, sheet, img, a, rowOf(u, sheet, a.d, face), f, x, y, color);
   return true;
 }
 

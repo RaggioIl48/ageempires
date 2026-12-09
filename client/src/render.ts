@@ -16,8 +16,9 @@ import {
 import type { BuildingView, Formation, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
 import { TACTICAL_FLAGS } from '../../shared/tactics.ts';
-import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame, type DrawUnit } from './art.ts';
+import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame, sheetProjectile, type DrawUnit } from './art.ts';
 import { stepGait } from './unitAnim.ts';
+import { drawMissile, drawStuck, flightArc, projectileFor, sticks, tumbleAngle, type ProjectileLook } from './projectiles.ts';
 import { buildFogIndex, paintFog } from './fogmap.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 import { approachAngle } from './motion.ts';
@@ -50,7 +51,7 @@ import {
   unitTop,
   whiteFlag,
 } from './sprites.ts';
-import type { ClientState, ClientUnit, Corpse } from './state.ts';
+import type { ClientState, ClientUnit, Corpse, Effect } from './state.ts';
 import { BAKE_TOP, TerrainCache, TEX, bakeTerrain, buildTerrainTexture } from './terrainRender.ts';
 import { Camera, ELEV_PX, TILE_H, TILE_W, worldToPx } from './view.ts';
 
@@ -105,7 +106,7 @@ export interface Ghost {
 
 interface Drawable {
   depth: number;
-  k: 'unit' | 'node' | 'building' | 'mountain';
+  k: 'unit' | 'node' | 'building' | 'mountain' | 'corpse';
   px: number;
   py: number;
   cu?: ClientUnit;
@@ -115,6 +116,9 @@ interface Drawable {
   lift: number;
   n?: NodeView;
   b?: BuildingView;
+  c?: Corpse;
+  /** Seconds into the death animation (corpses). */
+  anim?: number;
   tx: number;
   ty: number;
 }
@@ -166,6 +170,8 @@ const STUCK_MS = 9000;
 
 const EFFECT_MS = { shot: 300, hit: 180, flank: 900, ability: 1100, rank: 1600, death: 900, destroyed: 1200, gain: 1600 } as const;
 const SHELL_MS = 600;
+/** Thrown stones and shells burst over this last part of their flight. */
+const BURST_FROM = 0.8;
 const effectMs = (e: { k: keyof typeof EFFECT_MS; s?: number; fl?: number; ms?: number }) =>
   e.k === 'shot' && e.ms ? e.ms : e.k === 'shot' && e.s === 2 ? SHELL_MS : e.k === 'hit' && e.fl ? EFFECT_MS.flank : EFFECT_MS[e.k];
 
@@ -253,7 +259,7 @@ export class Renderer {
   private dustSeen = 0;
   private dustScale = 1;
   private mountains: { tx: number; ty: number; px: number; py: number }[] = [];
-  private stuck: { x: number; y: number; ang: number; t0: number }[] = [];
+  private stuck: { x: number; y: number; ang: number; t0: number; look: ProjectileLook }[] = [];
 
   readonly timings: Record<string, number> = {};
   readonly stats: RenderStats = {
@@ -622,6 +628,23 @@ export class Renderer {
       list.push(d);
     }
 
+    compactInPlace(state.corpses, (c) => now - c.t0 < CORPSE_MS);
+    for (let i = 0; i < state.corpses.length; i++) {
+      const c = state.corpses[i];
+      const fall = corpseFall(c, (now - c.t0) / 1000);
+      if (fall.landed) continue;
+      const p = worldToPx(fall.x, fall.y);
+      if (p.px + 30 < vis.x0 || p.px - 30 > vis.x1 || p.py + 16 < vis.y0 || p.py - 56 > vis.y1) continue;
+      const d = this.allocDrawable(poolIdx++);
+      d.depth = fall.x + fall.y;
+      d.k = 'corpse';
+      d.px = p.px;
+      d.py = p.py;
+      d.c = c;
+      d.anim = fall.anim;
+      list.push(d);
+    }
+
     list.sort((a, b) => a.depth - b.depth);
     beginArtFrame(z, cam.zoom, this.quality, visibleUnits);
 
@@ -752,7 +775,6 @@ export class Renderer {
       ctx.restore();
     }
 
-    compactInPlace(state.corpses, (c) => now - c.t0 < CORPSE_MS);
     for (let i = 0; i < state.corpses.length; i++) {
       const c = state.corpses[i];
       const age = (now - c.t0) / 1000;
@@ -763,6 +785,7 @@ export class Renderer {
         c.dusted = true;
         this.particles.burst(p.px, p.py, c.heavy ? 7 : 3, 'dust', now, c.heavy ? 1.1 : 0.55);
       }
+      if (!fall.landed) continue; // still falling: drawn in depth order with the living
       ctx.globalAlpha = Math.min(1, (CORPSE_MS / 1000 - age) / CORPSE_FADE_S);
       drawDyingUnit(ctx, c.v, p.px, p.py, state.color(c.v.owner), state.faction(c.v.owner), c.face, fall.anim);
       ctx.globalAlpha = 1;
@@ -773,6 +796,11 @@ export class Renderer {
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       switch (d.k) {
+        case 'corpse': {
+          const c = d.c!;
+          drawDyingUnit(ctx, c.v, d.px, d.py, state.color(c.v.owner), state.faction(c.v.owner), c.face, d.anim!);
+          break;
+        }
         case 'mountain':
           drawMountain(ctx, d.px, d.py, hash(d.tx, d.ty));
           break;
@@ -1475,23 +1503,21 @@ export class Renderer {
     }
   }
 
+  /** Look of a shot: the shooter's sheet may declare its own projectile. */
+  private shotLook(state: ClientState, fx: Effect): ProjectileLook {
+    if (!fx.by || fx.e.k !== 'shot') return fx.look ?? projectileFor(undefined, fx.e.k === 'shot' ? fx.e.s : 0);
+    return projectileFor(fx.by.type, fx.e.s, sheetProjectile(state.faction(fx.by.owner), fx.by.type));
+  }
+
   private drawStuckArrows(ctx: CanvasRenderingContext2D, now: number, vis: { x0: number; y0: number; x1: number; y1: number }): void {
     if (!this.stuck.length) return;
     compactInPlace(this.stuck, (a) => now - a.t0 < STUCK_MS);
-    ctx.lineWidth = 1;
     for (let i = 0; i < this.stuck.length; i++) {
       const a = this.stuck[i];
       const p = worldToPx(a.x, a.y);
-      if (p.px + 8 < vis.x0 || p.px - 8 > vis.x1 || p.py + 6 < vis.y0 || p.py - 12 > vis.y1) continue;
+      if (p.px + 12 < vis.x0 || p.px - 12 > vis.x1 || p.py + 6 < vis.y0 || p.py - 16 > vis.y1) continue;
       ctx.globalAlpha = Math.min(1, (STUCK_MS - (now - a.t0)) / 1500);
-      const dx = Math.cos(a.ang) * 4, dy = Math.sin(a.ang) * 2;
-      ctx.strokeStyle = '#4a3420';
-      ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
-      ctx.lineTo(p.px - dx, p.py - 4 - dy);
-      ctx.stroke();
-      ctx.fillStyle = '#e8e1cc';
-      ctx.fillRect(p.px - dx - 1, p.py - 5 - dy, 2, 1.5);
+      drawStuck(ctx, a.look, p.px, p.py, a.ang);
     }
     ctx.globalAlpha = 1;
   }
@@ -1499,9 +1525,10 @@ export class Renderer {
   private drawEffects(ctx: CanvasRenderingContext2D, state: ClientState, now: number, vis: { x0: number; y0: number; x1: number; y1: number }): void {
     const maxStuck = this.quality.maxStuckArrows;
     for (let i = 0; i < state.effects.length; i++) {
-      const { e, t0 } = state.effects[i];
-      if (e.k === 'shot' && e.s !== 1 && e.s !== 2 && now - t0 >= effectMs(e)) {
-        this.stuck.push({ x: e.x2 + (Math.random() - 0.5) * 0.5, y: e.y2 + (Math.random() - 0.5) * 0.5, ang: Math.atan2(e.y2 - e.y1, e.x2 - e.x1), t0: now });
+      const fx = state.effects[i];
+      const { e, t0 } = fx;
+      if (e.k === 'shot' && now - t0 >= effectMs(e) && sticks(this.shotLook(state, fx))) {
+        this.stuck.push({ x: e.x2 + (Math.random() - 0.5) * 0.5, y: e.y2 + (Math.random() - 0.5) * 0.5, ang: Math.atan2(e.y2 - e.y1, e.x2 - e.x1), t0: now, look: this.shotLook(state, fx) });
       }
     }
     if (this.stuck.length > maxStuck) {
@@ -1531,43 +1558,44 @@ export class Renderer {
             ctx.stroke();
             break;
           }
-          if (e.s === 2) {
-            if (age < 0.8) {
-              const k = age / 0.8;
-              const arc = Math.min(70, 24 + Math.hypot(b.px - a.px, b.py - a.py) * 0.18);
+          const look = this.shotLook(state, item);
+          if (look === 'shell' || look === 'stone') {
+            if (age < BURST_FROM) {
+              const k = age / BURST_FROM;
+              const arc = flightArc(look, Math.hypot(b.px - a.px, b.py - a.py));
               const gx = a.px + (b.px - a.px) * k, gy = a.py + (b.py - a.py) * k;
               ctx.globalAlpha = 0.18 + 0.2 * k;
               ellipse(ctx, gx, gy, 3, 1.5, '#000');
               ctx.globalAlpha = 1;
               const y = a.py - 16 + (b.py - 10 - (a.py - 16)) * k - Math.sin(k * Math.PI) * arc;
-              ellipse(ctx, gx, y, 2.5, 2.5, '#2b2b2b');
+              if (look === 'stone') {
+                ellipse(ctx, gx, y, 3.4, 3, '#8d877c', '#4b463f', 0.8);
+              } else ellipse(ctx, gx, y, 2.5, 2.5, '#2b2b2b');
             } else {
               if (!item.fx) {
                 item.fx = true;
-                this.particles.burst(b.px, b.py, 7, 'smoke', now, 1.1);
-                this.particles.burst(b.px, b.py, 5, 'dust', now, 0.9);
+                // A stone throws up earth; a shell explodes.
+                if (look === 'shell') this.particles.burst(b.px, b.py, 7, 'smoke', now, 1.1);
+                this.particles.burst(b.px, b.py, look === 'stone' ? 9 : 5, 'dust', now, look === 'stone' ? 1.2 : 0.9);
               }
-              const k = (age - 0.8) / 0.2;
-              ctx.globalAlpha = 1 - k;
-              ellipse(ctx, b.px, b.py - 8, 6 + k * 10, 4 + k * 7, '#ff9f43');
-              ellipse(ctx, b.px, b.py - 8, 3 + k * 5, 2 + k * 4, '#ffe27a');
-              ctx.globalAlpha = 1;
+              if (look === 'shell') {
+                const k = (age - BURST_FROM) / (1 - BURST_FROM);
+                ctx.globalAlpha = 1 - k;
+                ellipse(ctx, b.px, b.py - 8, 6 + k * 10, 4 + k * 7, '#ff9f43');
+                ellipse(ctx, b.px, b.py - 8, 3 + k * 5, 2 + k * 4, '#ffe27a');
+                ctx.globalAlpha = 1;
+              }
             }
             break;
           }
-          const arc = Math.min(60, 10 + Math.hypot(b.px - a.px, b.py - a.py) * 0.22);
+          const arc = flightArc(look, Math.hypot(b.px - a.px, b.py - a.py));
           const x = a.px + (b.px - a.px) * age, y = a.py - 30 + (b.py - 12 - (a.py - 30)) * age - Math.sin(age * Math.PI) * arc;
           ctx.globalAlpha = 0.22;
           ctx.fillStyle = '#000';
           ctx.fillRect(x - 3, a.py + (b.py - a.py) * age - 0.5, 6, 1);
           ctx.globalAlpha = 1;
-          const ang = Math.atan2(b.py - 12 - (a.py - 30) - Math.cos(age * Math.PI) * Math.PI * arc, b.px - a.px);
-          ctx.strokeStyle = '#3b2a1a';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(x - Math.cos(ang) * 7, y - Math.sin(ang) * 7);
-          ctx.lineTo(x, y);
-          ctx.stroke();
+          const path = Math.atan2(b.py - 12 - (a.py - 30) - Math.cos(age * Math.PI) * Math.PI * arc, b.px - a.px);
+          drawMissile(ctx, look, x, y, tumbleAngle(look, age, effectMs(e), path));
           break;
         }
         case 'hit': {
