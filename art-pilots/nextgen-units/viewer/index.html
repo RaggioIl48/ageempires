@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Classroom Empires — Next-Gen Units (T3) Animation Viewer & Visual Validation</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #141711;
+        color: #f3ead2;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        display: flex;
+        height: 100vh;
+        overflow: hidden;
+      }
+      body.capture-mode {
+        display: block;
+        background: #141711;
+      }
+      body.capture-mode #sidebar { display: none; }
+      body.capture-mode #stage-wrap { width: 100vw; height: 100vh; }
+
+      #sidebar {
+        width: 310px;
+        min-width: 310px;
+        background: #1b1f17;
+        border-right: 1px solid #303729;
+        padding: 14px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        color: #f6e7b8;
+        letter-spacing: 0.3px;
+      }
+      .subtitle {
+        font-size: 11.5px;
+        color: #9da48c;
+        margin-top: 2px;
+      }
+      .group {
+        background: #22271e;
+        border: 1px solid #32392b;
+        border-radius: 6px;
+        padding: 10px;
+      }
+      .group-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.7px;
+        color: #b7bf9f;
+        margin-bottom: 7px;
+      }
+      .btn-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 5px;
+      }
+      .btn-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 5px;
+      }
+      .btn-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+      }
+      button, select {
+        background: #2b3226;
+        color: #eae1c8;
+        border: 1px solid #3f4837;
+        border-radius: 4px;
+        padding: 6px 8px;
+        font-size: 12px;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      button:hover { background: #363f2f; }
+      button.active {
+        background: #8c5d1f;
+        border-color: #d69c3e;
+        color: #fff8e6;
+        font-weight: 600;
+      }
+      .swatches {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .swatch {
+        width: 26px;
+        height: 26px;
+        border-radius: 4px;
+        border: 2px solid rgba(255,255,255,0.2);
+        cursor: pointer;
+      }
+      .swatch.active {
+        border-color: #fff;
+        box-shadow: 0 0 0 2px #d69c3e;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        margin-top: 6px;
+      }
+      input[type="range"] { flex: 1; accent-color: #d69c3e; }
+      #meta-box {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 11px;
+        color: #c5cbb4;
+        line-height: 1.45;
+        white-space: pre-wrap;
+      }
+      #stage-wrap {
+        flex: 1;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div>
+        <h1>Next-Gen Units (T3) Viewer</h1>
+        <div class="subtitle">Viking Huscarl · Mongol Horse Archer · Roman Pilot</div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">View Mode</div>
+        <div class="btn-grid">
+          <button id="mode-single" class="active">Single Inspector</button>
+          <button id="mode-regiment">1x Regiment Live</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Unit Asset</div>
+        <select id="unit-select" style="width: 100%">
+          <option value="nextgen-huscarl">Next-Gen: Viking Huscarl (T3)</option>
+          <option value="nextgen-horse_archer">Next-Gen: Mongol Horse Archer (T3)</option>
+          <option value="legacy-huscarl">Legacy: Viking Huscarl (0 A.D.)</option>
+          <option value="legacy-horse_archer">Legacy: Mongol Horse Archer (0 A.D.)</option>
+          <option value="roman-legionary">Roman Pilot: Legionary (T1)</option>
+          <option value="roman-triarius">Roman Pilot: Triarius (T1)</option>
+        </select>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Animation State</div>
+        <div id="anim-btns" class="btn-grid-3"></div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Direction (OGA8)</div>
+        <div id="dir-btns" class="btn-grid-4"></div>
+        <div class="row">
+          <label><input type="checkbox" id="auto-rot" /> Auto-Rotate (8 dirs)</label>
+          <label><input type="checkbox" id="show-compare" checked /> Show Legacy</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Playback &amp; Scale</div>
+        <div class="btn-grid-3">
+          <button id="play-btn">Pause</button>
+          <button id="prev-frame">Prev F</button>
+          <button id="next-frame">Next F</button>
+        </div>
+        <div class="row">
+          <span>Zoom</span>
+          <div class="btn-grid-3" style="flex: 1">
+            <button class="zoom-btn" data-z="1">1x</button>
+            <button class="zoom-btn active" data-z="2">2x</button>
+            <button class="zoom-btn" data-z="3">3x</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Speed</span>
+          <input type="range" id="speed-range" min="0.25" max="2" step="0.25" value="1" />
+          <span id="speed-val">1.0x</span>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="stride-scroll" checked /> Scroll Ground at Measured Stride</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Team Color &amp; Terrain</div>
+        <div class="swatches" id="color-swatches"></div>
+        <div class="btn-grid" id="terrain-btns" style="margin-top: 8px">
+          <button class="terrain-btn active" data-t="meadow">Meadow</button>
+          <button class="terrain-btn" data-t="steppe">Steppe</button>
+          <button class="terrain-btn" data-t="snow">Nordic Snow</button>
+          <button class="terrain-btn" data-t="mud">Battle Mud</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">Sheet Metrics</div>
+        <div id="meta-box">Loading...</div>
+      </div>
+    </aside>
+
+    <main id="stage-wrap">
+      <canvas id="c"></canvas>
+    </main>
+
+    <script type="module">
+      const OGA8 = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+      const DIR_VECS = [
+        [0, 1],
+        [Math.SQRT1_2, Math.SQRT1_2],
+        [1, 0],
+        [Math.SQRT1_2, -Math.SQRT1_2],
+        [0, -1],
+        [-Math.SQRT1_2, -Math.SQRT1_2],
+        [-1, 0],
+        [-Math.SQRT1_2, Math.SQRT1_2],
+      ];
+      const TEAM_COLORS = [
+        { name: 'Crimson', hex: '#c92a2a' },
+        { name: 'Blue', hex: '#2f6fd6' },
+        { name: 'Gold', hex: '#d49b1a' },
+        { name: 'Emerald', hex: '#2b8a3e' },
+        { name: 'Purple', hex: '#7048e8' },
+        { name: 'Teal', hex: '#0c8599' },
+      ];
+      const TERRAINS = {
+        meadow: { bg: '#5a7337', shades: ['#637c3d', '#556e33', '#5e783a'], grid: 'rgba(30,44,18,0.18)' },
+        steppe: { bg: '#8a7a48', shades: ['#92824e', '#827242', '#8c7c4a'], grid: 'rgba(58,46,20,0.16)' },
+        snow:   { bg: '#c7d2da', shades: ['#cfd9e1', '#bfc9d2', '#c8d3db'], grid: 'rgba(95,112,128,0.18)' },
+        mud:    { bg: '#594836', shades: ['#604e3b', '#524130', '#5b4a38'], grid: 'rgba(30,22,14,0.20)' },
+      };
+
+      function loadImage(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Failed to load ' + url));
+          img.src = url;
+        });
+      }
+
+      const tintCache = new Map();
+      function getUnitTint(key, img, maskY, color) {
+        const k = `${key}|${color}`;
+        if (tintCache.has(k)) return tintCache.get(k);
+        const c = document.createElement('canvas');
+        c.width = img.width;
+        c.height = Math.max(1, img.height - maskY);
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, maskY, img.width, c.height, 0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'multiply';
+        g.fillStyle = color;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'destination-in';
+        g.drawImage(img, 0, maskY, img.width, c.height, 0, 0, c.width, c.height);
+        tintCache.set(k, c);
+        return c;
+      }
+
+      function worldToPx(tx, ty, originX, originY, tileScale = 1) {
+        return {
+          px: originX + (tx - ty) * 32 * tileScale,
+          py: originY + (tx + ty) * 16 * tileScale,
+        };
+      }
+
+      function drawIsoDiamond(ctx, tx, ty, size, originX, originY, fill, stroke, tileScale = 1) {
+        const T = worldToPx(tx, ty, originX, originY, tileScale);
+        const R = worldToPx(tx + size, ty, originX, originY, tileScale);
+        const B = worldToPx(tx + size, ty + size, originX, originY, tileScale);
+        const L = worldToPx(tx, ty + size, originX, originY, tileScale);
+        ctx.beginPath();
+        ctx.moveTo(T.px, T.py);
+        ctx.lineTo(R.px, R.py);
+        ctx.lineTo(B.px, B.py);
+        ctx.lineTo(L.px, L.py);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); }
+      }
+
+      function drawTerrain(ctx, x0, y0, w, h, terrainKey, originX, originY, tileScale = 1, scrollU = 0, scrollV = 0) {
+        const pal = TERRAINS[terrainKey] || TERRAINS.meadow;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, y0, w, h);
+        ctx.clip();
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(x0, y0, w, h);
+
+        const fu = scrollU - Math.floor(scrollU);
+        const fv = scrollV - Math.floor(scrollV);
+        const iu0 = Math.floor(scrollU);
+        const iv0 = Math.floor(scrollV);
+        const span = Math.ceil(Math.max(w, h) / (32 * tileScale)) + 6;
+        for (let ty = -span; ty <= span; ty++) {
+          for (let tx = -span; tx <= span; tx++) {
+            const gx = tx + iu0;
+            const gy = ty + iv0;
+            const hash = ((gx * 73856093) ^ (gy * 19349663)) & 255;
+            const shade = pal.shades[hash % pal.shades.length];
+            drawIsoDiamond(ctx, tx - fu, ty - fv, 1, originX, originY, shade, pal.grid, tileScale);
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawEllipse(ctx, x, y, rx, ry, fill) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawUnitFrame(ctx, unitKey, sheet, img, animName, dirIdx, frameIdx, px, py, color, zoom = 1) {
+        const a = sheet.anims[animName] || sheet.anims.idle;
+        const s = sheet.scale * zoom;
+        const f = Math.min(a.n - 1, Math.max(0, frameIdx));
+        const d = Math.min(a.d - 1, Math.max(0, dirIdx));
+        const idx = d * a.n + f;
+        const k = idx * 6;
+        const isRider = !!sheet.anims.charge;
+
+        drawEllipse(ctx, px + 2.5 * zoom, py + 2.0 * zoom, (isRider ? 17 : 11) * zoom, (isRider ? 8.5 : 5.5) * zoom, 'rgba(0,0,0,0.25)');
+
+        if (a.r) {
+          const [rx, ry, rw, rh, rdx, rdy] = a.r.slice(k, k + 6);
+          if (rw > 0 && rh > 0) {
+            ctx.drawImage(img, rx, ry, rw, rh, px - a.ax * s + rdx * s, py - a.ay * s + rdy * s, rw * s, rh * s);
+          }
+        } else {
+          const sx = (a.x ?? 0) + f * a.w;
+          const sy = (a.y ?? 0) + d * a.h;
+          ctx.drawImage(img, sx, sy, a.w, a.h, px - a.ax * s, py - a.ay * s, a.w * s, a.h * s);
+        }
+
+        if (a.m && a.m.length && color) {
+          const [mx, my, mw, mh, mdx, mdy] = a.m.slice(k, k + 6);
+          if (mw > 0 && mh > 0) {
+            const tint = getUnitTint(unitKey, img, sheet.maskY, color);
+            ctx.drawImage(tint, mx, my - sheet.maskY, mw, mh, px - a.ax * s + mdx * s, py - a.ay * s + mdy * s, mw * s, mh * s);
+          }
+        }
+      }
+
+      function drawHeader(ctx, x, y, w, h, title, subtitle, accent = '#d69c3e') {
+        ctx.fillStyle = 'rgba(18, 21, 15, 0.92)';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = accent;
+        ctx.fillRect(x, y + h - 3, w, 3);
+        ctx.fillStyle = '#f6ebd2';
+        ctx.font = '700 17px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(title, x + 16, y + 24);
+        ctx.fillStyle = '#c5bca0';
+        ctx.font = '500 12.5px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(subtitle, x + 16, y + 43);
+      }
+
+      function drawBadge(ctx, x, y, text, bg = 'rgba(18,20,14,0.85)') {
+        ctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = bg;
+        ctx.fillRect(x, y, tw + 14, 21);
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, tw + 14, 21);
+        ctx.fillStyle = '#f5ecd4';
+        ctx.fillText(text, x + 7, y + 14.5);
+      }
+
+      async function loadAssets() {
+        const [nextU, offU, romU] = await Promise.all([
+          fetch('/art-pilots/nextgen-units/manifest/units.pilot.json').then((r) => r.json()),
+          fetch('/client/public/art/units.json').then((r) => r.json()),
+          fetch('/art-pilots/roman-revamp/manifest/units.pilot.json').then((r) => r.json()).catch(() => null),
+        ]);
+
+        const entries = {
+          'nextgen-huscarl': { label: 'Next-Gen Viking Huscarl (T3)', sheet: nextU.sheets['pilot-vikings-huscarl-3d'], base: '/art-pilots/nextgen-units/' },
+          'nextgen-horse_archer': { label: 'Next-Gen Mongol Horse Archer (T3)', sheet: nextU.sheets['pilot-mongols-horse_archer-3d'], base: '/art-pilots/nextgen-units/' },
+          'legacy-huscarl': { label: 'Legacy Viking Huscarl (0 A.D.)', sheet: offU.sheets['vikings-huscarl-3d'], base: '/client/public/art/' },
+          'legacy-horse_archer': { label: 'Legacy Mongol Horse Archer (0 A.D.)', sheet: offU.sheets['mongols-horse_archer-3d'], base: '/client/public/art/' },
+        };
+        if (romU?.sheets['pilot-romans-legionary-3d']) {
+          entries['roman-legionary'] = { label: 'Roman Pilot Legionary (T1)', sheet: romU.sheets['pilot-romans-legionary-3d'], base: '/art-pilots/roman-revamp/' };
+          entries['roman-triarius'] = { label: 'Roman Pilot Triarius (T1)', sheet: romU.sheets['pilot-romans-triarius-3d'], base: '/art-pilots/roman-revamp/' };
+        }
+
+        await Promise.all(Object.values(entries).map(async (e) => {
+          if (e.sheet) e.img = await loadImage(e.base + e.sheet.file);
+        }));
+        return entries;
+      }
+
+      function renderTurnaroundSheet(ctx, W, H, assets, nextKey, legKey, title, subtitle, zoom, animList) {
+        drawTerrain(ctx, 0, 0, W, H, 'meadow', W * 0.5, H * 0.5, zoom);
+        drawHeader(ctx, 0, 0, W, 56, title, subtitle, '#d69c3e');
+
+        const nEnt = assets[nextKey];
+        const lEnt = assets[legKey];
+
+        // Top band: 8 directions (S..SW) Next-Gen vs Legacy
+        ctx.fillStyle = 'rgba(18,21,15,0.78)';
+        ctx.fillRect(16, 68, W - 32, 320);
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.strokeRect(16, 68, W - 32, 320);
+        drawBadge(ctx, 26, 76, `8-Direction Turnaround (${zoom.toFixed(1)}x) — Top: Legacy | Bottom: Next-Gen (T3)`);
+
+        const colW = (W - 60) / 8;
+        for (let d = 0; d < 8; d++) {
+          const cx = 30 + colW * (d + 0.5);
+          drawBadge(ctx, cx - 16, 106, OGA8[d], 'rgba(28,32,24,0.88)');
+          if (lEnt?.sheet) drawUnitFrame(ctx, legKey, lEnt.sheet, lEnt.img, 'idle', d, 0, cx, 210, '#c92a2a', zoom * 0.9);
+          drawUnitFrame(ctx, nextKey, nEnt.sheet, nEnt.img, 'idle', d, 0, cx, 355, '#c92a2a', zoom);
+        }
+
+        // Bottom band: Animation keyframes (side-by-side Next-Gen in Crimson & Blue)
+        ctx.fillStyle = 'rgba(18,21,15,0.80)';
+        ctx.fillRect(16, 404, W - 32, H - 420);
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.strokeRect(16, 404, W - 32, H - 420);
+        drawBadge(ctx, 26, 412, 'Animation States (SE / E combat clarity, hit frames, stride, and death)');
+
+        const cols = animList.length;
+        const aColW = (W - 60) / cols;
+        for (let i = 0; i < cols; i++) {
+          const item = animList[i];
+          const cx = 30 + aColW * (i + 0.5);
+          drawBadge(ctx, cx - 64, 444, item.label, 'rgba(30,34,25,0.9)');
+          // Legacy comparison small above
+          if (lEnt?.sheet && item.legAnim) {
+            const lf = Math.min(lEnt.sheet.anims[item.legAnim].n - 1, item.frame);
+            drawUnitFrame(ctx, legKey, lEnt.sheet, lEnt.img, item.legAnim, item.dir, lf, cx, 575, '#2f6fd6', zoom * 0.85);
+          }
+          // Next-Gen Crimson (row 1) and Blue (row 2)
+          drawUnitFrame(ctx, nextKey, nEnt.sheet, nEnt.img, item.anim, item.dir, item.frame, cx, 715, '#c92a2a', zoom);
+          drawUnitFrame(ctx, nextKey, nEnt.sheet, nEnt.img, item.anim, item.dir, item.frame, cx, 855, '#2f6fd6', zoom);
+        }
+      }
+
+      function renderScene1x(ctx, W, H, assets) {
+        // 1:1 exact game world scale!
+        const ox = W * 0.5, oy = 110;
+        drawTerrain(ctx, 0, 56, W, H - 56, 'meadow', ox, oy, 1);
+        drawHeader(
+          ctx, 0, 0, W, 56,
+          'Classroom Empires — Exact 1x Real-Game Scale Regiment & Visual Cohesion Check',
+          'Left: Legacy 0 A.D. Units (1x) | Center: Next-Gen T3 Viking Huscarl Regiment & Mongol Horse Archers (1x) | Right: Roman T1 Pilot Reference (1x)',
+          '#d69c3e'
+        );
+
+        // Panel dividers
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(310, 56); ctx.lineTo(310, H);
+        ctx.moveTo(960, 56); ctx.lineTo(960, H);
+        ctx.stroke();
+
+        // 1. Left: Legacy Huscarl & Horse Archer (1x)
+        drawBadge(ctx, 18, 70, 'Legacy 0 A.D. Units (1x)', 'rgba(130,42,42,0.88)');
+        const legH = assets['legacy-huscarl'];
+        const legM = assets['legacy-horse_archer'];
+        for (let i = 0; i < 4; i++) {
+          drawUnitFrame(ctx, 'legacy-huscarl', legH.sheet, legH.img, i === 2 ? 'attack' : 'idle', 1, i === 2 ? 4 : 0, 80 + i * 54, 240 + (i % 2) * 16, '#c92a2a', 1);
+        }
+        for (let i = 0; i < 3; i++) {
+          drawUnitFrame(ctx, 'legacy-horse_archer', legM.sheet, legM.img, i === 1 ? 'charge' : 'walk', 1, i * 2, 90 + i * 74, 430 + (i % 2) * 24, '#2f6fd6', 1);
+        }
+
+        // 2. Center: Next-Gen T3 Regiments (1x)
+        drawBadge(ctx, 326, 70, 'Next-Gen T3 Regiments — Viking Huscarls & Mongol Horse Archers (1x)', 'rgba(42,102,52,0.92)');
+        const ngH = assets['nextgen-huscarl'];
+        const ngM = assets['nextgen-horse_archer'];
+
+        // 12-man Viking Huscarl Regiment in 3x4 isometric formation (Crimson)
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 4; c++) {
+            const p = worldToPx(2.8 + c * 0.72, 4.0 + r * 0.72, ox, oy, 1);
+            const an = r === 0 ? 'attack' : (r === 1 ? 'walk' : 'idle');
+            const fr = r === 0 ? 4 : (c % 4);
+            drawUnitFrame(ctx, 'nextgen-huscarl', ngH.sheet, ngH.img, an, 1, fr, p.px, p.py - 10, '#c92a2a', 1);
+          }
+        }
+        // 8-rider Mongol Horse Archer Skirmish Squadron (Blue) galloping & shooting
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 4; c++) {
+            const p = worldToPx(-2.0 + c * 1.15, 7.2 + r * 1.15, ox, oy, 1);
+            const an = (r + c) % 2 === 0 ? 'charge' : 'attack';
+            const fr = an === 'charge' ? 5 : 4;
+            drawUnitFrame(ctx, 'nextgen-horse_archer', ngM.sheet, ngM.img, an, 2, fr, p.px + 120, p.py + 50, '#2f6fd6', 1);
+          }
+        }
+
+        // 3. Right: Roman T1 Reference (Legionary & Triarius) at 1x
+        drawBadge(ctx, 976, 70, 'Roman Pilot T1 Reference (1x)', 'rgba(47,111,214,0.88)');
+        const rLeg = assets['roman-legionary'];
+        const rTri = assets['roman-triarius'];
+        if (rLeg && rTri) {
+          for (let i = 0; i < 4; i++) {
+            drawUnitFrame(ctx, 'roman-legionary', rLeg.sheet, rLeg.img, i === 2 ? 'attack' : 'idle', 7, i === 2 ? 4 : 0, 1020 + i * 56, 250 + (i % 2) * 18, '#d49b1a', 1);
+          }
+          for (let i = 0; i < 4; i++) {
+            drawUnitFrame(ctx, 'roman-triarius', rTri.sheet, rTri.img, i === 1 ? 'attack' : 'walk', 7, 4, 1020 + i * 56, 430 + (i % 2) * 18, '#d49b1a', 1);
+          }
+        }
+      }
+
+      function renderTerrainsAndColors(ctx, W, H, assets) {
+        drawHeader(
+          ctx, 0, 0, W, 56,
+          'Team Color Integration & Silhouette Readability Across 4 Terrains',
+          'Top rows: 2.0x inspection | Bottom strip: 1.0x effective game scale silhouette readability',
+          '#d69c3e'
+        );
+        const ngH = assets['nextgen-huscarl'];
+        const ngM = assets['nextgen-horse_archer'];
+        const cols = [
+          { t: 'meadow', color: '#c92a2a', label: 'Meadow + Crimson' },
+          { t: 'steppe', color: '#2f6fd6', label: 'Steppe + Blue' },
+          { t: 'snow',   color: '#d49b1a', label: 'Nordic Snow + Gold' },
+          { t: 'mud',    color: '#2b8a3e', label: 'Battle Mud + Emerald' },
+        ];
+        const cw = W / 4;
+        for (let i = 0; i < 4; i++) {
+          const x0 = i * cw;
+          drawTerrain(ctx, x0, 56, cw, H - 56, cols[i].t, x0 + cw * 0.5, 360, 1.5);
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+          ctx.strokeRect(x0, 56, cw, H - 56);
+          drawBadge(ctx, x0 + 12, 68, cols[i].label);
+
+          // 2x Huscarl (attack hit) + 2x Horse Archer (charge draw)
+          drawUnitFrame(ctx, 'nextgen-huscarl', ngH.sheet, ngH.img, 'attack', 1, 4, x0 + cw * 0.34, 300, cols[i].color, 2.0);
+          drawUnitFrame(ctx, 'nextgen-horse_archer', ngM.sheet, ngM.img, 'charge', 2, 5, x0 + cw * 0.64, 490, cols[i].color, 1.8);
+
+          // Bottom 1x scale check
+          drawBadge(ctx, x0 + 12, 600, '1x Game Scale');
+          drawUnitFrame(ctx, 'nextgen-huscarl', ngH.sheet, ngH.img, 'idle', 1, 0, x0 + cw * 0.32, 720, cols[i].color, 1.0);
+          drawUnitFrame(ctx, 'nextgen-horse_archer', ngM.sheet, ngM.img, 'charge', 2, 5, x0 + cw * 0.68, 720, cols[i].color, 1.0);
+        }
+      }
+
+      async function main() {
+        const params = new URLSearchParams(location.search);
+        const mode = params.get('mode');
+        const canvas = document.getElementById('c');
+        const ctx = canvas.getContext('2d');
+
+        try {
+          const assets = await loadAssets();
+
+          if (mode) {
+            document.body.classList.add('capture-mode');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            if (mode === 'huscarl') {
+              canvas.width = 1320; canvas.height = 940;
+              renderTurnaroundSheet(
+                ctx, 1320, 940, assets, 'nextgen-huscarl', 'legacy-huscarl',
+                'Viking Huscarl — Next-Generation 3D (T3) vs Legacy',
+                'Iron Nasal Spangenhelm (no horns), Chainmail Hauberk, Petersen Dane Axe, Slung Round Shield | 8 dirs x 5 anims',
+                2.0,
+                [
+                  { label: 'Idle Guard', anim: 'idle', legAnim: 'idle', dir: 1, frame: 0 },
+                  { label: 'Walk (st=measured)', anim: 'walk', legAnim: 'walk', dir: 1, frame: 3 },
+                  { label: 'Run Charge', anim: 'run', legAnim: 'run', dir: 1, frame: 3 },
+                  { label: 'Axe Windup (f2)', anim: 'attack', legAnim: 'attack', dir: 1, frame: 2 },
+                  { label: 'Axe Cleave Hit (f4)', anim: 'attack', legAnim: 'attack', dir: 1, frame: 4 },
+                  { label: 'Death (f7)', anim: 'die', legAnim: 'die', dir: 1, frame: 7 },
+                ]
+              );
+            } else if (mode === 'horse_archer') {
+              canvas.width = 1380; canvas.height = 980;
+              renderTurnaroundSheet(
+                ctx, 1380, 980, assets, 'nextgen-horse_archer', 'legacy-horse_archer',
+                'Mongol Horse Archer — Next-Generation 3D (T3) vs Legacy',
+                'Articulated Steppe Horse (2-beat trot & 4-beat gallop), Lamellar & Deel, Composite Recurve Bow, Shoot on the Move (charge)',
+                1.65,
+                [
+                  { label: 'Idle Mounted', anim: 'idle', legAnim: 'idle', dir: 1, frame: 0 },
+                  { label: '2-Beat Trot (walk)', anim: 'walk', legAnim: 'walk', dir: 2, frame: 2 },
+                  { label: '4-Beat Gallop (run)', anim: 'run', legAnim: 'run', dir: 2, frame: 4 },
+                  { label: 'Stationary Draw (hit=5)', anim: 'attack', legAnim: 'attack', dir: 1, frame: 4 },
+                  { label: 'Gallop Shot (charge)', anim: 'charge', legAnim: 'charge', dir: 2, frame: 5 },
+                  { label: 'Death (f7)', anim: 'die', legAnim: 'die', dir: 1, frame: 7 },
+                ]
+              );
+            } else if (mode === 'scene1x') {
+              canvas.width = 1280; canvas.height = 760;
+              renderScene1x(ctx, 1280, 760, assets);
+            } else if (mode === 'terrains') {
+              canvas.width = 1280; canvas.height = 820;
+              renderTerrainsAndColors(ctx, 1280, 820, assets);
+            }
+            window.__COMPARE_READY = true;
+            return;
+          }
+
+          // Interactive Animation Viewer Mode
+          const state = {
+            viewMode: 'single',
+            unitKey: 'nextgen-huscarl',
+            anim: 'idle',
+            dir: 1,
+            autoRotate: false,
+            showLegacy: true,
+            playing: true,
+            frameFloat: 0,
+            frameIdx: 0,
+            zoom: 2,
+            speed: 1,
+            strideScroll: true,
+            color: '#c92a2a',
+            terrain: 'meadow',
+            scrollU: 0,
+            scrollV: 0,
+          };
+
+          const unitSelect = document.getElementById('unit-select');
+          const animBtns = document.getElementById('anim-btns');
+          const dirBtns = document.getElementById('dir-btns');
+          const colorSwatches = document.getElementById('color-swatches');
+          const metaBox = document.getElementById('meta-box');
+
+          function rebuildControls() {
+            const ent = assets[state.unitKey];
+            const anims = Object.keys(ent.sheet.anims);
+            if (!anims.includes(state.anim)) state.anim = anims[0];
+            animBtns.innerHTML = '';
+            for (const an of anims) {
+              const b = document.createElement('button');
+              b.textContent = an;
+              b.className = an === state.anim ? 'active' : '';
+              b.onclick = () => { state.anim = an; state.frameFloat = 0; state.frameIdx = 0; rebuildControls(); };
+              animBtns.appendChild(b);
+            }
+            dirBtns.innerHTML = '';
+            for (let d = 0; d < 8; d++) {
+              const b = document.createElement('button');
+              b.textContent = OGA8[d];
+              b.className = d === state.dir ? 'active' : '';
+              b.onclick = () => { state.dir = d; state.autoRotate = false; document.getElementById('auto-rot').checked = false; rebuildControls(); };
+              dirBtns.appendChild(b);
+            }
+            const a = ent.sheet.anims[state.anim];
+            metaBox.textContent =
+              `Sheet: ${ent.sheet.file}\n` +
+              `Size: ${ent.img.width}x${ent.img.height} (lo: ${ent.sheet.lo ? 'yes' : 'no'})\n` +
+              `Scale: ${ent.sheet.scale} | Order: ${ent.sheet.o}\n` +
+              `Anim '${state.anim}': ${a.n}f @ ${a.fps} fps (loop=${a.loop})\n` +
+              `Anchor: (${a.ax}, ${a.ay}) | Hit: ${a.hit ?? '-'}\n` +
+              `Measured Stride (st): ${a.st ?? 'n/a'} tiles/cycle\n` +
+              `License: ${ent.sheet.license}`;
+          }
+
+          for (const tc of TEAM_COLORS) {
+            const sw = document.createElement('div');
+            sw.className = 'swatch' + (tc.hex === state.color ? ' active' : '');
+            sw.style.background = tc.hex;
+            sw.title = tc.name;
+            sw.onclick = () => {
+              state.color = tc.hex;
+              document.querySelectorAll('.swatch').forEach((el) => el.classList.remove('active'));
+              sw.classList.add('active');
+            };
+            colorSwatches.appendChild(sw);
+          }
+
+          unitSelect.onchange = () => { state.unitKey = unitSelect.value; state.frameFloat = 0; state.frameIdx = 0; rebuildControls(); };
+          document.getElementById('mode-single').onclick = () => {
+            state.viewMode = 'single';
+            document.getElementById('mode-single').classList.add('active');
+            document.getElementById('mode-regiment').classList.remove('active');
+          };
+          document.getElementById('mode-regiment').onclick = () => {
+            state.viewMode = 'regiment';
+            document.getElementById('mode-regiment').classList.add('active');
+            document.getElementById('mode-single').classList.remove('active');
+          };
+          document.getElementById('auto-rot').onchange = (e) => { state.autoRotate = e.target.checked; };
+          document.getElementById('show-compare').onchange = (e) => { state.showLegacy = e.target.checked; };
+          document.getElementById('stride-scroll').onchange = (e) => { state.strideScroll = e.target.checked; };
+          document.getElementById('play-btn').onclick = (e) => {
+            state.playing = !state.playing;
+            e.target.textContent = state.playing ? 'Pause' : 'Play';
+          };
+          document.getElementById('prev-frame').onclick = () => {
+            const a = assets[state.unitKey].sheet.anims[state.anim];
+            state.playing = false; document.getElementById('play-btn').textContent = 'Play';
+            state.frameIdx = (state.frameIdx - 1 + a.n) % a.n;
+          };
+          document.getElementById('next-frame').onclick = () => {
+            const a = assets[state.unitKey].sheet.anims[state.anim];
+            state.playing = false; document.getElementById('play-btn').textContent = 'Play';
+            state.frameIdx = (state.frameIdx + 1) % a.n;
+          };
+          document.querySelectorAll('.zoom-btn').forEach((b) => {
+            b.onclick = () => {
+              state.zoom = Number(b.dataset.z);
+              document.querySelectorAll('.zoom-btn').forEach((x) => x.classList.remove('active'));
+              b.classList.add('active');
+            };
+          });
+          document.getElementById('speed-range').oninput = (e) => {
+            state.speed = Number(e.target.value);
+            document.getElementById('speed-val').textContent = state.speed.toFixed(2) + 'x';
+          };
+          document.querySelectorAll('.terrain-btn').forEach((b) => {
+            b.onclick = () => {
+              state.terrain = b.dataset.t;
+              document.querySelectorAll('.terrain-btn').forEach((x) => x.classList.remove('active'));
+              b.classList.add('active');
+            };
+          });
+
+          function resize() {
+            const wrap = document.getElementById('stage-wrap');
+            canvas.width = wrap.clientWidth;
+            canvas.height = wrap.clientHeight;
+          }
+          window.addEventListener('resize', resize);
+          resize();
+          rebuildControls();
+
+          let lastTs = performance.now();
+          let rotAcc = 0;
+          function tick(ts) {
+            const dt = Math.min(0.1, (ts - lastTs) / 1000);
+            lastTs = ts;
+            const ent = assets[state.unitKey];
+            const a = ent.sheet.anims[state.anim] || ent.sheet.anims.idle;
+            if (state.playing) {
+              state.frameFloat += dt * a.fps * state.speed;
+              state.frameIdx = a.loop ? Math.floor(state.frameFloat) % a.n : Math.min(a.n - 1, Math.floor(state.frameFloat));
+              if (state.autoRotate) {
+                rotAcc += dt * state.speed;
+                if (rotAcc > 0.65) {
+                  rotAcc = 0;
+                  state.dir = (state.dir + 1) % 8;
+                  rebuildControls();
+                }
+              }
+              if (state.strideScroll && (state.anim === 'walk' || state.anim === 'run' || state.anim === 'charge')) {
+                const st = a.st ?? (state.anim === 'charge' ? ent.sheet.anims.run?.st : 0.7) ?? 0.7;
+                const tilesPerSec = (st * a.fps * state.speed) / a.n;
+                // Convert screen dir vector to world (u, v) motion
+                const [sx, sy] = DIR_VECS[state.dir];
+                const du = (sx + sy * 2) * 0.5;
+                const dv = (sy * 2 - sx) * 0.5;
+                const norm = Math.hypot(du, dv) || 1;
+                state.scrollU += (du / norm) * tilesPerSec * dt;
+                state.scrollV += (dv / norm) * tilesPerSec * dt;
+              }
+            }
+
+            const W = canvas.width, H = canvas.height;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+
+            if (state.viewMode === 'regiment') {
+              drawTerrain(ctx, 0, 0, W, H, state.terrain, W * 0.5, 160, 1);
+              drawHeader(ctx, 0, 0, W, 54, '1x Real-Time Regiment & Skirmish Preview', 'Animated Viking Huscarl phalanx, Mongol Horse Archers firing at the gallop, and Roman T1 reference');
+              const ngH = assets['nextgen-huscarl'];
+              const ngM = assets['nextgen-horse_archer'];
+              const rLeg = assets['roman-legionary'];
+              const ox = W * 0.5, oy = 180;
+              for (let r = 0; r < 3; r++) {
+                for (let c = 0; c < 4; c++) {
+                  const p = worldToPx(c * 0.75 - 1.5, r * 0.75 + 2.5, ox, oy, 1);
+                  const an = r === 0 ? 'attack' : 'walk';
+                  const aa = ngH.sheet.anims[an];
+                  const fr = Math.floor((ts / 1000) * aa.fps + c + r) % aa.n;
+                  drawUnitFrame(ctx, 'nextgen-huscarl', ngH.sheet, ngH.img, an, 1, fr, p.px - 180, p.py, state.color, 1);
+                }
+              }
+              for (let i = 0; i < 6; i++) {
+                const p = worldToPx((i % 3) * 1.1 + 1.5, Math.floor(i / 3) * 1.1 + 3.0, ox, oy, 1);
+                const aa = ngM.sheet.anims.charge;
+                const fr = Math.floor((ts / 1000) * aa.fps + i * 2) % aa.n;
+                drawUnitFrame(ctx, 'nextgen-horse_archer', ngM.sheet, ngM.img, 'charge', 2, fr, p.px + 40, p.py, '#2f6fd6', 1);
+              }
+              if (rLeg) {
+                for (let i = 0; i < 4; i++) {
+                  const aa = rLeg.sheet.anims.attack;
+                  const fr = Math.floor((ts / 1000) * aa.fps + i) % aa.n;
+                  drawUnitFrame(ctx, 'roman-legionary', rLeg.sheet, rLeg.img, 'attack', 7, fr, W * 0.78 + i * 48, H * 0.45 + (i % 2) * 18, '#d49b1a', 1);
+                }
+              }
+            } else {
+              drawTerrain(ctx, 0, 0, W, H, state.terrain, W * 0.5, H * 0.55, state.zoom, state.scrollU, state.scrollV);
+              drawHeader(ctx, 0, 0, W, 54, `${ent.label} — ${state.anim} (${OGA8[state.dir]}) frame ${state.frameIdx + 1}/${a.n}`, `Zoom ${state.zoom}x | Team ${state.color} | Stride st=${a.st ?? 'n/a'}`);
+
+              const legacyPair = state.unitKey === 'nextgen-huscarl' ? 'legacy-huscarl' : state.unitKey === 'nextgen-horse_archer' ? 'legacy-horse_archer' : null;
+              if (state.showLegacy && legacyPair && assets[legacyPair]?.sheet) {
+                const lEnt = assets[legacyPair];
+                const la = lEnt.sheet.anims[state.anim] || lEnt.sheet.anims.idle;
+                const lf = la.loop ? Math.floor((ts / 1000) * la.fps * state.speed) % la.n : Math.min(la.n - 1, state.frameIdx);
+                drawBadge(ctx, W * 0.30 - 55, H * 0.25, 'Legacy (0 A.D.)');
+                drawUnitFrame(ctx, legacyPair, lEnt.sheet, lEnt.img, state.anim, state.dir, lf, W * 0.30, H * 0.56, state.color, state.zoom);
+                drawBadge(ctx, W * 0.65 - 62, H * 0.25, 'Next-Gen (T3)');
+                drawUnitFrame(ctx, state.unitKey, ent.sheet, ent.img, state.anim, state.dir, state.frameIdx, W * 0.65, H * 0.56, state.color, state.zoom);
+              } else {
+                drawUnitFrame(ctx, state.unitKey, ent.sheet, ent.img, state.anim, state.dir, state.frameIdx, W * 0.50, H * 0.56, state.color, state.zoom);
+              }
+            }
+
+            requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        } catch (err) {
+          window.__COMPARE_ERROR = err?.message || String(err);
+          console.error(err);
+        }
+      }
+
+      main();
+    </script>
+  </body>
+</html>
