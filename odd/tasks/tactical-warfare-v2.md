@@ -23,7 +23,7 @@ Branch: `feature/tactical-warfare-v2` from `a73b038` (worktree `Age of empires-w
 - [x] T3 Scenarios + invariants + determinism tests — S3, S6 — inline — 988d4d3
 - [x] T4 CLI comparison tool, report and HTML replay — S7 — inline — 148359f
 - [x] T5 World adapter (explicit, inactive) + performance benchmark — S5, S8 — inline — 3efcd8c, 148359f
-- [x] T6 `docs/TACTICAL_WARFARE_V2.md` + handoff — S10 — inline — docs commit
+- [x] T6 `docs/TACTICAL_WARFARE_V2.md` + handoff — S10 — inline — f566ccf
 
 Route evidence: one sequential author, units depend on each other (core → scenarios → tool), so no Writer trigger reason; all inline.
 
