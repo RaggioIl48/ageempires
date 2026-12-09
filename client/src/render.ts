@@ -16,7 +16,8 @@ import {
 import type { BuildingView, Formation, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
 import { TACTICAL_FLAGS } from '../../shared/tactics.ts';
-import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame } from './art.ts';
+import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame, type DrawUnit } from './art.ts';
+import { stepGait } from './unitAnim.ts';
 import { buildFogIndex, paintFog } from './fogmap.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 import { approachAngle } from './motion.ts';
@@ -236,7 +237,7 @@ export class Renderer {
   private regMap = new Map<number, RegStandardAgg>();
   private rangeRings: { px: number; py: number; rx: number; ry: number }[] = [];
   private puffOut: PuffSample = { x: 0, y: 0, r: 0, a: 0 };
-  private unitScratch: UnitView = { id: 0, owner: 0, type: 'worker', x: 0, y: 0, hp: 1, state: 'idle' };
+  private unitScratch: DrawUnit ={ id: 0, owner: 0, type: 'worker', x: 0, y: 0, hp: 1, state: 'idle' };
 
   /** Lookups fijos (sin asignar cierres en cada cuadro). */
   private activeState: ClientState | null = null;
@@ -442,7 +443,7 @@ export class Renderer {
     return d;
   }
 
-  private unitScratchFrom(cu: ClientUnit, state: ClientState, now: number): UnitView {
+  private unitScratchFrom(cu: ClientUnit, state: ClientState, now: number): DrawUnit {
     const v = cu.v;
     const s = this.unitScratch;
     s.id = v.id;
@@ -452,7 +453,8 @@ export class Renderer {
     s.y = v.y;
     s.hp = v.hp;
     s.state = v.state;
-    s.walk = cu.moving ? 1 : undefined;
+    s.walk = (cu.gait ? cu.gait.moving : cu.moving) ? 1 : undefined;
+    s.od = cu.gait?.odometer;
     s.task = v.task;
     s.carryType = v.carryType;
     s.carryAmount = v.carryAmount;
@@ -474,7 +476,7 @@ export class Renderer {
     s.dn = v.dn;
     s.sw = v.sw;
     s.sh = v.sh;
-    s.sp = cu.speed;
+    s.sp = cu.gait ? cu.gait.speed : cu.speed;
     s.hf = cu.hurtAt !== undefined && now - cu.hurtAt < HURT_MS ? 1 - (now - cu.hurtAt) / HURT_MS : undefined;
     if (v.state === 'attacking' || (cu.hitAt !== undefined && now - cu.hitAt < RECENT_STRIKE_MS)) {
       s.ha = cu.hitAt;
@@ -604,6 +606,7 @@ export class Renderer {
       else cu.downAt = undefined;
       if (!visible) continue;
 
+      cu.gait = stepGait(cu.gait, p.x, p.y, now, { walking: cu.v.walk === 1 || !!cu.moving, speed: cu.speed ?? 0 });
       this.dustFrom(cu, state, w.px, w.py, now);
       visibleUnits++;
       const d = this.allocDrawable(poolIdx++);

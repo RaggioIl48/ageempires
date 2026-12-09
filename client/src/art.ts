@@ -9,7 +9,8 @@
 import { BUILDING_DEFS, UNIT_DEFS, type FactionId, type UnitType } from '../../shared/data.ts';
 import type { BuildingView, UnitView } from '../../shared/protocol.ts';
 import { stickyRow } from './motion.ts';
-import { attackFrame, chargeFrame, defaultHit, firingOnTheMove } from './attackSync.ts';
+import { attackFrame, chargeFrame, defaultHit, firingOnTheMove, swingStillRecovering } from './attackSync.ts';
+import { advanceCycle, cycleFrame, type Cycle } from './unitAnim.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 
 interface AnimMeta {
@@ -266,6 +267,7 @@ export function resetMatchArtState(): void {
   lastRow.clear();
   galloping.clear();
   lastAnim.clear();
+  cycles.clear();
   for (const url of portraits.values()) {
     if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
       URL.revokeObjectURL(url);
@@ -463,7 +465,7 @@ const RUN_FROM = 1.0;
 const WALK_BELOW = 0.9;
 const galloping = new Set<number>();
 
-function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
+export function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
   // Jinetes: trote al marchar, galope al correr o cargar.
   if (u.walk === 1) {
     if (!sheet?.anims.run) return 'walk';
@@ -493,8 +495,12 @@ function animName(u: UnitView, now: number, sheet?: SheetMeta): string {
       return u.task === 'wood' ? 'chop' : u.task === 'food' ? 'farm' : 'mine';
     case 'building':
       return 'build';
-    default:
+    default: {
+      // The target fell or the order ended in mid-swing: finish the follow-through first.
+      const a = sheet?.anims.attack;
+      if (a && u.cool && swingStillRecovering(now, u.ha, { n: a.n, fps: a.fps, hit: a.hit ?? defaultHit(a.n), cooldownMs: u.cool })) return 'attack';
       return 'idle';
+    }
   }
 }
 
@@ -509,9 +515,18 @@ export interface SpriteInfo {
  * Dibuja la unidad con su hoja de sprites. Devuelve false si no hay hoja (o no cargó)
  * para que se use el dibujo de formas.
  */
+/** A unit as it is about to be drawn: the wire view plus what only the screen knows. */
+export type DrawUnit = UnitView & {
+  /** Ground covered while drawn (tiles): the walk cycle follows it. */
+  od?: number;
+};
+
+/** Where each unit is inside its walk, run or charge cycle. */
+const cycles = new Map<number, Cycle>();
+
 export function drawSpriteUnit(
   ctx: CanvasRenderingContext2D,
-  u: UnitView,
+  u: DrawUnit,
   x: number,
   y: number,
   color: string,
@@ -546,13 +561,23 @@ export function drawSpriteUnit(
   // La carga va sobre el galope: misma zancada.
   const stride = a.st ?? (name === 'charge' ? sheet.anims.run?.st : undefined);
   const fps = marching && stride ? Math.min(a.fps * 3, Math.max(a.fps * 0.5, (u.sp! / stride) * a.n)) : a.fps * pace;
+  // Marching: the cycle is accumulated (never recomputed from the clock) and, when the stride is
+  // measured, it advances with the ground actually drawn, so the feet stay planted.
+  let cycle: Cycle | undefined;
+  if (name === 'walk' || name === 'run' || name === 'charge') {
+    if (cycles.size > 5000) cycles.clear();
+    cycle = advanceCycle(cycles.get(u.id), now, { n: a.n, fps: marching && stride && u.od === undefined ? fps : a.fps * (stride ? 1 : pace), stride, odometer: u.od, seed: u.id * 0.37 });
+    cycles.set(u.id, cycle);
+  }
   // Carga: el golpe (o la flecha) al galope cae en el instante real del servidor, como el ataque a pie.
   const f =
     name === 'attack' && u.cool
       ? attackFrame(now, u.ha, { n: a.n, fps: a.fps, hit: a.hit ?? defaultHit(a.n), cooldownMs: u.cool }).frame
-      : name === 'charge'
+      : name === 'charge' && u.ha !== undefined
         ? chargeFrame(now, u.ha, a.n, a.hit ?? defaultHit(a.n), fps, t)
-        : Math.floor(t * fps) % a.n;
+        : cycle
+          ? cycleFrame(cycle, a.n)
+          : Math.floor(t * fps) % a.n;
   if (shadow > 0) {
     if (frameConfig.shadowMode === 'simple') drawShadow(ctx, x, y, shadow);
     else if (frameConfig.shadowMode === 'soft') {

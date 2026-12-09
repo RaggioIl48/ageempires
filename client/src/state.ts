@@ -7,7 +7,7 @@ import { HeightField } from '../../shared/terrain.ts';
 import { addExplored, computeVisible, type VisionSource } from '../../shared/vision.ts';
 import { setHeightField } from './view.ts';
 import { decodeBuilding, decodeEvent, decodeUnit, NODE_TYPES, TACTICAL_UNIT_TUPLE_LENGTH } from '../../shared/codec.ts';
-import { BUILDING_DEFS, FACTIONS, RELATIONS, TICK_MS, TILE_GRASS, type BuildingType, type FactionId, type Relation, type UnitType } from '../../shared/data.ts';
+import { BUILDING_DEFS, FACTIONS, RELATIONS, TICK_MS, TILE_GRASS, UNIT_DEFS, type BuildingType, type FactionId, type Relation, type UnitType } from '../../shared/data.ts';
 import {
   decodeTiles,
   type BuildingView,
@@ -24,11 +24,14 @@ import {
   type ServerMessage,
   type UnitView,
 } from '../../shared/protocol.ts';
-import { TickClock, posAt, type TickPos } from './motion.ts';
+import { TickClock, headingDelta, posAt, type TickPos } from './motion.ts';
+import type { Gait } from './unitAnim.ts';
 import { NO_TECHS, buildingMaxHp, stageOf, unitLabel, unitStats, type TechMask, type UnitStats } from '../../shared/stats.ts';
 
 /** Cuánto manda el giro de una orden recién dada antes de que el servidor confirme (ms). */
 export const AIM_MS = 600;
+/** Beyond this distance (tiles) a melee soldier is not striking its chosen target. */
+const MELEE_LOOK_REACH = 2.2;
 
 export interface ClientUnit {
   /** Tactical defaults are known only for tuples that include the tactical fields. */
@@ -55,6 +58,8 @@ export interface ClientUnit {
   hurtAt?: number;
   /** Cuándo lo derribó una carga (para animar la caída y el levantarse). */
   downAt?: number;
+  /** Gait measured on the drawn position (filled in by the renderer). */
+  gait?: Gait;
 }
 
 /** Unidad recién caída (para animar su muerte unos segundos). */
@@ -250,6 +255,10 @@ export class ClientState {
         }
         this.buildings.clear();
         this.units.clear();
+        // A new connection or match: the server steps may restart, so the drawing clock does too.
+        this.drawClock = new TickClock(TICK_MS);
+        this.stateGap = TICK_MS;
+        this.lastStateAt = 0;
         this.economy = null;
         this.economies.clear();
         this.effects = [];
@@ -299,6 +308,8 @@ export class ClientState {
       // Golpe nuevo confirmado por el servidor: el instante en que llegó (el paso `sk` fue
       // hace (k − sk) pasos). La animación pone el impacto ahí, a la vez que la vida que baja.
       if (v.sk !== undefined && v.sk !== old?.v.sk) cu.hitAt = now - Math.max(0, d.k - v.sk) * TICK_MS;
+      // The server stops reporting an old hit: the next fight starts on guard, not mid-swing.
+      else if (v.sk === undefined) cu.hitAt = undefined;
       if (old && v.hp < old.v.hp) {
         cu.hurtAt = now;
         if (v.owner === this.you) {
@@ -442,6 +453,7 @@ export class ClientState {
     const moving = (v.walk === 1 && cu.speed > 0.35) || cu.speed > 1.2;
     cu.moving = moving;
     if (!moving) [dx, dy] = [0, 0];
+    else if (cu.hist.length > 1) [dx, dy] = headingDelta(cu.hist);
     if (!moving && cu.aimUntil !== undefined && now < cu.aimUntil) return; // sigue mirando adonde se le ordenó
     if (!moving) {
       // Quieto: mira adonde dice el servidor (p. ej. el frente de la formación).
@@ -451,6 +463,13 @@ export class ClientState {
       }
       let t: { x: number; y: number } | null = null;
       if (v.targetId !== undefined && (v.state === 'attacking' || v.state === 'building')) t = this.targetPos(v.targetId);
+      // A melee soldier whose chosen target is far is fighting someone in the way: keep the
+      // server's facing instead of looking past the blocker.
+      if (t && v.state === 'attacking' && v.fc !== undefined && UNIT_DEFS[v.type].attack.type === 'melee') {
+        const b = this.buildings.get(v.targetId!);
+        const reach = MELEE_LOOK_REACH + (b ? BUILDING_DEFS[b.type].size / 2 : 0);
+        if (Math.hypot(t.x - v.x, t.y - v.y) > reach) t = null;
+      }
       else if (v.state === 'gathering') t = this.nodeNear(v.x, v.y);
       if (t) [dx, dy] = [t.x - v.x, t.y - v.y];
     }
