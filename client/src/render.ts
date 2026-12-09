@@ -12,12 +12,14 @@ import {
   TILE_WATER,
   type BuildingType,
   type FactionId,
+  type Relation,
 } from '../../shared/data.ts';
 import type { BuildingView, Formation, NodeView, UnitView } from '../../shared/protocol.ts';
 import { isUpgraded, strikeIntervalTicks } from '../../shared/stats.ts';
 import { TACTICAL_FLAGS } from '../../shared/tactics.ts';
 import { artFrameStats, beginArtFrame, drawDyingUnit, endArtFrame, sheetProjectile, type DrawUnit } from './art.ts';
 import { stepGait } from './unitAnim.ts';
+import { relationMark, showsRoutFlag } from './unitMarks.ts';
 import { drawMissile, drawStuck, flightArc, projectileFor, sticks, tumbleAngle, type ProjectileLook } from './projectiles.ts';
 import { buildFogIndex, paintFog } from './fogmap.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
@@ -66,6 +68,9 @@ const GATE_OPEN_DIST = 2.6;
 const GATE_SWING_MS = 700;
 const SHAKE_PX = 2.5;
 const RANGE_SEGMENTS = 56;
+/** Below this zoom the relation rings would only add noise: the standards still tell the sides apart. */
+const MARKS_MIN_ZOOM = 0.65;
+const MARKED_RELATIONS: readonly Relation[] = ['war', 'ally', 'peace'];
 
 function ringColor(state: ClientState, owner: number): string {
   const rel = state.relationTo(owner);
@@ -240,6 +245,8 @@ export class Renderer {
   private drawList: Drawable[] = [];
   private flatList: BuildingView[] = [];
   private regPool: RegStandardAgg[] = [];
+  /** Reused per frame: x, y, ring radius of the units of each relation. */
+  private relationSpots: Record<Relation, number[]> = { war: [], ally: [], peace: [] };
   private regMap = new Map<number, RegStandardAgg>();
   private rangeRings: { px: number; py: number; rx: number; ry: number }[] = [];
   private puffOut: PuffSample = { x: 0, y: 0, r: 0, a: 0 };
@@ -654,10 +661,12 @@ export class Renderer {
       else drawBuilding(ctx, b, state.color(b.owner), state.faction(b.owner));
     }
 
+    this.drawRelationMarks(ctx, state, list, sel, cam.zoom);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       if (d.k === 'unit' && sel.units.has(d.cu!.v.id)) {
         const r = UNIT_LOOK[d.cu!.v.type].ring;
+        ellipse(ctx, d.px, d.py, r, r / 2, null, 'rgba(0,0,0,0.55)', 3.2); // reads on any ground
         ellipse(ctx, d.px, d.py, r, r / 2, null, ringColor(state, d.cu!.v.owner), 1.5);
       } else if (d.k === 'node' && sel.node === d.n!.id) {
         outlineFootprint(ctx, d.n!.tx, d.n!.ty, 1, '#ffe27a');
@@ -850,7 +859,7 @@ export class Renderer {
         if (u.morale !== undefined && !u.rout && (chosen || (!far && u.morale < 45))) {
           moraleBar(ctx, d.px, topY - 0.5, u.morale / 100);
         }
-        if (u.rout) whiteFlag(ctx, d.px, topY - 6, now + u.id * 97);
+        if (u.rout && showsRoutFlag(u.id, u.rg, chosen)) whiteFlag(ctx, d.px, topY - 6, now + u.id * 97);
         if (u.rank && (chosen || !far)) chevrons(ctx, d.px - 13, topY - 1, u.rank);
         if (u.type === 'general') generalBanner(ctx, d.px + 9, topY + 6, state.color(u.owner), now + u.id * 31);
       } else if (d.k === 'building') {
@@ -1253,6 +1262,43 @@ export class Renderer {
     }
   }
 
+  /** Ground rings that tell whose soldier is whose: one stroked path per relation, never per unit. */
+  private drawRelationMarks(
+    ctx: CanvasRenderingContext2D,
+    state: ClientState,
+    list: Drawable[],
+    sel: { units: Set<number> },
+    zoom: number,
+  ): void {
+    if (state.spectator || zoom < MARKS_MIN_ZOOM) return;
+    const spots = this.relationSpots;
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      if (d.k !== 'unit') continue;
+      const u = d.cu!.v;
+      if (u.dn || sel.units.has(u.id)) continue; // the selection ring already says whose he is
+      const rel = state.relationTo(u.owner);
+      if (rel !== 'own') spots[rel].push(d.px, d.py, UNIT_LOOK[u.type].ring);
+    }
+    for (const rel of MARKED_RELATIONS) {
+      const s = spots[rel];
+      const mark = relationMark(rel, false);
+      if (!s.length || !mark) continue;
+      ctx.setLineDash(mark.dash);
+      ctx.strokeStyle = mark.color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < s.length; i += 3) {
+        const x = s[i], y = s[i + 1], r = s[i + 2];
+        ctx.moveTo(x + r, y);
+        ctx.ellipse(x, y, r, r / 2, 0, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      s.length = 0;
+    }
+    ctx.setLineDash([]);
+  }
+
   private drawStandards(
     ctx: CanvasRenderingContext2D,
     state: ClientState,
@@ -1339,12 +1385,15 @@ export class Renderer {
       const uy = dy / len;
       const px = -uy;
       const py = ux;
-      ctx.strokeStyle = 'rgba(255, 226, 122, 0.85)';
-      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(tip.px - ux * 5 + px * 5, tip.py - uy * 5 + py * 3.5);
       ctx.lineTo(tip.px, tip.py);
       ctx.lineTo(tip.px - ux * 5 - px * 5, tip.py - uy * 5 - py * 3.5);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = 3.4;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 226, 122, 0.95)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
 
@@ -1367,9 +1416,13 @@ export class Renderer {
       ctx.lineTo(x + 0.75, y - 8);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = r.chosen ? '#ffffff' : 'rgba(0,0,0,0.6)';
-      ctx.lineWidth = r.chosen ? 1.3 : 0.8;
+      // Another player's standard is edged like their ground rings (enemy, ally or at peace).
+      const mark = r.chosen ? null : relationMark(state.relationTo(r.owner), state.spectator);
+      ctx.strokeStyle = r.chosen ? '#ffffff' : mark ? mark.color : 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = r.chosen || mark ? 1.3 : 0.8;
+      if (mark) ctx.setLineDash(mark.dash);
       ctx.stroke();
+      if (mark) ctx.setLineDash([]);
 
       if (showDetails && !routing) {
         // Faction crest stripe along pole edge

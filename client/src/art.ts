@@ -11,6 +11,7 @@ import type { BuildingView, UnitView } from '../../shared/protocol.ts';
 import { stickyRow } from './motion.ts';
 import { attackFrame, chargeFrame, defaultHit, firingOnTheMove, swingStillRecovering } from './attackSync.ts';
 import { advanceCycle, cycleFrame, type Cycle } from './unitAnim.ts';
+import { shadowStyle } from './unitMarks.ts';
 import { QUALITY_CONFIGS, type QualityConfig } from './graphics.ts';
 
 interface AnimMeta {
@@ -587,11 +588,7 @@ export function drawSpriteUnit(
           ? cycleFrame(cycle, a.n)
           : Math.floor(t * fps) % a.n;
   if (shadow > 0) {
-    if (frameConfig.shadowMode === 'simple') drawShadow(ctx, x, y, shadow);
-    else if (frameConfig.shadowMode === 'soft') {
-      if (rider) drawLongShadow(ctx, x, y, face, shadow);
-      else drawShadow(ctx, x, y, shadow);
-    } else if (rider || sheet.anims.run) drawLongShadow(ctx, x, y, face, shadow);
+    if (shadowStyle(frameConfig.shadowMode, rider) === 'long') drawLongShadow(ctx, x, y, face, shadow);
     else drawShadow(ctx, x, y, shadow);
   }
   const row = rowOf(u, sheet, a.d, face);
@@ -659,8 +656,10 @@ export function drawShadow(ctx: CanvasRenderingContext2D, x: number, y: number, 
     shadowImg.height = 32;
     const g = shadowImg.getContext('2d')!;
     const grad = g.createRadialGradient(32, 16, 2, 32, 16, 32);
-    grad.addColorStop(0, 'rgba(0,0,0,0.42)');
-    grad.addColorStop(0.55, 'rgba(0,0,0,0.26)');
+    // A darker contact core under the feet, fading softly outwards.
+    grad.addColorStop(0, 'rgba(0,0,0,0.56)');
+    grad.addColorStop(0.28, 'rgba(0,0,0,0.44)');
+    grad.addColorStop(0.58, 'rgba(0,0,0,0.24)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.setTransform(1, 0, 0, 0.5, 0, 8);
     g.fillStyle = grad;
