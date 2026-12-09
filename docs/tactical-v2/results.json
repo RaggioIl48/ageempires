@@ -1,0 +1,1248 @@
+{
+  "seeds": 20,
+  "scenarios": {
+    "30v90": [
+      {
+        "variant": "rotate-frontal",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 183.3,
+        "dead": {
+          "blue": 14.6,
+          "red": 33.9
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 35.9,
+          "red": 5.6
+        },
+        "factors": [
+          "Red won in 184.5 s: Blue broke with 50% of its men still alive (2 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 36% of its living men at a time on average (peak 11 of 30).",
+          "Blue killed 2.3 enemies for each man it lost.",
+          "Blue morale drained by: army 43%, casualties 38%.",
+          "Red morale drained by: casualties 55%, army 27%.",
+          "43% of Blue's damage came from missiles.",
+          "Red struck uphill: damage ×0.93 on average.",
+          "Blue struck from above: damage ×1.04 on average.",
+          "13% of Red's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "static-frontal",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 195.5,
+        "dead": {
+          "blue": 16.1,
+          "red": 29.9
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 30,
+          "red": 6
+        },
+        "factors": [
+          "Red won in 195.7 s: Blue broke with 47% of its men still alive (2 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 30% of its living men at a time on average (peak 11 of 30).",
+          "Blue killed 1.9 enemies for each man it lost.",
+          "Blue morale drained by: army 39%, casualties 38%.",
+          "Red morale drained by: casualties 52%, army 22%, routingFriends 17%.",
+          "Red struck uphill: damage ×0.92 on average.",
+          "33% of Blue's damage came from missiles.",
+          "Blue struck from above: damage ×1.06 on average.",
+          "14% of Red's damage came from missiles.",
+          "5% of Blue's damage landed on enemy flanks or rears."
+        ]
+      },
+      {
+        "variant": "spear-reserve-frontal",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 163.3,
+        "dead": {
+          "blue": 15.6,
+          "red": 23.5
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 32.7,
+          "red": 5
+        },
+        "factors": [
+          "Red won in 165.3 s: Blue broke with 47% of its men still alive (2 routs).",
+          "Red fought with 5% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 33% of its living men at a time on average (peak 11 of 30).",
+          "Blue killed 1.5 enemies for each man it lost.",
+          "Blue morale drained by: casualties 43%, army 39%.",
+          "Red morale drained by: casualties 62%, army 21%.",
+          "40% of Blue's damage came from missiles.",
+          "Red struck uphill: damage ×0.93 on average.",
+          "Blue struck from above: damage ×1.05 on average.",
+          "14% of Red's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "forward-frontal",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 107.7,
+        "dead": {
+          "blue": 18,
+          "red": 12.7
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 23.9,
+          "red": 5.9
+        },
+        "factors": [
+          "Red won in 109.4 s: Blue broke with 40% of its men still alive (3 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 24% of its living men at a time on average (peak 11 of 30).",
+          "Blue morale drained by: army 42%, casualties 35%.",
+          "Red morale drained by: casualties 71%, army 23%.",
+          "49% of Red's damage came from missiles.",
+          "27% of Blue's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "rotate-archers",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 226.6,
+        "dead": {
+          "blue": 17,
+          "red": 18.1
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 13.6,
+          "red": 2.6
+        },
+        "factors": [
+          "Red won in 234.2 s: Blue broke with 43% of its men still alive (4 routs).",
+          "Red fought with 2% of its living men at a time on average (peak 12 of 90).",
+          "Red struck uphill: damage ×0.76 on average.",
+          "Blue fought with 13% of its living men at a time on average (peak 6 of 30).",
+          "Blue struck from above: damage ×1.16 on average.",
+          "Blue morale drained by: army 48%, casualties 30%, leader 16%.",
+          "Red morale drained by: casualties 59%, army 22%, routingFriends 16%.",
+          "66% of Red's damage came from missiles.",
+          "13% of Blue's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "rotate-flank",
+        "seeds": 20,
+        "wins": {
+          "blue": 10,
+          "red": 10,
+          "none": 0
+        },
+        "seconds": 251.7,
+        "dead": {
+          "blue": 14.4,
+          "red": 25.8
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 18.5,
+          "red": 4.2
+        },
+        "factors": [
+          "Red won in 229.5 s: Blue broke with 50% of its men still alive (6 routs).",
+          "Red fought with 5% of its living men at a time on average (peak 8 of 90).",
+          "Blue fought with 21% of its living men at a time on average (peak 10 of 30).",
+          "Blue killed 1.6 enemies for each man it lost.",
+          "Blue morale drained by: casualties 33%, army 29%.",
+          "Red morale drained by: casualties 37%, routingFriends 31%, army 21%.",
+          "21% of Red's damage landed on enemy flanks or rears.",
+          "Blue struck from above: damage ×1.04 on average.",
+          "4% of Blue's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "rotate-combined",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 154,
+        "dead": {
+          "blue": 16,
+          "red": 16.5
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 20.2,
+          "red": 4.6
+        },
+        "factors": [
+          "Red won in 154.9 s: Blue broke with 47% of its men still alive (3 routs).",
+          "Red fought with 4% of its living men at a time on average (peak 12 of 90).",
+          "Blue fought with 19% of its living men at a time on average (peak 10 of 30).",
+          "Red struck uphill: damage ×0.79 on average.",
+          "72% of Red's damage came from missiles.",
+          "Blue morale drained by: army 45%, casualties 37%.",
+          "Red morale drained by: casualties 58%, army 29%.",
+          "Blue struck from above: damage ×1.05 on average.",
+          "7% of Red's damage landed on enemy flanks or rears.",
+          "3% of Blue's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "open-frontal",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 139,
+        "dead": {
+          "blue": 12.6,
+          "red": 23.5
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 28,
+          "red": 5.7
+        },
+        "factors": [
+          "Red won in 140.5 s: Blue broke with 60% of its men still alive (2 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 21 of 90).",
+          "Blue fought with 30% of its living men at a time on average (peak 13 of 30).",
+          "Blue killed 2.1 enemies for each man it lost.",
+          "Blue morale drained by: casualties 42%, army 29%.",
+          "Red morale drained by: casualties 56%, army 16%.",
+          "38% of Blue's damage came from missiles.",
+          "6% of Blue's damage landed on enemy flanks or rears.",
+          "5% of Red's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "rotate-frontal-tired",
+        "seeds": 20,
+        "wins": {
+          "blue": 19,
+          "red": 1,
+          "none": 0
+        },
+        "seconds": 253.1,
+        "dead": {
+          "blue": 14.8,
+          "red": 37
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 25.4,
+          "red": 4.6
+        },
+        "factors": [
+          "Blue held its position until time ran out (420 s): Red lost 37 of 90 and gave up the attack.",
+          "Red fought with 3% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 11% of its living men at a time on average (peak 11 of 30).",
+          "Blue killed 2.3 enemies for each man it lost.",
+          "Red struck uphill: damage ×0.86 on average.",
+          "Blue morale drained by: army 48%, casualties 36%.",
+          "Red morale drained by: routingFriends 38%, army 28%, casualties 28%.",
+          "38% of Red's damage came from missiles.",
+          "37% of Blue's damage came from missiles.",
+          "Blue struck from above: damage ×1.05 on average."
+        ]
+      },
+      {
+        "variant": "open-frontal-tired",
+        "seeds": 20,
+        "wins": {
+          "blue": 1,
+          "red": 19,
+          "none": 0
+        },
+        "seconds": 155.7,
+        "dead": {
+          "blue": 10.9,
+          "red": 23.8
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 24.4,
+          "red": 5.4
+        },
+        "factors": [
+          "Red won in 149.6 s: Blue broke with 67% of its men still alive (2 routs).",
+          "Red fought with 5% of its living men at a time on average (peak 19 of 90).",
+          "Blue fought with 23% of its living men at a time on average (peak 13 of 30).",
+          "Blue killed 2.2 enemies for each man it lost.",
+          "Blue morale drained by: casualties 40%, army 22%, flank 17%.",
+          "Red morale drained by: casualties 56%.",
+          "22% of Blue's damage came from missiles.",
+          "6% of Blue's damage landed on enemy flanks or rears.",
+          "Red ended tired (stamina 40).",
+          "2% of Red's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "open-frontal-spearheavy",
+        "seeds": 20,
+        "wins": {
+          "blue": 1,
+          "red": 19,
+          "none": 0
+        },
+        "seconds": 151.4,
+        "dead": {
+          "blue": 12.6,
+          "red": 33.3
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 28.1,
+          "red": 5.5
+        },
+        "factors": [
+          "Red won in 143.1 s: Blue broke with 63% of its men still alive (2 routs).",
+          "Red fought with 5% of its living men at a time on average (peak 7 of 90).",
+          "Blue fought with 30% of its living men at a time on average (peak 13 of 30).",
+          "Blue killed 2.9 enemies for each man it lost.",
+          "Blue morale drained by: casualties 38%, army 29%.",
+          "Red morale drained by: casualties 52%, army 19%, routingFriends 16%.",
+          "29% of Blue's damage came from missiles.",
+          "6% of Blue's damage landed on enemy flanks or rears."
+        ]
+      },
+      {
+        "variant": "rotate-frontal-spearheavy",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 189.8,
+        "dead": {
+          "blue": 13.1,
+          "red": 42.9
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 26.6,
+          "red": 5.5
+        },
+        "factors": [
+          "Blue won in 181.4 s: Red broke with 52% of its men still alive (7 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 27% of its living men at a time on average (peak 11 of 30).",
+          "Blue killed 3.6 enemies for each man it lost.",
+          "Blue morale drained by: casualties 55%, army 45%.",
+          "Red morale drained by: casualties 40%, routingFriends 29%, army 22%.",
+          "Red struck uphill: damage ×0.92 on average.",
+          "26% of Blue's damage came from missiles.",
+          "Blue struck from above: damage ×1.04 on average.",
+          "17% of Red's damage came from missiles."
+        ]
+      },
+      {
+        "variant": "rotate-frontal-tired-spearheavy",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 210.4,
+        "dead": {
+          "blue": 12.4,
+          "red": 37.7
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 21.9,
+          "red": 5.5
+        },
+        "factors": [
+          "Blue won in 227.9 s: Red broke with 59% of its men still alive (11 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 15 of 90).",
+          "Blue fought with 18% of its living men at a time on average (peak 11 of 30).",
+          "Red struck uphill: damage ×0.82 on average.",
+          "Blue killed 2.5 enemies for each man it lost.",
+          "Blue morale drained by: casualties 52%, army 48%.",
+          "Red morale drained by: routingFriends 39%, casualties 28%, army 24%.",
+          "54% of Red's damage came from missiles.",
+          "Blue struck from above: damage ×1.05 on average.",
+          "26% of Blue's damage came from missiles.",
+          "Red ended tired (stamina 37)."
+        ]
+      },
+      {
+        "variant": "open-frontal-tired-spearheavy",
+        "seeds": 20,
+        "wins": {
+          "blue": 18,
+          "red": 2,
+          "none": 0
+        },
+        "seconds": 163.4,
+        "dead": {
+          "blue": 10.2,
+          "red": 29.8
+        },
+        "start": {
+          "blue": 30,
+          "red": 90
+        },
+        "participation": {
+          "blue": 22.3,
+          "red": 6.2
+        },
+        "factors": [
+          "Blue won in 148.8 s: Red broke with 70% of its men still alive (6 routs).",
+          "Red fought with 6% of its living men at a time on average (peak 20 of 90).",
+          "Blue fought with 23% of its living men at a time on average (peak 13 of 30).",
+          "Blue killed 3.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 44%, army 29%, flank 27%.",
+          "Red morale drained by: casualties 42%, routingFriends 23%.",
+          "21% of Blue's damage came from missiles.",
+          "14% of Red's damage came from missiles.",
+          "Red ended tired (stamina 40).",
+          "5% of Blue's damage landed on enemy flanks or rears."
+        ]
+      }
+    ],
+    "infantry-cavalry": [
+      {
+        "variant": "front",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 32.5,
+        "dead": {
+          "blue": 6,
+          "red": 0
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 36.9,
+          "red": 37.8
+        },
+        "factors": [
+          "Red won in 31.7 s: Blue broke with 50% of its men still alive (1 routs).",
+          "Blue fought with 36% of its living men at a time on average (peak 5 of 12).",
+          "Red fought with 37% of its living men at a time on average (peak 5 of 8).",
+          "Red killed 6.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 73%, charge 20%.",
+          "Red morale drained by: casualties 63%, flank 37%.",
+          "Red: 2 charges landed, 0 stopped by braced spears.",
+          "12% of Blue's damage landed on enemy flanks or rears."
+        ]
+      },
+      {
+        "variant": "flank",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 39.3,
+        "dead": {
+          "blue": 1,
+          "red": 0
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 8.7,
+          "red": 12.5
+        },
+        "factors": [
+          "100% of Red's damage landed on enemy flanks or rears.",
+          "Red won in 39.4 s: Blue broke with 92% of its men still alive (1 routs).",
+          "Blue fought with 9% of its living men at a time on average (peak 1 of 12).",
+          "Red fought with 13% of its living men at a time on average (peak 1 of 8).",
+          "Blue morale drained by: flank 60%, casualties 25%.",
+          "Red morale drained by: casualties 100%.",
+          "Red: 1 charges landed, 0 stopped by braced spears."
+        ]
+      },
+      {
+        "variant": "rear",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 29.3,
+        "dead": {
+          "blue": 2,
+          "red": 0
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 18.2,
+          "red": 25
+        },
+        "factors": [
+          "100% of Red's damage landed on enemy flanks or rears.",
+          "Red won in 29.3 s: Blue broke with 83% of its men still alive (1 routs).",
+          "Blue fought with 18% of its living men at a time on average (peak 2 of 12).",
+          "Red fought with 25% of its living men at a time on average (peak 2 of 8).",
+          "Red killed 2.0 enemies for each man it lost.",
+          "Blue morale drained by: flank 51%, casualties 31%, charge 18%.",
+          "Red morale drained by: casualties 100%.",
+          "Red: 1 charges landed, 0 stopped by braced spears."
+        ]
+      }
+    ],
+    "spears-charge": [
+      {
+        "variant": "braced",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 16.2,
+        "dead": {
+          "blue": 0,
+          "red": 4
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 48.3,
+          "red": 80.3
+        },
+        "factors": [
+          "Blue won in 16.2 s: Red broke with 50% of its men still alive (1 routs).",
+          "Red: 0 charges landed, 1 stopped by braced spears.",
+          "Blue killed 4.0 enemies for each man it lost.",
+          "Blue fought with 48% of its living men at a time on average (peak 6 of 12).",
+          "Blue morale drained by: casualties 100%.",
+          "Red morale drained by: casualties 82%.",
+          "Red fought with 80% of its living men at a time on average (peak 5 of 8)."
+        ]
+      },
+      {
+        "variant": "marching",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 32.2,
+        "dead": {
+          "blue": 1.9,
+          "red": 2
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 26.5,
+          "red": 42
+        },
+        "factors": [
+          "100% of Red's damage landed on enemy flanks or rears.",
+          "Red won in 32.2 s: Blue broke with 83% of its men still alive (1 routs).",
+          "Blue fought with 26% of its living men at a time on average (peak 3 of 12).",
+          "Red fought with 42% of its living men at a time on average (peak 3 of 8).",
+          "Blue morale drained by: flank 58%, casualties 27%.",
+          "Red morale drained by: casualties 100%.",
+          "Red: 1 charges landed, 0 stopped by braced spears."
+        ]
+      },
+      {
+        "variant": "square",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 32.3,
+        "dead": {
+          "blue": 0,
+          "red": 3
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 14,
+          "red": 26.5
+        },
+        "factors": [
+          "Blue won in 32.1 s: Red broke with 63% of its men still alive (1 routs).",
+          "Red: 0 charges landed, 2 stopped by braced spears.",
+          "Blue fought with 14% of its living men at a time on average (peak 3 of 12).",
+          "Red fought with 26% of its living men at a time on average (peak 3 of 8).",
+          "Blue killed 3.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 100%.",
+          "Red morale drained by: casualties 66%, charge 25%.",
+          "17% of Blue's damage landed on enemy flanks or rears."
+        ]
+      },
+      {
+        "variant": "braced-downhill",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 16,
+        "dead": {
+          "blue": 0,
+          "red": 4
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 49.1,
+          "red": 81.7
+        },
+        "factors": [
+          "Blue won in 16 s: Red broke with 50% of its men still alive (1 routs).",
+          "Red: 0 charges landed, 1 stopped by braced spears.",
+          "Blue killed 4.0 enemies for each man it lost.",
+          "Blue fought with 49% of its living men at a time on average (peak 6 of 12).",
+          "Blue morale drained by: casualties 100%.",
+          "Red morale drained by: casualties 82%.",
+          "Red fought with 81% of its living men at a time on average (peak 5 of 8)."
+        ]
+      }
+    ],
+    "high-ground": [
+      {
+        "variant": "hill",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 50.5,
+        "dead": {
+          "blue": 8,
+          "red": 11
+        },
+        "start": {
+          "blue": 20,
+          "red": 20
+        },
+        "participation": {
+          "blue": 61.1,
+          "red": 67.7
+        },
+        "factors": [
+          "Blue won in 50.3 s: Red broke with 45% of its men still alive (1 routs).",
+          "Blue morale drained by: casualties 94%.",
+          "Red morale drained by: casualties 86%.",
+          "Blue fought with 61% of its living men at a time on average (peak 10 of 20).",
+          "Red struck uphill: damage ×0.90 on average.",
+          "Blue struck from above: damage ×1.10 on average.",
+          "Red fought with 68% of its living men at a time on average (peak 10 of 20)."
+        ]
+      },
+      {
+        "variant": "flat",
+        "seeds": 20,
+        "wins": {
+          "blue": 15,
+          "red": 4,
+          "none": 1
+        },
+        "seconds": 56.3,
+        "dead": {
+          "blue": 11,
+          "red": 11
+        },
+        "start": {
+          "blue": 20,
+          "red": 20
+        },
+        "participation": {
+          "blue": 68.8,
+          "red": 69
+        },
+        "factors": [
+          "Blue won in 56.1 s: Red broke with 45% of its men still alive (1 routs).",
+          "Blue morale drained by: casualties 83%, army 17%.",
+          "Red morale drained by: casualties 81%, army 19%.",
+          "Blue fought with 69% of its living men at a time on average (peak 10 of 20).",
+          "Red fought with 69% of its living men at a time on average (peak 10 of 20)."
+        ]
+      }
+    ],
+    "bridge": [
+      {
+        "variant": "bridge",
+        "seeds": 20,
+        "wins": {
+          "blue": 1,
+          "red": 19,
+          "none": 0
+        },
+        "seconds": 143,
+        "dead": {
+          "blue": 6.8,
+          "red": 8.7
+        },
+        "start": {
+          "blue": 12,
+          "red": 36
+        },
+        "participation": {
+          "blue": 25.6,
+          "red": 6.5
+        },
+        "factors": [
+          "Red won in 132.7 s: Blue broke with 42% of its men still alive (1 routs).",
+          "Red fought with 7% of its living men at a time on average (peak 3 of 36).",
+          "Blue fought with 27% of its living men at a time on average (peak 3 of 12).",
+          "Blue morale drained by: casualties 52%, army 48%.",
+          "Red morale drained by: casualties 47%, army 22%, flank 22%.",
+          "33% of Blue's damage landed on enemy flanks or rears.",
+          "Blue ended tired (stamina 34)."
+        ]
+      },
+      {
+        "variant": "ford",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 53.1,
+        "dead": {
+          "blue": 7,
+          "red": 8
+        },
+        "start": {
+          "blue": 12,
+          "red": 36
+        },
+        "participation": {
+          "blue": 84.5,
+          "red": 26.1
+        },
+        "factors": [
+          "Blue won in 53.3 s: Red broke with 78% of its men still alive (2 routs).",
+          "Red fought with 26% of its living men at a time on average (peak 10 of 36).",
+          "34% of Blue's damage landed on enemy flanks or rears.",
+          "Blue morale drained by: casualties 81%, army 19%.",
+          "Red morale drained by: flank 48%, casualties 47%.",
+          "Blue fought with 85% of its living men at a time on average (peak 10 of 12)."
+        ]
+      }
+    ],
+    "flank-defence": [
+      {
+        "variant": "front",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 44.4,
+        "dead": {
+          "blue": 8,
+          "red": 6
+        },
+        "start": {
+          "blue": 12,
+          "red": 18
+        },
+        "participation": {
+          "blue": 57.7,
+          "red": 27.2
+        },
+        "factors": [
+          "Red won in 44.5 s: Blue broke with 33% of its men still alive (1 routs).",
+          "Red fought with 27% of its living men at a time on average (peak 7 of 18).",
+          "Red: 0 charges landed, 1 stopped by braced spears.",
+          "Blue morale drained by: casualties 77%, army 17%.",
+          "Red morale drained by: casualties 67%, army 17%.",
+          "Blue fought with 58% of its living men at a time on average (peak 5 of 12)."
+        ]
+      },
+      {
+        "variant": "flank",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 28.9,
+        "dead": {
+          "blue": 6,
+          "red": 2
+        },
+        "start": {
+          "blue": 12,
+          "red": 18
+        },
+        "participation": {
+          "blue": 77.1,
+          "red": 37.2
+        },
+        "factors": [
+          "Red won in 28.7 s: Blue broke with 50% of its men still alive (1 routs).",
+          "Red fought with 37% of its living men at a time on average (peak 8 of 18).",
+          "Red killed 3.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 67%.",
+          "Red morale drained by: casualties 82%.",
+          "Red: 1 charges landed, 0 stopped by braced spears.",
+          "Blue fought with 77% of its living men at a time on average (peak 8 of 12).",
+          "6% of Red's damage landed on enemy flanks or rears."
+        ]
+      },
+      {
+        "variant": "rear",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 35.4,
+        "dead": {
+          "blue": 9,
+          "red": 3
+        },
+        "start": {
+          "blue": 12,
+          "red": 18
+        },
+        "participation": {
+          "blue": 82.5,
+          "red": 35.6
+        },
+        "factors": [
+          "Red won in 35.4 s: Blue broke with 25% of its men still alive (1 routs).",
+          "Red fought with 36% of its living men at a time on average (peak 6 of 18).",
+          "Red killed 3.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 83%.",
+          "Red morale drained by: casualties 75%, army 19%.",
+          "Blue fought with 83% of its living men at a time on average (peak 7 of 12)."
+        ]
+      },
+      {
+        "variant": "square-rear",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 54.2,
+        "dead": {
+          "blue": 8,
+          "red": 2
+        },
+        "start": {
+          "blue": 12,
+          "red": 18
+        },
+        "participation": {
+          "blue": 30.2,
+          "red": 13.6
+        },
+        "factors": [
+          "Red won in 54.1 s: Blue broke with 33% of its men still alive (1 routs).",
+          "Red fought with 14% of its living men at a time on average (peak 3 of 18).",
+          "Blue fought with 30% of its living men at a time on average (peak 3 of 12).",
+          "Red: 0 charges landed, 1 stopped by braced spears.",
+          "Red killed 4.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 77%, army 23%.",
+          "Red morale drained by: casualties 61%, charge 32%."
+        ]
+      }
+    ],
+    "fatigue": [
+      {
+        "variant": "rested",
+        "seeds": 20,
+        "wins": {
+          "blue": 9,
+          "red": 11,
+          "none": 0
+        },
+        "seconds": 40.5,
+        "dead": {
+          "blue": 8,
+          "red": 8
+        },
+        "start": {
+          "blue": 15,
+          "red": 15
+        },
+        "participation": {
+          "blue": 65,
+          "red": 64.9
+        },
+        "factors": [
+          "Red won in 40.6 s: Blue broke with 47% of its men still alive (1 routs).",
+          "Blue morale drained by: casualties 82%, army 18%.",
+          "Red morale drained by: casualties 83%, army 17%.",
+          "Red fought with 65% of its living men at a time on average (peak 7 of 15).",
+          "Blue fought with 65% of its living men at a time on average (peak 7 of 15)."
+        ]
+      },
+      {
+        "variant": "tired",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 35.1,
+        "dead": {
+          "blue": 5,
+          "red": 7
+        },
+        "start": {
+          "blue": 15,
+          "red": 15
+        },
+        "participation": {
+          "blue": 55.9,
+          "red": 61
+        },
+        "factors": [
+          "Blue won in 35.1 s: Red broke with 53% of its men still alive (1 routs).",
+          "Red ended exhausted (stamina 0).",
+          "Blue morale drained by: casualties 96%.",
+          "Red morale drained by: casualties 90%.",
+          "Blue fought with 56% of its living men at a time on average (peak 7 of 15).",
+          "Red fought with 61% of its living men at a time on average (peak 7 of 15)."
+        ]
+      },
+      {
+        "variant": "exhausted",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 34.7,
+        "dead": {
+          "blue": 5,
+          "red": 7
+        },
+        "start": {
+          "blue": 15,
+          "red": 15
+        },
+        "participation": {
+          "blue": 54.3,
+          "red": 60.3
+        },
+        "factors": [
+          "Blue won in 34.7 s: Red broke with 53% of its men still alive (1 routs).",
+          "Red ended exhausted (stamina 0).",
+          "Blue morale drained by: casualties 97%.",
+          "Red morale drained by: casualties 91%.",
+          "Blue fought with 54% of its living men at a time on average (peak 7 of 15).",
+          "Red fought with 60% of its living men at a time on average (peak 7 of 15)."
+        ]
+      }
+    ],
+    "retreat": [
+      {
+        "variant": "stay",
+        "seeds": 20,
+        "wins": {
+          "blue": 12,
+          "red": 8,
+          "none": 0
+        },
+        "seconds": 86.9,
+        "dead": {
+          "blue": 11,
+          "red": 11.8
+        },
+        "start": {
+          "blue": 24,
+          "red": 24
+        },
+        "participation": {
+          "blue": 24.3,
+          "red": 24.7
+        },
+        "factors": [
+          "Blue won in 87.4 s: Red broke with 50% of its men still alive (2 routs).",
+          "Blue fought with 24% of its living men at a time on average (peak 6 of 24).",
+          "Red fought with 25% of its living men at a time on average (peak 6 of 24).",
+          "Blue morale drained by: casualties 65%, army 30%.",
+          "Red morale drained by: casualties 70%, army 26%."
+        ]
+      },
+      {
+        "variant": "walk",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 120.8,
+        "dead": {
+          "blue": 10,
+          "red": 11
+        },
+        "start": {
+          "blue": 24,
+          "red": 24
+        },
+        "participation": {
+          "blue": 15,
+          "red": 15.7
+        },
+        "factors": [
+          "Blue won in 120.8 s: Red broke with 54% of its men still alive (4 routs).",
+          "Blue fought with 15% of its living men at a time on average (peak 6 of 24).",
+          "Red fought with 15% of its living men at a time on average (peak 6 of 24).",
+          "Blue morale drained by: casualties 74%, army 26%.",
+          "Red morale drained by: casualties 56%, army 33%."
+        ]
+      },
+      {
+        "variant": "run",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 96.4,
+        "dead": {
+          "blue": 8.8,
+          "red": 10
+        },
+        "start": {
+          "blue": 24,
+          "red": 24
+        },
+        "participation": {
+          "blue": 17,
+          "red": 17.4
+        },
+        "factors": [
+          "Blue won in 95.8 s: Red broke with 58% of its men still alive (2 routs).",
+          "Blue fought with 17% of its living men at a time on average (peak 7 of 24).",
+          "Red fought with 17% of its living men at a time on average (peak 7 of 24).",
+          "Blue morale drained by: casualties 75%, army 19%.",
+          "Red morale drained by: casualties 81%.",
+          "5% of Red's damage landed on enemy flanks or rears."
+        ]
+      }
+    ],
+    "archers-cavalry": [
+      {
+        "variant": "unscreened",
+        "seeds": 20,
+        "wins": {
+          "blue": 0,
+          "red": 20,
+          "none": 0
+        },
+        "seconds": 12.9,
+        "dead": {
+          "blue": 5,
+          "red": 0
+        },
+        "start": {
+          "blue": 12,
+          "red": 8
+        },
+        "participation": {
+          "blue": 36.7,
+          "red": 62.5
+        },
+        "factors": [
+          "Red won in 13.2 s: Blue broke with 58% of its men still alive (1 routs).",
+          "95% of Blue's damage came from missiles.",
+          "Blue fought with 36% of its living men at a time on average (peak 3 of 12).",
+          "Red killed 5.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 84%.",
+          "Red morale drained by: casualties 100%.",
+          "Red fought with 63% of its living men at a time on average (peak 5 of 8).",
+          "Red: 1 charges landed, 0 stopped by braced spears."
+        ]
+      },
+      {
+        "variant": "screened",
+        "seeds": 20,
+        "wins": {
+          "blue": 20,
+          "red": 0,
+          "none": 0
+        },
+        "seconds": 14.8,
+        "dead": {
+          "blue": 0,
+          "red": 4
+        },
+        "start": {
+          "blue": 24,
+          "red": 8
+        },
+        "participation": {
+          "blue": 25,
+          "red": 80.3
+        },
+        "factors": [
+          "Blue won in 14.7 s: Red broke with 50% of its men still alive (1 routs).",
+          "Blue fought with 25% of its living men at a time on average (peak 12 of 24).",
+          "Red: 0 charges landed, 1 stopped by braced spears.",
+          "Blue killed 4.0 enemies for each man it lost.",
+          "Blue morale drained by: casualties 100%.",
+          "Red morale drained by: casualties 82%.",
+          "Red fought with 81% of its living men at a time on average (peak 5 of 8).",
+          "1% of Blue's damage came from missiles."
+        ]
+      }
+    ]
+  },
+  "bench": [
+    {
+      "regiments": 10,
+      "men": 200,
+      "msPerSimSecond": 1.27,
+      "worstStepMs": 1.09,
+      "simSeconds": 70.9,
+      "loadAt10Hz": 0.001
+    },
+    {
+      "regiments": 20,
+      "men": 400,
+      "msPerSimSecond": 3.35,
+      "worstStepMs": 1.67,
+      "simSeconds": 76.2,
+      "loadAt10Hz": 0.003
+    },
+    {
+      "regiments": 40,
+      "men": 800,
+      "msPerSimSecond": 8.44,
+      "worstStepMs": 2.76,
+      "simSeconds": 92.5,
+      "loadAt10Hz": 0.008
+    },
+    {
+      "regiments": 80,
+      "men": 1600,
+      "msPerSimSecond": 26.25,
+      "worstStepMs": 5.38,
+      "simSeconds": 108.8,
+      "loadAt10Hz": 0.026
+    },
+    {
+      "regiments": 160,
+      "men": 3200,
+      "msPerSimSecond": 71.1,
+      "worstStepMs": 17.06,
+      "simSeconds": 120,
+      "loadAt10Hz": 0.071
+    },
+    {
+      "regiments": 320,
+      "men": 6400,
+      "msPerSimSecond": 190.68,
+      "worstStepMs": 34.95,
+      "simSeconds": 120,
+      "loadAt10Hz": 0.191
+    }
+  ]
+}

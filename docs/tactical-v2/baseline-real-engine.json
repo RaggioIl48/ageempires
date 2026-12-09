@@ -1,0 +1,114 @@
+[
+  {
+    "name": "B1 30 v 90, pass on high ground",
+    "seconds": 34.3,
+    "winner": 2,
+    "sides": {
+      "1": {
+        "start": 30,
+        "alive": 16,
+        "dead": 14,
+        "steady": 6,
+        "routing": 10,
+        "routs": 23,
+        "rallies": 0,
+        "dmg": {
+          "melee": 333,
+          "ranged": 0,
+          "charge": 0,
+          "trample": 0,
+          "splash": 0
+        },
+        "charges": 0,
+        "braced": 0,
+        "flankHits": 9,
+        "rearHits": 2
+      },
+      "2": {
+        "start": 90,
+        "alive": 90,
+        "dead": 0,
+        "steady": 90,
+        "routing": 0,
+        "routs": 0,
+        "rallies": 0,
+        "dmg": {
+          "melee": 1565,
+          "ranged": 0,
+          "charge": 0,
+          "trample": 0,
+          "splash": 0
+        },
+        "charges": 0,
+        "braced": 0,
+        "flankHits": 69,
+        "rearHits": 24
+      }
+    },
+    "terrain": {
+      "forestCover": 0,
+      "elevUp": 0,
+      "elevDown": 0
+    },
+    "blocked": 0,
+    "contactDenied": 999,
+    "simMs": 404.3,
+    "msPerStep": 1.179
+  },
+  {
+    "name": "B2 30 v 90, open flat ground",
+    "seconds": 27.7,
+    "winner": 2,
+    "sides": {
+      "1": {
+        "start": 30,
+        "alive": 18,
+        "dead": 12,
+        "steady": 6,
+        "routing": 12,
+        "routs": 24,
+        "rallies": 0,
+        "dmg": {
+          "melee": 401,
+          "ranged": 0,
+          "charge": 0,
+          "trample": 0,
+          "splash": 0
+        },
+        "charges": 0,
+        "braced": 0,
+        "flankHits": 7,
+        "rearHits": 1
+      },
+      "2": {
+        "start": 90,
+        "alive": 90,
+        "dead": 0,
+        "steady": 90,
+        "routing": 0,
+        "routs": 0,
+        "rallies": 0,
+        "dmg": {
+          "melee": 1539,
+          "ranged": 0,
+          "charge": 0,
+          "trample": 0,
+          "splash": 0
+        },
+        "charges": 0,
+        "braced": 0,
+        "flankHits": 73,
+        "rearHits": 15
+      }
+    },
+    "terrain": {
+      "forestCover": 0,
+      "elevUp": 0,
+      "elevDown": 0
+    },
+    "blocked": 0,
+    "contactDenied": 1150,
+    "simMs": 178.5,
+    "msPerStep": 0.645
+  }
+]
