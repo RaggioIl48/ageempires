@@ -186,12 +186,18 @@ export function startGameServer(opts: GameServerOptions): Promise<RunningServer>
       }
     }
   };
-  const timer = opts.autoTick === false ? null : setInterval(tick, TICK_MS);
 
   return new Promise((resolvePromise, reject) => {
-    http.once('error', reject);
+    const rejectBind = (error: Error) => {
+      wss.close();
+      reject(error);
+    };
+    // The WebSocket server forwards errors from its attached HTTP server.
+    wss.once('error', rejectBind);
     http.listen(opts.port, opts.host ?? '0.0.0.0', () => {
+      wss.off('error', rejectBind);
       port = (http.address() as AddressInfo).port;
+      const timer = opts.autoTick === false ? null : setInterval(tick, TICK_MS);
       if (opts.autoTunnel) tunnel?.start();
       let closing = false;
       resolvePromise({
