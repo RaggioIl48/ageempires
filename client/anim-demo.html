@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Unit animation demo</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #1d2218; color: #f3ead2; font: 13px system-ui, sans-serif; }
+      header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px; background: #2b2418; }
+      header b { color: #ffe27a; }
+      nav { margin-left: auto; }
+      a { color: #cfe3ff; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <!-- Development only (npm run dev:client → /anim-demo.html?scene=battle): not part of the game build. -->
+    <header></header>
+    <canvas id="c"></canvas>
+    <script type="module" src="./src/animDemo.ts"></script>
+  </body>
+</html>

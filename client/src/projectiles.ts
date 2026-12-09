@@ -93,9 +93,18 @@ export function drawMissile(ctx: CanvasRenderingContext2D, look: ProjectileLook,
 export function drawStuck(ctx: CanvasRenderingContext2D, look: ProjectileLook, x: number, y: number, ang: number): void {
   const c = Math.cos(ang), s = Math.sin(ang);
   if (look === 'axe') {
-    stroke(ctx, x, y - 1, x - c * 4, y - 5 - s * 2, '#6b4a2a', 1.6);
-    ctx.fillStyle = '#b9c0c6';
-    ctx.fillRect(x - 2, y - 2, 4, 2.5);
+    // The blade bitten into the ground as a wedge, the haft leaning back out of it.
+    stroke(ctx, x, y - 2, x - c * 4.5, y - 7 - s * 2, '#6b4a2a', 1.6);
+    ctx.fillStyle = '#c3cad0';
+    ctx.strokeStyle = '#3f454b';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(x - 3, y - 3.5);
+    ctx.lineTo(x + 2.5, y - 2.5);
+    ctx.lineTo(x + 0.5, y + 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     return;
   }
   const k = look === 'javelin' ? 2 : look === 'bolt' ? 1.3 : 1;
