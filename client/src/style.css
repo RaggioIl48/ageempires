@@ -1826,7 +1826,26 @@ img.portrait {
   font-size: 14px;
 }
 
-/* Modo online en el panel del profesor. */
+#connection-notice {
+  position: fixed;
+  z-index: 80;
+  inset: 54px 12px auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 7px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #21180f;
+  color: #f6e5c1;
+  text-align: center;
+  pointer-events: none;
+}
+#connection-notice:empty {
+  display: none;
+}
+
+/* Public connection in the teacher panel. */
 .online-box {
   margin: 0 0 14px;
   padding: 10px 12px;
@@ -1838,9 +1857,9 @@ img.portrait {
 .online-box[data-state='on'] {
   border-color: #6fbf73;
 }
-.online-box .big-link {
-  font-size: 16px;
-  padding: 2px 6px;
+.join-link {
+  color: #f6d68d;
+  overflow-wrap: anywhere;
   user-select: all;
 }
 

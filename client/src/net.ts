@@ -5,18 +5,23 @@ import type { ClientMessage, Command, ServerMessage } from '../../shared/protoco
 
 export type NetStatus = 'connecting' | 'online' | 'offline';
 
-/**
- * Servidor de juego. Normalmente, el mismo que sirvió la página. Si el juego se abrió desde GitHub
- * Pages, el enlace trae el túnel de la PC del profesor (?server=algo.trycloudflare.com): la página y
- * el arte (pesados) bajan rápido de Pages y por el túnel solo pasa la partida (liviana). Solo se
- * aceptan direcciones de túnel, para que un enlace no lleve a los alumnos a cualquier servidor.
- */
-const TUNNEL_HOST = /^[a-z0-9-]+\.(trycloudflare\.com|ts\.net)$/i;
+export function connectionNotice(status: NetStatus, browserOnline: boolean, previouslyConnected: boolean): string {
+  if (!browserOnline) return 'This device is offline. Check your internet connection.';
+  if (status === 'online') return '';
+  if (status === 'offline') return previouslyConnected
+    ? 'Game server connection lost. Reconnecting…'
+    : 'Could not reach the game server. Retrying…';
+  return previouslyConnected ? 'Reconnecting to the game server…' : 'Connecting to the game server…';
+}
+
+// The official build uses its own origin. Existing GitHub Pages links can still
+// point an unstamped client to a Cloudflare Quick Tunnel.
+const TUNNEL_HOST = /^[a-z0-9-]+\.trycloudflare\.com$/i;
 export function gameServerUrl(): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const originSocket = `${proto}://${location.host}/ws`;
-  // The desktop launcher serves the compiled client and its matching socket on the same origin.
-  if (typeof document !== 'undefined' && document.querySelector('meta[name="classroom-empires-build"]')) return originSocket;
+  if (!location.hostname?.endsWith('.github.io') ||
+      (typeof document !== 'undefined' && document.querySelector('meta[name="classroom-empires-build"]'))) return originSocket;
   let host: string | null = null;
   try {
     const q = new URLSearchParams(location.search).get('server')?.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
