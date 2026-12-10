@@ -1,0 +1,546 @@
+{
+  "v": 3,
+  "note": "Mongol steppe architecture pilot. install.mjs merges it into client/public/art/buildings.json.",
+  "sprites": {
+    "ger-mongols-town_center-camp": {
+      "file": "exports/buildings/ger-mongols-town_center-camp.png",
+      "w": 352,
+      "h": 276,
+      "tiles": 6,
+      "ax": 170,
+      "ay": 185.6,
+      "mask": "exports/buildings/ger-mongols-town_center-camp.team.png"
+    },
+    "ger-mongols-town_center-imperial": {
+      "file": "exports/buildings/ger-mongols-town_center-imperial.png",
+      "w": 378,
+      "h": 216,
+      "tiles": 6,
+      "ax": 189,
+      "ay": 120.6,
+      "mask": "exports/buildings/ger-mongols-town_center-imperial.team.png"
+    },
+    "ger-mongols-house-camp": {
+      "file": "exports/buildings/ger-mongols-house-camp.png",
+      "w": 190,
+      "h": 198,
+      "tiles": 4,
+      "ax": 100,
+      "ay": 143.1,
+      "mask": "exports/buildings/ger-mongols-house-camp.team.png"
+    },
+    "ger-mongols-house-imperial": {
+      "file": "exports/buildings/ger-mongols-house-imperial.png",
+      "w": 180,
+      "h": 200,
+      "tiles": 4,
+      "ax": 89,
+      "ay": 143.1,
+      "mask": "exports/buildings/ger-mongols-house-imperial.team.png"
+    },
+    "ger-mongols-storehouse-camp": {
+      "file": "exports/buildings/ger-mongols-storehouse-camp.png",
+      "w": 190,
+      "h": 120,
+      "tiles": 4,
+      "ax": 89,
+      "ay": 62.1,
+      "mask": "exports/buildings/ger-mongols-storehouse-camp.team.png"
+    },
+    "ger-mongols-storehouse-imperial": {
+      "file": "exports/buildings/ger-mongols-storehouse-imperial.png",
+      "w": 190,
+      "h": 126,
+      "tiles": 4,
+      "ax": 89,
+      "ay": 67.1,
+      "mask": "exports/buildings/ger-mongols-storehouse-imperial.team.png"
+    },
+    "ger-mongols-barracks-camp": {
+      "file": "exports/buildings/ger-mongols-barracks-camp.png",
+      "w": 366,
+      "h": 210,
+      "tiles": 6,
+      "ax": 183,
+      "ay": 116.1,
+      "mask": "exports/buildings/ger-mongols-barracks-camp.team.png"
+    },
+    "ger-mongols-barracks-imperial": {
+      "file": "exports/buildings/ger-mongols-barracks-imperial.png",
+      "w": 378,
+      "h": 216,
+      "tiles": 6,
+      "ax": 189,
+      "ay": 120.1,
+      "mask": "exports/buildings/ger-mongols-barracks-imperial.team.png"
+    },
+    "ger-mongols-archery_range-camp": {
+      "file": "exports/buildings/ger-mongols-archery_range-camp.png",
+      "w": 320,
+      "h": 206,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 113.1,
+      "mask": "exports/buildings/ger-mongols-archery_range-camp.team.png"
+    },
+    "ger-mongols-archery_range-imperial": {
+      "file": "exports/buildings/ger-mongols-archery_range-imperial.png",
+      "w": 326,
+      "h": 214,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 118.1,
+      "mask": "exports/buildings/ger-mongols-archery_range-imperial.team.png"
+    },
+    "ger-mongols-stable-camp": {
+      "file": "exports/buildings/ger-mongols-stable-camp.png",
+      "w": 366,
+      "h": 184,
+      "tiles": 6,
+      "ax": 183,
+      "ay": 113.1,
+      "mask": "exports/buildings/ger-mongols-stable-camp.team.png"
+    },
+    "ger-mongols-stable-imperial": {
+      "file": "exports/buildings/ger-mongols-stable-imperial.png",
+      "w": 366,
+      "h": 184,
+      "tiles": 6,
+      "ax": 183,
+      "ay": 113.1,
+      "mask": "exports/buildings/ger-mongols-stable-imperial.team.png"
+    },
+    "ger-mongols-tech_center-camp": {
+      "file": "exports/buildings/ger-mongols-tech_center-camp.png",
+      "w": 286,
+      "h": 168,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 97.1,
+      "mask": "exports/buildings/ger-mongols-tech_center-camp.team.png"
+    },
+    "ger-mongols-tech_center-imperial": {
+      "file": "exports/buildings/ger-mongols-tech_center-imperial.png",
+      "w": 286,
+      "h": 180,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 110.1,
+      "mask": "exports/buildings/ger-mongols-tech_center-imperial.team.png"
+    },
+    "ger-mongols-market-camp": {
+      "file": "exports/buildings/ger-mongols-market-camp.png",
+      "w": 320,
+      "h": 184,
+      "tiles": 6,
+      "ax": 169,
+      "ay": 111.1,
+      "mask": "exports/buildings/ger-mongols-market-camp.team.png"
+    },
+    "ger-mongols-market-imperial": {
+      "file": "exports/buildings/ger-mongols-market-imperial.png",
+      "w": 358,
+      "h": 210,
+      "tiles": 6,
+      "ax": 169,
+      "ay": 114.1,
+      "mask": "exports/buildings/ger-mongols-market-imperial.team.png"
+    },
+    "ger-mongols-workshop-camp": {
+      "file": "exports/buildings/ger-mongols-workshop-camp.png",
+      "w": 280,
+      "h": 188,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 106.1,
+      "mask": "exports/buildings/ger-mongols-workshop-camp.team.png"
+    },
+    "ger-mongols-workshop-imperial": {
+      "file": "exports/buildings/ger-mongols-workshop-imperial.png",
+      "w": 280,
+      "h": 194,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 111.1,
+      "mask": "exports/buildings/ger-mongols-workshop-imperial.team.png"
+    },
+    "ger-mongols-monastery-camp": {
+      "file": "exports/buildings/ger-mongols-monastery-camp.png",
+      "w": 274,
+      "h": 190,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 119.1,
+      "mask": "exports/buildings/ger-mongols-monastery-camp.team.png"
+    },
+    "ger-mongols-monastery-imperial": {
+      "file": "exports/buildings/ger-mongols-monastery-imperial.png",
+      "w": 274,
+      "h": 190,
+      "tiles": 6,
+      "ax": 137,
+      "ay": 119.1,
+      "mask": "exports/buildings/ger-mongols-monastery-imperial.team.png"
+    },
+    "ger-mongols-ordu-camp": {
+      "file": "exports/buildings/ger-mongols-ordu-camp.png",
+      "w": 282,
+      "h": 198,
+      "tiles": 6,
+      "ax": 142,
+      "ay": 127.6,
+      "mask": "exports/buildings/ger-mongols-ordu-camp.team.png"
+    },
+    "ger-mongols-ordu-imperial": {
+      "file": "exports/buildings/ger-mongols-ordu-imperial.png",
+      "w": 282,
+      "h": 198,
+      "tiles": 6,
+      "ax": 142,
+      "ay": 127.6,
+      "mask": "exports/buildings/ger-mongols-ordu-imperial.team.png"
+    },
+    "ger-mongols-tower-camp": {
+      "file": "exports/buildings/ger-mongols-tower-camp.png",
+      "w": 156,
+      "h": 218,
+      "tiles": 4,
+      "ax": 78,
+      "ay": 165.8,
+      "mask": "exports/buildings/ger-mongols-tower-camp.team.png"
+    },
+    "ger-mongols-tower-imperial": {
+      "file": "exports/buildings/ger-mongols-tower-imperial.png",
+      "w": 156,
+      "h": 236,
+      "tiles": 4,
+      "ax": 78,
+      "ay": 184.8,
+      "mask": "exports/buildings/ger-mongols-tower-imperial.team.png"
+    },
+    "ger-mongols-fortress-camp": {
+      "file": "exports/buildings/ger-mongols-fortress-camp.png",
+      "w": 556,
+      "h": 360,
+      "tiles": 8,
+      "ax": 278,
+      "ay": 224.8,
+      "mask": "exports/buildings/ger-mongols-fortress-camp.team.png"
+    },
+    "ger-mongols-fortress-imperial": {
+      "file": "exports/buildings/ger-mongols-fortress-imperial.png",
+      "w": 556,
+      "h": 360,
+      "tiles": 8,
+      "ax": 278,
+      "ay": 224.8,
+      "mask": "exports/buildings/ger-mongols-fortress-imperial.team.png"
+    }
+  },
+  "map": {
+    "mongols/town_center": [
+      "ger-mongols-town_center-camp"
+    ],
+    "mongols@1/town_center": [
+      "ger-mongols-town_center-camp"
+    ],
+    "mongols@2/town_center": [
+      "ger-mongols-town_center-imperial"
+    ],
+    "mongols@3/town_center": [
+      "ger-mongols-town_center-imperial"
+    ],
+    "mongols@4/town_center": [
+      "ger-mongols-town_center-imperial"
+    ],
+    "mongols/house": [
+      "ger-mongols-house-camp"
+    ],
+    "mongols@1/house": [
+      "ger-mongols-house-camp"
+    ],
+    "mongols@2/house": [
+      "ger-mongols-house-imperial"
+    ],
+    "mongols@3/house": [
+      "ger-mongols-house-imperial"
+    ],
+    "mongols@4/house": [
+      "ger-mongols-house-imperial"
+    ],
+    "mongols/storehouse": [
+      "ger-mongols-storehouse-camp"
+    ],
+    "mongols@1/storehouse": [
+      "ger-mongols-storehouse-camp"
+    ],
+    "mongols@2/storehouse": [
+      "ger-mongols-storehouse-imperial"
+    ],
+    "mongols@3/storehouse": [
+      "ger-mongols-storehouse-imperial"
+    ],
+    "mongols@4/storehouse": [
+      "ger-mongols-storehouse-imperial"
+    ],
+    "mongols/barracks": [
+      "ger-mongols-barracks-camp"
+    ],
+    "mongols@1/barracks": [
+      "ger-mongols-barracks-camp"
+    ],
+    "mongols@2/barracks": [
+      "ger-mongols-barracks-imperial"
+    ],
+    "mongols@3/barracks": [
+      "ger-mongols-barracks-imperial"
+    ],
+    "mongols@4/barracks": [
+      "ger-mongols-barracks-imperial"
+    ],
+    "mongols/archery_range": [
+      "ger-mongols-archery_range-camp"
+    ],
+    "mongols@1/archery_range": [
+      "ger-mongols-archery_range-camp"
+    ],
+    "mongols@2/archery_range": [
+      "ger-mongols-archery_range-imperial"
+    ],
+    "mongols@3/archery_range": [
+      "ger-mongols-archery_range-imperial"
+    ],
+    "mongols@4/archery_range": [
+      "ger-mongols-archery_range-imperial"
+    ],
+    "mongols/stable": [
+      "ger-mongols-stable-camp"
+    ],
+    "mongols@1/stable": [
+      "ger-mongols-stable-camp"
+    ],
+    "mongols@2/stable": [
+      "ger-mongols-stable-imperial"
+    ],
+    "mongols@3/stable": [
+      "ger-mongols-stable-imperial"
+    ],
+    "mongols@4/stable": [
+      "ger-mongols-stable-imperial"
+    ],
+    "mongols/tech_center": [
+      "ger-mongols-tech_center-camp"
+    ],
+    "mongols@1/tech_center": [
+      "ger-mongols-tech_center-camp"
+    ],
+    "mongols@2/tech_center": [
+      "ger-mongols-tech_center-imperial"
+    ],
+    "mongols@3/tech_center": [
+      "ger-mongols-tech_center-imperial"
+    ],
+    "mongols@4/tech_center": [
+      "ger-mongols-tech_center-imperial"
+    ],
+    "mongols/market": [
+      "ger-mongols-market-camp"
+    ],
+    "mongols@1/market": [
+      "ger-mongols-market-camp"
+    ],
+    "mongols@2/market": [
+      "ger-mongols-market-imperial"
+    ],
+    "mongols@3/market": [
+      "ger-mongols-market-imperial"
+    ],
+    "mongols@4/market": [
+      "ger-mongols-market-imperial"
+    ],
+    "mongols/workshop": [
+      "ger-mongols-workshop-camp"
+    ],
+    "mongols@1/workshop": [
+      "ger-mongols-workshop-camp"
+    ],
+    "mongols@2/workshop": [
+      "ger-mongols-workshop-imperial"
+    ],
+    "mongols@3/workshop": [
+      "ger-mongols-workshop-imperial"
+    ],
+    "mongols@4/workshop": [
+      "ger-mongols-workshop-imperial"
+    ],
+    "mongols/monastery": [
+      "ger-mongols-monastery-camp"
+    ],
+    "mongols@1/monastery": [
+      "ger-mongols-monastery-camp"
+    ],
+    "mongols@2/monastery": [
+      "ger-mongols-monastery-imperial"
+    ],
+    "mongols@3/monastery": [
+      "ger-mongols-monastery-imperial"
+    ],
+    "mongols@4/monastery": [
+      "ger-mongols-monastery-imperial"
+    ],
+    "mongols/ordu": [
+      "ger-mongols-ordu-camp"
+    ],
+    "mongols@1/ordu": [
+      "ger-mongols-ordu-camp"
+    ],
+    "mongols@2/ordu": [
+      "ger-mongols-ordu-imperial"
+    ],
+    "mongols@3/ordu": [
+      "ger-mongols-ordu-imperial"
+    ],
+    "mongols@4/ordu": [
+      "ger-mongols-ordu-imperial"
+    ],
+    "mongols/tower": [
+      "ger-mongols-tower-camp"
+    ],
+    "mongols@1/tower": [
+      "ger-mongols-tower-camp"
+    ],
+    "mongols@2/tower": [
+      "ger-mongols-tower-imperial"
+    ],
+    "mongols@3/tower": [
+      "ger-mongols-tower-imperial"
+    ],
+    "mongols@4/tower": [
+      "ger-mongols-tower-imperial"
+    ],
+    "mongols/fortress": [
+      "ger-mongols-fortress-camp"
+    ],
+    "mongols@1/fortress": [
+      "ger-mongols-fortress-camp"
+    ],
+    "mongols@2/fortress": [
+      "ger-mongols-fortress-imperial"
+    ],
+    "mongols@3/fortress": [
+      "ger-mongols-fortress-imperial"
+    ],
+    "mongols@4/fortress": [
+      "ger-mongols-fortress-imperial"
+    ]
+  },
+  "credits": [
+    "ce:mongol-architecture"
+  ],
+  "stats": {
+    "ger-mongols-town_center-camp": {
+      "bytes": 88484,
+      "teamPct": 8.7
+    },
+    "ger-mongols-town_center-imperial": {
+      "bytes": 100212,
+      "teamPct": 10.7
+    },
+    "ger-mongols-house-camp": {
+      "bytes": 37404,
+      "teamPct": 13.1
+    },
+    "ger-mongols-house-imperial": {
+      "bytes": 42562,
+      "teamPct": 13.6
+    },
+    "ger-mongols-storehouse-camp": {
+      "bytes": 35625,
+      "teamPct": 7.9
+    },
+    "ger-mongols-storehouse-imperial": {
+      "bytes": 37124,
+      "teamPct": 9.2
+    },
+    "ger-mongols-barracks-camp": {
+      "bytes": 76606,
+      "teamPct": 9.4
+    },
+    "ger-mongols-barracks-imperial": {
+      "bytes": 100548,
+      "teamPct": 9.7
+    },
+    "ger-mongols-archery_range-camp": {
+      "bytes": 67030,
+      "teamPct": 4
+    },
+    "ger-mongols-archery_range-imperial": {
+      "bytes": 78392,
+      "teamPct": 5.8
+    },
+    "ger-mongols-stable-camp": {
+      "bytes": 74122,
+      "teamPct": 4.5
+    },
+    "ger-mongols-stable-imperial": {
+      "bytes": 79505,
+      "teamPct": 4.8
+    },
+    "ger-mongols-tech_center-camp": {
+      "bytes": 65038,
+      "teamPct": 8.7
+    },
+    "ger-mongols-tech_center-imperial": {
+      "bytes": 72087,
+      "teamPct": 10.3
+    },
+    "ger-mongols-market-camp": {
+      "bytes": 66010,
+      "teamPct": 10.2
+    },
+    "ger-mongols-market-imperial": {
+      "bytes": 81294,
+      "teamPct": 9.2
+    },
+    "ger-mongols-workshop-camp": {
+      "bytes": 60896,
+      "teamPct": 4.1
+    },
+    "ger-mongols-workshop-imperial": {
+      "bytes": 62717,
+      "teamPct": 4.3
+    },
+    "ger-mongols-monastery-camp": {
+      "bytes": 64674,
+      "teamPct": 7.1
+    },
+    "ger-mongols-monastery-imperial": {
+      "bytes": 71880,
+      "teamPct": 7.6
+    },
+    "ger-mongols-ordu-camp": {
+      "bytes": 74440,
+      "teamPct": 4.2
+    },
+    "ger-mongols-ordu-imperial": {
+      "bytes": 76042,
+      "teamPct": 4.7
+    },
+    "ger-mongols-tower-camp": {
+      "bytes": 46617,
+      "teamPct": 11.1
+    },
+    "ger-mongols-tower-imperial": {
+      "bytes": 48401,
+      "teamPct": 10.7
+    },
+    "ger-mongols-fortress-camp": {
+      "bytes": 183335,
+      "teamPct": 10.3
+    },
+    "ger-mongols-fortress-imperial": {
+      "bytes": 187251,
+      "teamPct": 10.6
+    }
+  }
+}

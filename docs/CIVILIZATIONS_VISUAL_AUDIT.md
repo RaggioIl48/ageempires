@@ -89,7 +89,7 @@ Horizons (genérico europeo).
 | Pueblo | 1 Tribal | 2 Media | 3 Industrial | 4 Moderna |
 |---|---|---|---|---|
 | Romanos | ✅ 0 A.D. romano | ✅ 0 A.D. romano | ❌ P2 romano clásico | ❌ P2 romano clásico |
-| Mongoles | 🟡 UH: tiendas en casa, almacén y arquería; ❌ P1 cuartel, establo, tecnología y mercado europeos; centro con formas | igual que Tribal (❌ P1) | 🟡 0 A.D. Han (dinastía Yuan) | 🟡 Han (❌ P3 para la época) |
+| Mongoles | ✅ campamento de gers propio (art-pilots/mongol-architecture) | ✅ ordu imperial: gers blancas con azul, terrazas y empalizadas | ✅ ordu imperial | ✅ ordu imperial |
 | Galos | ✅ 0 A.D. galo y celta | ✅ galo y celta | 🟡 P3 UH entramado | ❌ P3 UH piedra |
 | Germanos | 🟡 P1 britano (centro y edificios militares redondos); casa rectangular gala | igual que Tribal | 🟡 P3 UH entramado | ❌ P3 UH piedra |
 | Visigodos | ❌ P1 UH cabañas, cuartel de entramado | 🟡 0 A.D. íbero; ❌ P1 centro urbano UH | igual que Media | ❌ P3 UH piedra |
@@ -100,7 +100,7 @@ Edificios que no siguen la tabla:
 
 | Edificio | Recurso | Valoración |
 |---|---|---|
-| Torre, fortaleza, muralla y puerta | 0 A.D. por pueblo: romano, galo, britano (germanos), galo (vikingos), íbero (visigodos), heleno (ostrogodos), Han (mongoles) | ✅ romanos y galos · 🟡 P2 resto. La fortaleza germana usa el modelo britano, con una torre redonda de tipo broch, propia de Escocia |
+| Torre, fortaleza, muralla y puerta | 0 A.D. por pueblo: romano, galo, britano (germanos), galo (vikingos), íbero (visigodos), heleno (ostrogodos); los mongoles usan su propio campamento empalizado (torre y fortaleza), pero murallas y puertas siguen siendo Han | ✅ romanos y galos · 🟡 P2 resto. La fortaleza germana usa el modelo britano, con una torre redonda de tipo broch, propia de Escocia |
 | Monasterio | Un templo de 0 A.D. por pueblo, en todas las épocas | ❌ P2: visigodos y ostrogodos (cristianos) muestran templos de columnas paganos · 🟡 P3 galos, germanos y vikingos casi idénticos entre sí y al centro de tecnología |
 | Edificios únicos y maravilla | Dibujados con formas | 🟡 P2 necesitan sprites propios |
 | Granjas, canteras, minas, fábricas | Comunes a todos | 🟡 P3 |
@@ -140,7 +140,7 @@ por **silueta antes que por textura**: forma del techo en edificios; casco, escu
 | Pueblo | Edificios (silueta, material) | Soldados y general | Clave de lectura en batalla |
 |---|---|---|---|
 | Romanos | Tejas rojas, muros claros, planta ortogonal. Tribal: madera y adobe con terracota; Media: piedra y columnas | Casco con carrillera, escudo grande rectangular u oval, gladius y pilum; Legate con capa y penacho | Muro de escudos rectangulares |
-| Mongoles | Gers de fieltro, redondas y bajas, en las épocas 1 y 2; pabellones Yuan después | Deel largo, armadura laminar, casco con cubrenuca, arco compuesto; Khan con piel y estandarte | Casi todo a caballo, arcos |
+| Mongoles | Gers de fieltro, redondas y bajas: campamento en la Edad Tribal, ordu imperial (fieltro blanco y azul, terrazas, empalizadas) desde la Edad Media | Deel largo, armadura laminar, casco con cubrenuca, arco compuesto; Khan con piel y estandarte | Casi todo a caballo, arcos |
 | Galos | Madera y techo de paja alto, empalizadas | Pantalones a cuadros, escudo hexagonal u oval largo, espada larga; Chieftain con casco decorado | Escudos largos y torques |
 | Germanos | Casa larga rectangular de madera, techo de paja a dos aguas, sin piedra | Túnica oscura, escudo oval o redondo con umbo, framea y hacha; Warlord con piel | Colores apagados, hachas |
 | Visigodos | Piedra sencilla, tejas, arcos de herradura (Hispania) | Cota de malla, spangenhelm, spatha, escudo redondo; Dux a caballo | Jinetes pesados con casco segmentado |
@@ -171,7 +171,7 @@ El pueblo necesita un edificio con identidad histórica propia (ver
 | Prioridad | Recurso | Épocas |
 |---|---|---|
 | P1 | Visigodos: centro urbano propio, siglos VI–VII (ver abajo) | 2–3 |
-| P1 | Mongoles: ger (casa, centro urbano, almacén) y cuartel, establo, tecnología y mercado nómadas | 1–2 |
+| ✅ | Mongoles: ger en todos los edificios, campamento y ordu imperial (art-pilots/mongol-architecture) | 1–4 |
 | P1 | Mongoles: guerreros y jinetes con deel y laminar | 2 |
 | P1 | Germanos: casa larga como centro urbano y edificios militares | 1–2 |
 | P1 | Visigodos y ostrogodos: set Tribal propio | 1 |

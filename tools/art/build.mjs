@@ -28,6 +28,7 @@ import { GUN_LAYOUT, fieldGun, howitzer, maximGun } from './guns.mjs';
 import { gunCrews } from './recipes.mjs';
 import { SOLDIER_CREDIT, SOLDIER_CREDIT_ID, buildSoldiers } from './soldiers.mjs';
 import { installRomanPilot } from './roman-revamp/install.mjs';
+import { installMongolArchitecture } from './mongol-architecture/install.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -238,7 +239,10 @@ async function main() {
   };
   fs.writeFileSync(manifestFile, JSON.stringify(manifest));
   fs.writeFileSync(path.join(OUT, 'credits.json'), JSON.stringify(creditsOut, null, 1));
-  if (fs.existsSync(path.join(OUT, 'buildings.json'))) installRomanPilot(OUT);
+  if (fs.existsSync(path.join(OUT, 'buildings.json'))) {
+    installRomanPilot(OUT);
+    installMongolArchitecture(OUT);
+  }
   console.log(`\n  ${Object.keys(manifest.sheets).length} hojas, ${(bytes / 1024).toFixed(0)} KB escritos, ${Object.keys(items).length} créditos, ${lpc.downloads} archivos LPC descargados`);
 }
 
