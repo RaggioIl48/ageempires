@@ -10,7 +10,7 @@ Every change to Classroom Empires — art, interface, sound, combat or network �
 | Official installation | `C:\Users\Usuario Admin\.codex\worktrees\classroom-empires-upgrade\Age of empires`, a worktree of the canonical repository |
 | Canonical remote | `origin` → `https://github.com/RaggioIl48/ageempires.git` (push only with explicit approval; never force-push) |
 | Internal port | `127.0.0.1:8080`, used by Node.js and the Cloudflare connector only. It is not a student entry point. |
-| Desktop entry | `Desktop\Classroom Empires.bat`, which enters the official installation (`pushd`) and runs its launcher. The launcher builds the checked-out revision, stamps it and refuses a port held by another revision. The previous `(aula)`/`(online)` shortcuts are archived in a backup folder on the desktop. `Crear icono en el escritorio.bat` in the installation can add an iconed shortcut to its own `Classroom Empires.bat`. |
+| Desktop entry | `Desktop\Classroom Empires.bat`, which enters the official installation (`pushd`) and runs its launcher. The launcher builds the checked-out revision and stamps it. On a busy port it reuses the same revision and makes its single connector publish a verified link, offers to replace an older revision only after the teacher types `RESTART`, and refuses any other program (see [JUGAR_ONLINE.md](JUGAR_ONLINE.md#startup-sequence-and-recovery)). The previous `(aula)`/`(online)` shortcuts are archived in a backup folder on the desktop. `Crear icono en el escritorio.bat` in the installation can add an iconed shortcut to its own `Classroom Empires.bat`. |
 
 Agents may work in their own branches and worktrees. Do not create additional game installations or publish experimental builds as official. An approved delivery is finished only when it is merged into the official branch, verified with this contract, and the official installation serves its revision. When publication is authorized, completion also requires verified GitHub synchronization. A worktree that is no longer needed is removed with `git worktree remove` after its branch is merged; branches and tags stay for recovery.
 
@@ -48,7 +48,7 @@ It builds the revision, serves it on an isolated loopback port (never 8080, neve
 | Reconnection | a student drops and returns with the session token to the same seat |
 | Room close | the teacher closes the room and it disappears from the server |
 | Stale release | the launcher's guard refuses a server that reports another revision |
-| Launcher suite | `scripts/desktop-online.test.mjs` (not part of `npm test`) |
+| Launcher suites | `scripts/desktop-online.test.mjs` and `scripts/launcher-ops.test.mjs` (also run by `npm test` through `server/test/release-check.test.ts`, so an art, simulation or interface change that breaks the launcher fails the normal suite) |
 | Desktop entry | the desktop shortcut resolves to this repository on the official branch |
 
 Then, after the official installation runs the new revision, prove the public path:
@@ -64,7 +64,7 @@ npm run release:check -- --promote --public https://<current public origin>
 1. No active class: the teacher panel shows no running room, or the teacher confirms the window can close.
 2. Recovery reference: `git tag official-pre-<name> <current official HEAD>`.
 3. In the official worktree: `git merge --ff-only <integration branch>`. If it is not a fast-forward, stop: integrate again on top of the official branch. Never `reset --hard`, never force.
-4. Close the running launcher window (Enter), open **Classroom Empires** from the desktop, and confirm the console prints the new revision and the browser page carries the same `classroom-empires-build`.
+4. Close the running launcher window (Enter), open **Classroom Empires** from the desktop, and confirm the console prints the new revision and the browser page carries the same `classroom-empires-build`. The official server runs in a visible console the teacher can close, with its public link on: never promote it from a hidden agent shell or with `--no-auto-tunnel` (on 2026-12-09 that left the official game with no public link and no window to close).
 5. Run `npm run release:check -- --promote --public <origin>` from the official worktree.
 
 ## GitHub synchronization

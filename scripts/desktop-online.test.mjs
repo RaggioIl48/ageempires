@@ -14,10 +14,13 @@ async function fixture(response, run, identity = {}) {
     res.end(body);
   });
   const sockets = new WebSocketServer({ server: http, path: '/ws' });
-  sockets.on('connection', (ws) => ws.once('message', (raw) => {
-    const { n } = JSON.parse(raw);
-    ws.send(JSON.stringify({ t: 'pong', n }));
-  }));
+  sockets.on('connection', (ws) => {
+    if (identity.ws === false) return ws.close();
+    ws.once('message', (raw) => {
+      const { n } = JSON.parse(raw);
+      ws.send(JSON.stringify({ t: 'pong', n }));
+    });
+  });
   http.listen(0, '127.0.0.1');
   await once(http, 'listening');
   try {
@@ -41,6 +44,12 @@ test('HTML fallback and stale JavaScript do not count as a working public client
     await fixture(wrong, (url) =>
       assert.rejects(verifyStudentUrl(url, '/assets/main.js', asset), /compiled JavaScript/));
   }
+});
+
+test('page and bundle checks passing is not enough when the game WebSocket fails', async () => {
+  const { verifyStudentUrl } = await import('./desktop-online.mjs');
+  await fixture(['text/javascript', asset], (url) =>
+    assert.rejects(verifyStudentUrl(url, '/assets/main.js', asset), /WebSocket/), { ws: false });
 });
 
 test('the launcher rejects a correct bundle paired with the wrong server revision', async () => {

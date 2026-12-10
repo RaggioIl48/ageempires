@@ -4,6 +4,22 @@
 
 Open **Classroom Empires** or run `npm run online`. The candidate builds from its Git revision, starts HTTP and game WebSockets on `127.0.0.1:8080`, checks the local build, then starts the owned Cloudflare connector. The teacher panel opens at `http://127.0.0.1:8080/teacher`. Share the room invitation only when the panel reports **Online ready**. The public browser uses the same HTTPS origin for assets and WSS. The game works with its room code and session authentication.
 
+### Startup sequence and recovery
+
+Every start follows the same order, and the console says which step failed and what to try:
+
+1. Close Cloudflare connectors that a previous launcher left running for this port after it was killed (its `node.exe` no longer exists). Connectors owned by a live game are never touched.
+2. If the port is free: build this revision, stamp it, start the game server on loopback and check the page, the exact bundle and a WebSocket ping locally.
+3. If the port is taken:
+   - **This same build is running** — no second server or connector starts. The launcher logs in to it as the local teacher and asks it to keep its single connector on. A tunnel that was off or that stopped with an error is started once. The console prints the verified link and opens the teacher panel.
+   - **An older build is running** (typically after an update) — the console names both builds and the process. Type `RESTART` to close the old build (games on it end) and start the installed one; press Enter alone to keep it.
+   - **Another program holds the port** — nothing is reused or closed; the message says to close that program or choose another `CE_ORIGIN_PORT`.
+4. Start one connector, read its address, and publish the invitation only after HTTPS (build stamp and exact bundle bytes) and a real WSS game ping pass through Cloudflare. Probes resolve the new name through public DNS, so the classroom resolver never caches "does not exist" for it.
+
+While the game runs, the console distinguishes three situations: **reconnecting** (the connector or route is being checked again; the link is withdrawn meanwhile), **public link verified again (same link)** (students reconnect with their session), and **NEW STUDENT LINK** (Cloudflare opened a new Quick Tunnel; the old address no longer works and students must open the new link and join again, because browser sessions do not carry over to a new address).
+
+Closing the launcher window or pressing Enter stops the game server and its connector. A launcher killed from Task Manager cannot clean up; the next start closes the connector it left behind.
+
 The desktop shortcut installer in the candidate creates one icon. Use it on the official checkout only after approval. Keep the existing batch file, shortcuts, worktrees and the recovery revision through the first successful class.
 
 ## Named Cloudflare Tunnel
@@ -28,7 +44,8 @@ Without named configuration, the candidate starts an anonymous Quick Tunnel. Use
 
 | Symptom | Check |
 | --- | --- |
-| Another process occupies 8080 | Confirm which executable owns the loopback listener. An already running matching release opens its teacher panel. An unrelated or stale release needs an operator decision after the current class ends. |
+| Another process occupies 8080 | The launcher reports it: the same build is reused (and its public link restarted if needed), an older build can be replaced by typing `RESTART`, and an unrelated program is left alone with a message. |
+| Reopening shows no public link | The running game had its link off (for example it was started with `--no-auto-tunnel`) or had stopped after the restart limit. Reopening **Classroom Empires** now asks the running game to start it and waits for the verified link. |
 | Connector never starts | Check the installed `cloudflared --version` and the launcher's status. For a named route, check the dashboard shows a healthy connector and the approved hostname routes to the actual loopback port. |
 | Public link stays in preparation | Check DNS propagation, TLS, the expected build and HTTPS routing through Cloudflare. The verification requires the matching build stamp, exact JavaScript bundle bytes and a successful game ping over WSS. Connector output alone does not establish readiness. |
 | Public link worked and disappeared | The launcher withdraws the public invitation when readiness is lost, rechecks it and may replace the owned connector with bounded backoff. If recovery exhausts its budget, follow the message in the teacher panel. Keep the game process open when a class is active. |

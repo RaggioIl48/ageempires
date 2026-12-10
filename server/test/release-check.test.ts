@@ -1,12 +1,13 @@
 // The Online release contract (scripts/release-check.mjs) against a real game server: the checks
 // pass on a healthy server and fail when the PIN, the room code or the launcher target is wrong.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startGameServer, type RunningServer } from '../src/net/server.ts';
 // @ts-expect-error plain JS release script
-import { checkGameFlow, checkLauncher, launcherTarget, ONLINE_SURFACE } from '../../scripts/release-check.mjs';
+import { checkGameFlow, checkLauncher, launcherTarget, LAUNCHER_SUITES, ONLINE_SURFACE } from '../../scripts/release-check.mjs';
 
 let server: RunningServer | null = null;
 afterEach(async () => {
@@ -49,8 +50,22 @@ describe('online release contract', () => {
   });
 
   it('watches the launcher, network, lobby and protocol files', () => {
-    for (const f of ['scripts/desktop-online.mjs', 'server/src/net/', 'server/src/lobby/', 'shared/protocol.ts', 'Classroom Empires.bat']) {
+    for (const f of ['scripts/desktop-online.mjs', 'scripts/launcher-ops.mjs', 'server/src/net/', 'server/src/lobby/', 'shared/protocol.ts', 'Classroom Empires.bat']) {
       expect(ONLINE_SURFACE).toContain(f);
     }
   });
+
+  // Regression guard: any change (art, simulation, interface) that breaks the desktop launcher's
+  // reuse, recovery or verification logic fails `npm test`, not only `npm run test:launcher`.
+  it('runs every launcher suite, and npm run test:launcher lists them all', () => {
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+    for (const suite of LAUNCHER_SUITES) expect(pkg.scripts['test:launcher']).toContain(suite);
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', ...LAUNCHER_SUITES], {
+      cwd: process.cwd(), encoding: 'utf8', windowsHide: true, timeout: 120_000,
+    });
+    const summary = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(r.stdout ?? '');
+    expect(r.stdout?.slice(-800), r.stderr).toMatch(/# fail 0/);
+    expect(r.status).toBe(0);
+    expect(Number(summary?.[1])).toBeGreaterThanOrEqual(20);
+  }, 120_000);
 });
