@@ -1,0 +1,24 @@
+{
+  "packs": {
+    "ce-mongol-architecture": {
+      "title": "Classroom Empires Mongol steppe architecture (original 3D renders)",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  },
+  "items": {
+    "ce:mongol-architecture": {
+      "pack": "ce-mongol-architecture",
+      "title": "Classroom Empires Mongol steppe architecture (original 3D renders)",
+      "authors": [
+        "Classroom Empires Technical Art Team"
+      ],
+      "licenses": [
+        "CC0"
+      ],
+      "urls": [
+        "https://creativecommons.org/publicdomain/zero/1.0/"
+      ],
+      "notes": "Procedural gers, ger-tergen wagons, standards, corrals and palisades modelled and rendered with Blender 5.2 Cycles (tools/art/mongol-architecture/build.py)."
+    }
+  }
+}

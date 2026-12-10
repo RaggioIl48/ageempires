@@ -15,8 +15,8 @@ Branch: `work/online-tunnel-mongol-art` from official `f319134`. Delivery: two i
 ## Tasks
 
 - [x] T1 · S1–S5 · inline · launcher reuse/stale/orphan/announcements + tests · 20/20 launcher tests, 825/825 Vitest, typecheck, build; live runs on loopback 18091 (see L4)
-- [ ] T2 · S6 · inline · Mongol buildings (Blender pipeline), comparison, registration
-- [ ] T3 · S7 · inline · full validation and real match
+- [x] T2 · S6 · inline · Mongol buildings (Blender pipeline), comparison, registration · 13 buildings × 2 tiers (camp era 1, imperial eras 2-4), 6 art tests, before/after sheets (see L5)
+- [x] T3 · S7 · inline · full validation and real match · 831/831 Vitest, 20/20 launcher, typecheck, build, check:sheets 0 errors; teacher + 2 students through a public Quick Tunnel on 18095 (see L5)
 - [ ] T4 · S8 · inline · commits and report
 
 ## Log
@@ -44,3 +44,11 @@ Branch: `work/online-tunnel-mongol-art` from official `f319134`. Delivery: two i
 - Killing the live connector: "reconnecting: The connector closed unexpectedly", then "NEW STUDENT LINK" naming the dead old link, after 22 s.
 - Enter closed the game and its connector; no `cloudflared` remained for 18091. A foreign program on the port is refused with a clear message.
 - `cloudflared` dies when it next writes to a broken pipe, so an orphan of a killed launcher can survive while the tunnel is quiet (observed: PID 37732).
+
+### L5 · Mongol art and real match (2026-12-10, port 18095, never 8080)
+
+- Blender 5.2.2 headless renders 26 sprites from `tools/art/mongol-architecture/build.py`; `pack.mjs` crops and writes the manifest, `install.mjs` merges only `mongols…` keys, `compare.mjs` writes the before/after sheets. `tools/art/build.mjs` and `forts.mjs` reinstall it so regenerating other art cannot drop it.
+- Era mapping changed to camp = era 1, imperial = eras 2-4, because the default game ends in the Medieval Age.
+- Launcher on 18095 printed a verified public link (first connector: "reconnecting: The connector closed unexpectedly", then recovered by itself). Teacher created a 2-player game; Alumno1 and Alumno2 joined through the public link, both Mongols (blue and red). The Tribal camp, barracks and the Medieval ordu after advancing were checked at the default zoom; anchors match the selection diamond; 56-60 FPS. Captures in `art-pilots/mongol-architecture/comparisons/ingame-*.jpg`.
+- Enter closed the server; port 18095 free; only the official connector (PID 14500) remained.
+- Not checked: other biomes beyond the default grassland, `release:check`, the public promote step, the 8080 replacement. Mongol walls and gates are still the older Han set.

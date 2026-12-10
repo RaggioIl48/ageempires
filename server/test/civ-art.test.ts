@@ -37,6 +37,8 @@ describe('civilization buildings', () => {
     for (const [key, ids] of Object.entries<string[]>(cityMap())) {
       // Era 2 onward uses the Roman pilot overlay asserted above and in roman-pilot-art.test.ts.
       if (/^romans@[234]\/town_center$/.test(key)) continue;
+      // Mongol camps replace the Yuan city renders; asserted in mongol-architecture-art.test.ts.
+      if (key.startsWith('mongols')) continue;
       expect(buildings.map[key], key).toEqual(ids);
     }
     for (const key of Object.keys(buildings.map).filter((k) => buildings.map[k][0].startsWith('city-')))

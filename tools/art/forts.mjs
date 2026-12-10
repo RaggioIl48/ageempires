@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cropRender, render } from './raster.mjs';
 import { ZeroAD } from './zeroad.mjs';
+import { installMongolArchitecture } from './mongol-architecture/install.mjs';
 
 /** Actores (archivos de 0 A.D.) de cada pueblo. */
 const PEOPLE = {
@@ -206,5 +207,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   Object.assign(bm.sprites, r.sprites);
   Object.assign(bm.map, r.map);
   fs.writeFileSync(file, JSON.stringify(bm));
+  // City renders must not replace the Mongol steppe camps: publish them again on top.
+  installMongolArchitecture(out);
   console.log(`  ${Object.keys(r.sprites).length} imágenes, ${(r.bytes / 1024).toFixed(0)} KB`);
 }
