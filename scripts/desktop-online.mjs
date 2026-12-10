@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { connect, isIP } from 'node:net';
 import { realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,11 +11,45 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { openBrowser, ROOT } from './prepare.mjs';
+import {
+  cleanupOrphanConnectors, createPublicLookup, describeTunnel, ensureRunningTunnel,
+  inspectRunningServer, replaceStaleServer, waitPortFree,
+} from './launcher-ops.mjs';
 import { startGameServer } from '../server/src/net/server.ts';
 
 const FOUNDATIONS = 'e7e0a2edcf5e4980188265aedc889776ce5466ff';
 const TIMEOUT = 8000;
 const MODULE_ENTRY = /<script\b[^>]*\btype="module"[^>]*\bsrc="(\/assets\/[^"]+\.js)"/;
+const publicLookup = createPublicLookup();
+
+/** Public names are resolved through public DNS (see createPublicLookup); loopback and IPs are not. */
+function lookupFor(url) {
+  return url.protocol === 'https:' || url.protocol === 'wss:' ? (isIP(url.hostname) ? undefined : publicLookup) : undefined;
+}
+
+/** GET without following redirects, resolving public hostnames through public DNS. */
+function get(target) {
+  const url = new URL(target);
+  const client = url.protocol === 'https:' ? https : http;
+  return new Promise((resolveGet, reject) => {
+    const req = client.get(url, { lookup: lookupFor(url), timeout: TIMEOUT }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('end', () => {
+        const body = Buffer.concat(chunks);
+        resolveGet({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          headers: { get: (name) => { const v = res.headers[name.toLowerCase()]; return Array.isArray(v) ? v.join(', ') : v ?? null; } },
+          text: () => body.toString('utf8'),
+          body,
+        });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('The request timed out.')));
+    req.on('error', reject);
+  });
+}
 
 export function currentRevision() {
   const run = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 5000 });
@@ -36,7 +72,7 @@ function verifySocket(origin) {
   const url = new URL('/ws', origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return new Promise((res, rej) => {
-    const socket = new WebSocket(url, { handshakeTimeout: TIMEOUT, followRedirects: false });
+    const socket = new WebSocket(url, { handshakeTimeout: TIMEOUT, followRedirects: false, lookup: lookupFor(url) });
     const n = randomInt(2 ** 30);
     const timer = setTimeout(() => finish(new Error('WebSocket did not answer the game ping.')), TIMEOUT);
     function finish(error) {
@@ -63,9 +99,9 @@ function verifySocket(origin) {
 }
 
 export async function verifyStudentUrl(origin, entry, expected, revision) {
-  const request = (path) => fetch(new URL(path, origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
+  const request = (path) => get(new URL(path, origin));
   const page = await request('/');
-  const html = await page.text();
+  const html = page.text();
   if (revision && (page.headers.get('x-classroom-empires-build') !== revision || !html.includes(buildMeta(revision)))) {
     throw new Error('The client and server did not report the expected release revision.');
   }
@@ -73,8 +109,7 @@ export async function verifyStudentUrl(origin, entry, expected, revision) {
     throw new Error('The student page does not refer to the current build.');
   }
   const chunk = await request(entry);
-  if (!chunk.ok || !chunk.headers.get('content-type')?.includes('javascript') ||
-      !Buffer.from(await chunk.arrayBuffer()).equals(expected)) {
+  if (!chunk.ok || !chunk.headers.get('content-type')?.includes('javascript') || !chunk.body.equals(expected)) {
     throw new Error('The served compiled JavaScript differs from the current build.');
   }
   await verifySocket(origin);
@@ -96,15 +131,15 @@ export async function verifyPublicStudentUrl(origin, entry, expected, revision) 
 }
 
 export async function verifyRunningRelease(origin, revision) {
-  const page = await fetch(new URL('/', origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
-  const html = await page.text();
+  const page = await get(new URL('/', origin));
+  const html = page.text();
   if (!page.ok || page.headers.get('x-classroom-empires-build') !== revision || !html.includes(buildMeta(revision))) {
     throw new Error('The process on the game port does not report the expected release revision.');
   }
   const entry = html.match(MODULE_ENTRY)?.[1];
   if (!entry) throw new Error('The running release has no compiled JavaScript entry.');
-  const chunk = await fetch(new URL(entry, origin), { signal: AbortSignal.timeout(TIMEOUT), redirect: 'error' });
-  if (!chunk.ok || !chunk.headers.get('content-type')?.includes('javascript') || !(await chunk.arrayBuffer()).byteLength) {
+  const chunk = await get(new URL(entry, origin));
+  if (!chunk.ok || !chunk.headers.get('content-type')?.includes('javascript') || !chunk.body.byteLength) {
     throw new Error('The running release has no usable compiled JavaScript.');
   }
   await verifySocket(origin);
@@ -142,10 +177,54 @@ export function readOnlineSettings(env = process.env, args = process.argv.slice(
   return { ...startup, named: { origin: endpoint.origin, tokenFile: path } };
 }
 
-async function openMatchingRelease(local, revision) {
+/** One console question; an ended input counts as an empty answer. */
+function ask(question) {
+  return new Promise((done) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    let answered = false;
+    rl.question(question, (answer) => { answered = true; rl.close(); done(answer); });
+    rl.once('close', () => { if (!answered) done(''); });
+  });
+}
+
+/**
+ * The game port is already taken. Reuse the server when it is this build (and make sure its single
+ * connector publishes a verified link), offer to replace an older build, refuse anything else.
+ * Returns 'reused' or 'replaced' (the port is free again and a fresh start can follow).
+ */
+async function reuseRunningServer(local, port, revision, { deferTunnel, allowReplace }) {
+  const found = await inspectRunningServer(local, revision);
+  if (found.kind === 'foreign') {
+    throw new Error(`Port ${port} is used by another program, not Classroom Empires. Close that program (or set CE_ORIGIN_PORT to a free port), then open Classroom Empires again.`);
+  }
+  if (found.kind === 'stale') {
+    if (!allowReplace) throw new Error(`Another Classroom Empires build (${found.build.slice(0, 7)}) took port ${port} while this one was starting. Close it, then open Classroom Empires again.`);
+    await replaceStaleServer({ port, build: found.build, revision, ask, log: (text) => console.log(text), waitFree: (p) => waitPortFree(portBusy, p) });
+    return 'replaced';
+  }
   await verifyRunningRelease(local, revision);
-  console.log('Classroom Empires is already running this release. Opening the teacher panel.');
-  openBrowser(local + '/teacher');
+  console.log('Classroom Empires is already running this release (build ' + revision.slice(0, 7) + '). No second server or connector is started.');
+  try {
+    if (deferTunnel) {
+      console.log('Public link left as it is (--no-auto-tunnel). Use the teacher panel to prepare it.');
+    } else {
+      console.log('Checking the public link of the running game…');
+      let shown;
+      const view = await ensureRunningTunnel(local, {
+        onView: (v) => {
+          if (v.state === 'off' || v.state === 'on') return;
+          const text = v.state === 'starting' ? describeTunnel(v) : 'Restarting the public link. ' + describeTunnel(v);
+          if (text !== shown) console.log(shown = text);
+        },
+      });
+      console.log(describeTunnel(view));
+    }
+  } finally {
+    console.log('TEACHER: ' + local + '/teacher');
+    openBrowser(local + '/teacher');
+  }
+  console.log('The game keeps running in its original window; closing that window ends the game and its tunnel.');
+  return 'reused';
 }
 
 export async function runOnline(packageBuild) {
@@ -153,9 +232,10 @@ export async function runOnline(packageBuild) {
   const { port, named, deferTunnel } = readOnlineSettings();
   const local = 'http://127.0.0.1:' + port;
   const revision = packageBuild?.revision ?? currentRevision();
+  const orphans = await cleanupOrphanConnectors(port);
+  if (orphans) console.log(`Closed ${orphans} Cloudflare connector(s) left behind by a launcher that did not close normally.`);
   if (await portBusy(port)) {
-    await openMatchingRelease(local, revision);
-    return;
+    if (await reuseRunningServer(local, port, revision, { deferTunnel, allowReplace: true }) === 'reused') return;
   }
   console.log('Classroom Empires · build ' + revision);
   const tempRoot = resolve(tmpdir());
@@ -171,6 +251,12 @@ export async function runOnline(packageBuild) {
   };
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const signal of signals) process.once(signal, stop);
+  // Any exit path (including an uncaught error) stops the connector synchronously: close() calls
+  // tunnel.stop() before its first await, so cloudflared is never left behind by a normal exit.
+  const stopConnectorOnExit = () => { void server?.close(); };
+  process.once('exit', stopConnectorOnExit);
+  let lastUrl;
+  let lastText;
 
   try {
     const indexPath = join(dist, 'index.html');
@@ -196,9 +282,12 @@ export async function runOnline(packageBuild) {
       tunnel: { named, verify: (url) => verifyPublicStudentUrl(url, entry, bundle, revision) },
       onTunnel(view) {
         if (stopped) return;
-        if (view.state === 'on') console.log('\nSTUDENTS ONLINE: ' + view.url + '\n');
-        else if (view.state === 'starting') console.log('Preparing or reconnecting Cloudflare Tunnel…');
-        else if (view.state === 'missing' || view.state === 'error') console.error(view.message ?? 'Cloudflare Tunnel is unavailable.');
+        const text = describeTunnel(view, lastUrl);
+        if (view.state === 'on' && view.url) lastUrl = view.url;
+        if (text === lastText) return;
+        lastText = text;
+        if (view.state === 'missing' || view.state === 'error') console.error(text);
+        else console.log(text);
       },
     });
     if (stopped) return;
@@ -215,11 +304,12 @@ export async function runOnline(packageBuild) {
     await stopping;
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
-    await openMatchingRelease(local, revision);
+    await reuseRunningServer(local, port, revision, { deferTunnel, allowReplace: false });
   } finally {
     stopped = true;
     reader?.close();
     await server?.close();
+    process.removeListener('exit', stopConnectorOnExit);
     for (const signal of signals) process.removeListener(signal, stop);
     if (!packageBuild && dirname(dist) === tempRoot && basename(dist).startsWith('classroom-empires-')) {
       await rm(dist, { recursive: true, force: true, maxRetries: 3 });

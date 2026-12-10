@@ -19,10 +19,12 @@ export const OFFICIAL_BRANCH = process.env.CE_OFFICIAL_BRANCH ?? 'integration/cl
 export const CANONICAL_REMOTE = /github\.com[/:]RaggioIl48\/ageempires(\.git)?$/i;
 /** Files whose change can break the Online path; any change is listed for the reviewer. */
 export const ONLINE_SURFACE = [
-  'Classroom Empires.bat', 'Crear icono en el escritorio.bat', 'scripts/desktop-online.mjs', 'scripts/prepare.mjs',
-  'scripts/portable.mjs', 'server/src/index.ts', 'server/src/net/', 'server/src/lobby/', 'shared/protocol.ts',
-  'client/src/net.ts', 'vite.config.ts', 'package.json', 'package-lock.json',
+  'Classroom Empires.bat', 'Crear icono en el escritorio.bat', 'scripts/desktop-online.mjs', 'scripts/launcher-ops.mjs',
+  'scripts/prepare.mjs', 'scripts/portable.mjs', 'server/src/index.ts', 'server/src/net/', 'server/src/lobby/',
+  'shared/protocol.ts', 'client/src/net.ts', 'vite.config.ts', 'package.json', 'package-lock.json',
 ];
+/** node:test suites of the desktop launcher; `npm run test:launcher`, this check and `npm test` run them all. */
+export const LAUNCHER_SUITES = ['scripts/desktop-online.test.mjs', 'scripts/launcher-ops.test.mjs'];
 const TIMEOUT = 8000;
 const MODULE_ENTRY = /<script\b[^>]*\btype="module"[^>]*\bsrc="(\/assets\/[^"]+\.js)"/;
 
@@ -211,8 +213,8 @@ async function main() {
   if (online.includes('shared/protocol.ts')) warn('protocol', 'shared/protocol.ts changed: client and server must be promoted together');
 
   // B. Launcher test suite (not part of `npm test`).
-  await step('launcher suite (scripts/desktop-online.test.mjs)', () => {
-    const r = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', 'scripts/desktop-online.test.mjs'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+  await step(`launcher suites (${LAUNCHER_SUITES.join(', ')})`, () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', '--test', '--test-reporter=tap', ...LAUNCHER_SUITES], { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
     const summary = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(r.stdout ?? '');
     if (r.status !== 0 || !summary || summary[2] !== '0') throw new Error((r.stdout ?? '').slice(-600) || r.stderr);
     return `${summary[1]} passed`;

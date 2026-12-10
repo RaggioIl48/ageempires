@@ -16,7 +16,7 @@
     "art": "node tools/art/build.mjs",
     "check:sheets": "tsx tools/art/check-sheets.ts",
     "online": "node --import tsx scripts/desktop-online.mjs",
-    "test:launcher": "node --import tsx --test scripts/desktop-online.test.mjs",
+    "test:launcher": "node --import tsx --test scripts/desktop-online.test.mjs scripts/launcher-ops.test.mjs",
     "release:check": "node --import tsx scripts/release-check.mjs",
     "portable": "node --import tsx scripts/portable.mjs"
   },
